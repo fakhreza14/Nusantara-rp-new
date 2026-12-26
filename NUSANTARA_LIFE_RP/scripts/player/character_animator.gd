@@ -83,6 +83,15 @@ var _ext_rest_rot: Dictionary = {}
 var _ext_rest_pos: Dictionary = {}
 var _ext_arm_drop_l: float = 0.0
 var _ext_arm_drop_r: float = 0.0
+var _ext_thigh_len: float = 0.44
+var _ext_calf_len: float = 0.43
+var _ext_torso_offset_char: Vector3 = Vector3.ZERO
+var _ext_shirt_size: Vector3 = Vector3(0.56, 0.56, 0.32)
+var _ext_cur_hip_y: float = 0.0
+var _ext_cur_eulers: Dictionary = {}
+var _ext_shirt_base_nodes: Array[Node3D] = []
+var _ext_pants_base_nodes: Array[Node3D] = []
+var _ext_extra_attachments: Array[Node] = []
 var _ext_pose_g_basis: Dictionary = {}
 var _ext_skin_mats: Array[StandardMaterial3D] = []
 var _loaded_base_gender: String = ""
@@ -354,11 +363,27 @@ func _clear_external_base() -> void:
 	if _external_base_node != null and is_instance_valid(_external_base_node):
 		_external_base_node.queue_free()
 	_external_base_node = null
+	_ext_extra_attachments.clear()
+	_ext_shirt_base_nodes.clear()
+	_ext_pants_base_nodes.clear()
+	_hair_style_nodes.clear()
+	_hair_long_back = null
+	_shirt_collar_nodes.clear()
+	_hoodie_nodes.clear()
+	_vest_nodes.clear()
+	_cargo_pocket_nodes.clear()
+	_shin_meshes.clear()
+	_shoe_style_nodes = {"sneakers": [], "boots": [], "loafers": [], "sandals": []}
+	_glasses_nodes.clear()
+	_hat_nodes.clear()
+	_bag_nodes.clear()
 	_using_external_glb = false
 	_ext_procedural_rig = false
 	_ext_bones.clear()
 	_ext_rest_rot.clear()
 	_ext_rest_pos.clear()
+	_ext_cur_eulers.clear()
+	_ext_cur_hip_y = 0.0
 	_ext_pose_g_basis.clear()
 	_ext_skin_mats.clear()
 	_loaded_base_gender = ""
@@ -468,7 +493,7 @@ func _collect_ext_skin_materials(root: Node) -> void:
 		for ch: Node in cur.get_children():
 			stack.append(ch)
 
-func _setup_ext_procedural_rig(inst: Node, skel: Skeleton3D) -> bool:
+func _setup_ext_procedural_rig(inst: Node, skel: Skeleton3D, target_gender: String = "Pria") -> bool:
 	_ext_procedural_rig = false
 	_ext_bones.clear()
 	_ext_rest_rot.clear()
@@ -522,21 +547,275 @@ func _setup_ext_procedural_rig(inst: Node, skel: Skeleton3D) -> bool:
 				_ext_skel_to_char_basis = _compute_node_to_root_basis(skel, self)
 
 	# Hitung sudut turun alami lengan agar keluar dari A-pose/T-pose secara otomatis
+	# Beri ruang samping lebih lega pada karakter wanita agar tangan tidak menembus pinggul
+	var is_fem_rig := (target_gender == "Wanita")
+	var arm_clearance := 0.22 if is_fem_rig else 0.15
 	_ext_arm_drop_l = 0.0
 	_ext_arm_drop_r = 0.0
 	var ul: int = int(_ext_bones.get("upperarm_l", -1))
 	var ll: int = int(_ext_bones.get("lowerarm_l", -1))
 	if ul >= 0 and ll >= 0:
 		var dir_l := (_ext_skel_to_char_basis * (skel.get_bone_global_rest(ll).origin - skel.get_bone_global_rest(ul).origin)).normalized()
-		_ext_arm_drop_l = clampf(atan2(-dir_l.x, maxf(-dir_l.y, 0.05)) - 0.14, 0.0, 1.35)
+		_ext_arm_drop_l = clampf(atan2(-dir_l.x, maxf(-dir_l.y, 0.05)) - arm_clearance, 0.0, 1.35)
 	var ur: int = int(_ext_bones.get("upperarm_r", -1))
 	var lr: int = int(_ext_bones.get("lowerarm_r", -1))
 	if ur >= 0 and lr >= 0:
 		var dir_r := (_ext_skel_to_char_basis * (skel.get_bone_global_rest(lr).origin - skel.get_bone_global_rest(ur).origin)).normalized()
-		_ext_arm_drop_r = clampf(atan2(dir_r.x, maxf(-dir_r.y, 0.05)) - 0.14, 0.0, 1.35)
+		_ext_arm_drop_r = clampf(atan2(dir_r.x, maxf(-dir_r.y, 0.05)) - arm_clearance, 0.0, 1.35)
 
+	# Ukur panjang kaki asli (meter) agar crouch/jump/walk tidak menembus lantai
+	_ext_thigh_len = 0.44
+	_ext_calf_len = 0.43
+	var th_i: int = int(_ext_bones.get("thigh_l", -1))
+	var cf_i: int = int(_ext_bones.get("calf_l", -1))
+	var ft_i: int = int(_ext_bones.get("foot_l", -1))
+	if th_i >= 0 and cf_i >= 0:
+		_ext_thigh_len = clampf((skel.get_bone_global_rest(cf_i).origin - skel.get_bone_global_rest(th_i).origin).length() * _ext_model_scale, 0.30, 0.65)
+	if cf_i >= 0 and ft_i >= 0:
+		_ext_calf_len = clampf((skel.get_bone_global_rest(ft_i).origin - skel.get_bone_global_rest(cf_i).origin).length() * _ext_model_scale, 0.30, 0.65)
+
+	# Hitung pusat torso & ukuran baju presisi relatif terhadap spine03 dalam ruang karakter
+	var pel_i: int = int(_ext_bones.get("pelvis", -1))
+	var sp3_i: int = int(_ext_bones.get("spine03", -1))
+	var nk_i: int = int(_ext_bones.get("neck", -1))
+	var pel_c := (_ext_skel_to_char_basis * skel.get_bone_global_rest(pel_i).origin) * _ext_model_scale if pel_i >= 0 else Vector3(0, 0.90, 0)
+	var sp3_c := (_ext_skel_to_char_basis * skel.get_bone_global_rest(sp3_i).origin) * _ext_model_scale if sp3_i >= 0 else Vector3(0, 1.25, 0)
+	var nk_c := (_ext_skel_to_char_basis * skel.get_bone_global_rest(nk_i).origin) * _ext_model_scale if nk_i >= 0 else Vector3(0, 1.48, 0)
+	var torso_mid_y := (pel_c.y + nk_c.y) * 0.5
+	var chest_z_target := -0.045 if is_fem_rig else -0.020
+	_ext_torso_offset_char = Vector3(0.0, torso_mid_y - sp3_c.y, chest_z_target - sp3_c.z)
+	var sh_span := 0.44
+	if ul >= 0 and ur >= 0:
+		var ul_c := (_ext_skel_to_char_basis * skel.get_bone_global_rest(ul).origin) * _ext_model_scale
+		var ur_c := (_ext_skel_to_char_basis * skel.get_bone_global_rest(ur).origin) * _ext_model_scale
+		sh_span = clampf(absf(ur_c.x - ul_c.x) + 0.21, 0.44, 0.62)
+	var t_h := clampf((nk_c.y - pel_c.y) * 0.94, 0.46, 0.62)
+	var t_d := 0.38 if is_fem_rig else 0.32
+	_ext_shirt_size = Vector3(sh_span, t_h, t_d)
+
+	_ext_cur_eulers.clear()
+	_ext_cur_hip_y = 0.0
 	_ext_procedural_rig = true
 	return true
+
+func _make_ext_char_space_mount(skel: Skeleton3D, name_prefix: String, bone_candidates: Array[String], offset_char: Vector3 = Vector3.ZERO) -> Node3D:
+	var b_idx := _find_ext_bone(skel, bone_candidates)
+	if skel == null or b_idx < 0:
+		return null
+	var ba := BoneAttachment3D.new()
+	ba.name = name_prefix
+	ba.bone_name = skel.get_bone_name(b_idx)
+	skel.add_child(ba)
+	_ext_extra_attachments.append(ba)
+	var mount := Node3D.new()
+	mount.name = name_prefix + "_CharMount"
+	var attach_char_b := (_ext_skel_to_char_basis * skel.get_bone_global_rest(b_idx).basis).orthonormalized()
+	var inv_s := 1.0 / maxf(_ext_model_scale, 0.05)
+	var inv_b := attach_char_b.inverse()
+	mount.transform = Transform3D(inv_b * Basis.from_scale(Vector3.ONE * inv_s), inv_b * (offset_char * inv_s))
+	ba.add_child(mount)
+	return mount
+
+func _build_ext_modular_wardrobe(skel: Skeleton3D, target_gender: String) -> void:
+	if skel == null:
+		return
+	var is_fem := (target_gender == "Wanita")
+
+	# 1. TORSO & BAJU MODULAR (mengikuti spine03, otomatis disembunyikan saat pakai Kaos Tie-Dye .glb)
+	var torso_mount := _make_ext_char_space_mount(skel, "ExtTorsoChar", ["spine03", "Chest", "UpperChest", "Spine2", "spine02", "Spine"], _ext_torso_offset_char)
+	if torso_mount != null:
+		var t_h := _ext_shirt_size.y
+		var chest_rx := 0.195 if is_fem else 0.215
+		var waist_rx := 0.155 if is_fem else 0.175
+		var chest_rz := 0.184 if is_fem else 0.146
+		var waist_rz := 0.145 if is_fem else 0.132
+		var shirt_loft := _make_elliptic_loft([
+			{"y": -t_h * 0.48, "rx": waist_rx, "rz": waist_rz},
+			{"y": -t_h * 0.08, "rx": waist_rx * 1.04, "rz": waist_rz * 1.10},
+			{"y": t_h * 0.24, "rx": chest_rx, "rz": chest_rz},
+			{"y": t_h * 0.44, "rx": chest_rx * 0.94, "rz": chest_rz * 0.80},
+			{"y": t_h * 0.50, "rx": 0.095, "rz": 0.090},
+		], 16)
+		_ext_shirt_base_nodes.append(_add_child_mesh(torso_mount, shirt_loft, _shirt_mat, Vector3.ZERO))
+		# Lengan pendek kiri & kanan terpadu
+		var sleeve_m := CapsuleMesh.new()
+		sleeve_m.radius = 0.068 if is_fem else 0.078
+		sleeve_m.height = 0.22
+		var sl_l := _add_child_mesh(torso_mount, sleeve_m, _shirt_mat, Vector3(-(chest_rx + 0.02), t_h * 0.28, 0.02))
+		sl_l.rotation_degrees = Vector3(0, 0, -48)
+		var sl_r := _add_child_mesh(torso_mount, sleeve_m, _shirt_mat, Vector3(chest_rx + 0.02, t_h * 0.28, 0.02))
+		sl_r.rotation_degrees = Vector3(0, 0, 48)
+		_ext_shirt_base_nodes.append(sl_l)
+		_ext_shirt_base_nodes.append(sl_r)
+
+		# Detail kerah kemeja batik / rompi
+		var collar := _make_elliptic_loft([
+			{"y": t_h * 0.46, "rx": 0.102, "rz": 0.098},
+			{"y": t_h * 0.54, "rx": 0.086, "rz": 0.084},
+		], 12)
+		_shirt_collar_nodes.append(_add_child_mesh(torso_mount, collar, _shirt_trim_mat, Vector3.ZERO))
+		var placket := BoxMesh.new()
+		placket.size = Vector3(0.032, t_h * 0.78, 0.024)
+		_shirt_collar_nodes.append(_add_child_mesh(torso_mount, placket, _shirt_trim_mat, Vector3(0, 0.02, -chest_rz + 0.005)))
+
+		# Detail Jaket Hoodie
+		var hood_m := SphereMesh.new()
+		hood_m.radius = 0.125
+		hood_m.height = 0.20
+		var hood := _add_child_mesh(torso_mount, hood_m, _shirt_trim_mat, Vector3(0, t_h * 0.46, 0.105))
+		hood.scale = Vector3(1.05, 0.85, 0.90)
+		_hoodie_nodes.append(hood)
+		var pouch := BoxMesh.new()
+		pouch.size = Vector3(0.22, 0.12, 0.035)
+		_hoodie_nodes.append(_add_child_mesh(torso_mount, pouch, _shirt_trim_mat, Vector3(0, -t_h * 0.20, -chest_rz + 0.005)))
+
+		# Detail Rompi Casual
+		var vest_l := BoxMesh.new()
+		vest_l.size = Vector3(0.115, t_h * 0.84, chest_rz * 2.04)
+		_vest_nodes.append(_add_child_mesh(torso_mount, vest_l, _shirt_trim_mat, Vector3(-0.105, -0.02, 0.0)))
+		_vest_nodes.append(_add_child_mesh(torso_mount, vest_l, _shirt_trim_mat, Vector3(0.105, -0.02, 0.0)))
+
+		# Tas (0=Ransel, 1=Selempang, 2=Duffle)
+		var bp_box := BoxMesh.new()
+		bp_box.size = Vector3(0.26, 0.34, 0.14)
+		_bag_nodes.append(_add_child_mesh(torso_mount, bp_box, _belt_mat, Vector3(0, 0.0, chest_rz + 0.06)))
+		var sl_box := BoxMesh.new()
+		sl_box.size = Vector3(0.18, 0.16, 0.09)
+		var sling_mi := _add_child_mesh(torso_mount, sl_box, _shirt_trim_mat, Vector3(0.17, -0.18, -0.04))
+		sling_mi.rotation_degrees = Vector3(0, 0, -18)
+		_bag_nodes.append(sling_mi)
+		var df_m := CylinderMesh.new()
+		df_m.top_radius = 0.10; df_m.bottom_radius = 0.10; df_m.height = 0.42
+		var df_mi := _add_child_mesh(torso_mount, df_m, _pants_mat, Vector3(0, -0.06, chest_rz + 0.07))
+		df_mi.rotation_degrees = Vector3(0, 0, 90)
+		_bag_nodes.append(df_mi)
+
+	# 2. CELANA MODULAR (pinggul + paha + betis; betis berubah jadi kulit saat Celana Pendek)
+	var hips_mount := _make_ext_char_space_mount(skel, "ExtHipsChar", ["pelvis", "Hips", "Pelvis", "mixamorig:Hips"], Vector3(0, 0.02, 0.004 if is_fem else -0.015))
+	if hips_mount != null:
+		var hip_rx := 0.204 if is_fem else 0.194
+		var hip_rz := 0.146 if is_fem else 0.138
+		var pel_loft := _make_elliptic_loft([
+			{"y": -0.11, "rx": hip_rx, "rz": hip_rz},
+			{"y": 0.04, "rx": hip_rx * 0.94, "rz": hip_rz * 0.96},
+			{"y": 0.12, "rx": (0.155 if is_fem else 0.172), "rz": 0.126},
+		], 16)
+		_ext_pants_base_nodes.append(_add_child_mesh(hips_mount, pel_loft, _pants_mat, Vector3.ZERO))
+		var belt_m := _make_elliptic_loft([
+			{"y": 0.08, "rx": (0.160 if is_fem else 0.178), "rz": 0.132},
+			{"y": 0.12, "rx": (0.158 if is_fem else 0.176), "rz": 0.130},
+		], 14)
+		_ext_pants_base_nodes.append(_add_child_mesh(hips_mount, belt_m, _belt_mat, Vector3.ZERO))
+
+	for side_s: String in ["l", "r"]:
+		var is_l := (side_s == "l")
+		var th_cands: Array[String] = ["thigh_L", "Thigh_L", "LeftUpLeg"] if is_l else ["thigh_R", "Thigh_R", "RightUpLeg"]
+		var cf_cands: Array[String] = ["calf_L", "Shin_L", "LeftLeg"] if is_l else ["calf_R", "Shin_R", "RightLeg"]
+		var th_mount := _make_ext_char_space_mount(skel, "ExtThighChar_" + side_s.to_upper(), th_cands, Vector3(0, -_ext_thigh_len * 0.5, 0))
+		if th_mount != null:
+			var tr_top := 0.106 if is_fem else 0.098
+			var tr_bot := 0.076 if is_fem else 0.074
+			var t_loft := _make_elliptic_loft([
+				{"y": -_ext_thigh_len * 0.50, "rx": tr_bot, "rz": tr_bot},
+				{"y": 0.0, "rx": (tr_top + tr_bot) * 0.52, "rz": (tr_top + tr_bot) * 0.52},
+				{"y": _ext_thigh_len * 0.48, "rx": tr_top, "rz": tr_top},
+			], 12)
+			_ext_pants_base_nodes.append(_add_child_mesh(th_mount, t_loft, _pants_mat, Vector3.ZERO))
+			var pkt := BoxMesh.new()
+			pkt.size = Vector3(0.036, 0.11, 0.095)
+			var px := -tr_top * 0.92 if is_l else tr_top * 0.92
+			_cargo_pocket_nodes.append(_add_child_mesh(th_mount, pkt, _pants_mat, Vector3(px, -0.02, 0.0)))
+		var cf_mount := _make_ext_char_space_mount(skel, "ExtCalfChar_" + side_s.to_upper(), cf_cands, Vector3(0, -_ext_calf_len * 0.5, 0))
+		if cf_mount != null:
+			var c_loft := _make_elliptic_loft([
+				{"y": -_ext_calf_len * 0.46, "rx": 0.056, "rz": 0.056},
+				{"y": 0.05, "rx": 0.068, "rz": 0.068},
+				{"y": _ext_calf_len * 0.48, "rx": 0.072, "rz": 0.072},
+			], 12)
+			var shin_mi := _add_child_mesh(cf_mount, c_loft, _pants_mat, Vector3.ZERO)
+			_shin_meshes.append(shin_mi)
+
+	# 3. SEPATU MODULAR (kiri & kanan; sol rata Y=0 untuk pria & wanita)
+	for side_s: String in ["l", "r"]:
+		var is_fl := (side_s == "l")
+		var f_cands: Array[String] = ["foot_L", "Foot_L", "LeftFoot"] if is_fl else ["foot_R", "Foot_R", "RightFoot"]
+		var fb_i: int = int(_ext_bones.get("foot_l" if is_fl else "foot_r", -1))
+		var ft_y := ((_ext_skel_to_char_basis * skel.get_bone_global_rest(fb_i).origin) * _ext_model_scale).y if fb_i >= 0 else 0.096
+		var fm := _make_ext_char_space_mount(skel, "ExtFootChar_" + side_s.to_upper(), f_cands, Vector3(0, -ft_y + 0.048, -0.095))
+		if fm == null:
+			continue
+		var snk := BoxMesh.new(); snk.size = Vector3(0.114, 0.088, 0.275)
+		var bts := BoxMesh.new(); bts.size = Vector3(0.120, 0.165, 0.285)
+		var lfr := BoxMesh.new(); lfr.size = Vector3(0.108, 0.068, 0.270)
+		var sdl := BoxMesh.new(); sdl.size = Vector3(0.108, 0.028, 0.262)
+		var sole := BoxMesh.new(); sole.size = Vector3(0.116, 0.024, 0.278)
+		var snk_n := Node3D.new(); fm.add_child(snk_n)
+		_add_child_mesh(snk_n, snk, _shoe_mat, Vector3.ZERO)
+		_add_child_mesh(snk_n, sole, _sole_mat, Vector3(0, -0.036, 0))
+		_shoe_style_nodes["sneakers"].append(snk_n)
+		var bts_n := _add_child_mesh(fm, bts, _shoe_mat, Vector3(0, 0.038, 0))
+		_shoe_style_nodes["boots"].append(bts_n)
+		var lfr_n := _add_child_mesh(fm, lfr, _shoe_mat, Vector3(0, -0.012, 0))
+		_shoe_style_nodes["loafers"].append(lfr_n)
+		var sdl_n := _add_child_mesh(fm, sdl, _belt_mat, Vector3(0, -0.032, 0))
+		_shoe_style_nodes["sandals"].append(sdl_n)
+
+	# 4. RAMBUT, KACAMATA & TOPI MODULAR (mengikuti tulang kepala, pas di puncak tengkorak)
+	var head_mount := _make_ext_char_space_mount(skel, "ExtHeadChar", ["head", "Head", "mixamorig:Head"], Vector3(0, -0.01, -0.008))
+	if head_mount != null:
+		var hr := 0.112 if is_fem else 0.118
+		var cap_loft := _make_elliptic_loft([
+			{"y": 0.06, "rx": hr * 1.04, "rz": hr * 1.12},
+			{"y": 0.14, "rx": hr * 1.02, "rz": hr * 1.08},
+			{"y": 0.19, "rx": hr * 0.72, "rz": hr * 0.78},
+		], 14)
+		for hs_i in range(5):
+			var h_node := Node3D.new()
+			head_mount.add_child(h_node)
+			_add_child_mesh(h_node, cap_loft, _hair_mat, Vector3(0, 0.0, 0.018))
+			if hs_i == 1:
+				var qf := CapsuleMesh.new(); qf.radius = 0.044; qf.height = 0.13
+				var qm := _add_child_mesh(h_node, qf, _hair_mat, Vector3(-0.02, 0.175, -0.04))
+				qm.rotation_degrees = Vector3(20, 12, 84)
+			elif hs_i == 2:
+				var top_b := BoxMesh.new(); top_b.size = Vector3(0.14, 0.065, 0.18)
+				_add_child_mesh(h_node, top_b, _hair_mat, Vector3(0, 0.175, -0.01))
+			elif hs_i == 3:
+				var tail := CapsuleMesh.new(); tail.radius = 0.046; tail.height = 0.20 if is_fem else 0.09
+				_add_child_mesh(h_node, tail, _hair_mat, Vector3(0, 0.06 if is_fem else 0.16, 0.135 if is_fem else -0.02))
+			elif hs_i == 4:
+				var bun := SphereMesh.new(); bun.radius = 0.064; bun.height = 0.12
+				_add_child_mesh(h_node, bun, _hair_mat, Vector3(0, 0.15 if is_fem else 0.175, 0.105 if is_fem else 0.0))
+			_hair_style_nodes.append(h_node)
+		var back_hair := BoxMesh.new()
+		back_hair.size = Vector3(0.21, 0.28, 0.08)
+		_hair_long_back = _add_child_mesh(head_mount, back_hair, _hair_mat, Vector3(0, -0.02, 0.10))
+
+		# Kacamata (0=sunglasses, 1=square, 2=aviator)
+		var gl_mat_dark := StandardMaterial3D.new()
+		gl_mat_dark.albedo_color = Color(0.05, 0.05, 0.07)
+		gl_mat_dark.roughness = 0.12; gl_mat_dark.metallic = 0.65
+		for gi in range(3):
+			var g_box := BoxMesh.new()
+			g_box.size = Vector3(0.165, 0.042 if gi != 2 else 0.050, 0.028)
+			_glasses_nodes.append(_add_child_mesh(head_mount, g_box, gl_mat_dark, Vector3(0, 0.082, -0.118)))
+
+		# Topi (0=baseball, 1=beanie, 2=peci, 3=fedora)
+		var h_cap := Node3D.new(); head_mount.add_child(h_cap)
+		var cap_c := CylinderMesh.new(); cap_c.top_radius = 0.105; cap_c.bottom_radius = 0.118; cap_c.height = 0.10
+		var brim := BoxMesh.new(); brim.size = Vector3(0.18, 0.018, 0.12)
+		_add_child_mesh(h_cap, cap_c, _shirt_trim_mat, Vector3(0, 0.17, 0.01))
+		_add_child_mesh(h_cap, brim, _shirt_trim_mat, Vector3(0, 0.13, -0.11))
+		_hat_nodes.append(h_cap)
+		var bn_c := SphereMesh.new(); bn_c.radius = 0.122; bn_c.height = 0.16
+		_hat_nodes.append(_add_child_mesh(head_mount, bn_c, _pants_mat, Vector3(0, 0.155, 0.01)))
+		var peci_b := BoxMesh.new(); peci_b.size = Vector3(0.165, 0.095, 0.215)
+		_hat_nodes.append(_add_child_mesh(head_mount, peci_b, _belt_mat, Vector3(0, 0.175, 0.008)))
+		var fed_n := Node3D.new(); head_mount.add_child(fed_n)
+		var fed_br := CylinderMesh.new(); fed_br.top_radius = 0.19; fed_br.bottom_radius = 0.19; fed_br.height = 0.016
+		_add_child_mesh(fed_n, fed_br, _belt_mat, Vector3(0, 0.14, 0.01))
+		_add_child_mesh(fed_n, cap_c, _belt_mat, Vector3(0, 0.19, 0.01))
+		_hat_nodes.append(fed_n)
 
 func _try_load_external_character(profile: PlayerProfile) -> bool:
 	if not follow_global_profile or _npc_appearance_locked:
@@ -587,7 +866,7 @@ func _try_load_external_character(profile: PlayerProfile) -> bool:
 	anim_player = inst.find_child("AnimationPlayer", true, false) as AnimationPlayer
 	_ext_procedural_rig = false
 	if not has_embedded_anims:
-		if not _setup_ext_procedural_rig(inst, skeleton):
+		if not _setup_ext_procedural_rig(inst, skeleton, target_gender):
 			push_warning("CharacterAnimator: rig tulang '%s' tidak lengkap; kembali ke karakter 17-bone bawaan." % chosen_path)
 			_clear_external_base()
 			return false
@@ -596,12 +875,13 @@ func _try_load_external_character(profile: PlayerProfile) -> bool:
 	_collect_ext_skin_materials(inst)
 	var fallback_root: Node3D = inst as Node3D if inst is Node3D else self
 	_head_attach = _make_bone_attach(skeleton, "ExtHeadAttach", ["Head", "mixamorig:Head", "head"], fallback_root)
-	_torso_root = _make_bone_attach(skeleton, "ExtTorsoAttach", ["Chest", "UpperChest", "Spine2", "Spine1", "spine03", "spine02", "Spine", "mixamorig:Spine2", "mixamorig:Spine"], fallback_root)
-	_hips_attach = _make_bone_attach(skeleton, "ExtHipsAttach", ["Hips", "Pelvis", "pelvis", "mixamorig:Hips", "hips"], fallback_root)
-	var fl := _make_bone_attach(skeleton, "ExtFootL", ["Foot_L", "LeftFoot", "mixamorig:LeftFoot", "foot_l", "foot.l"], fallback_root)
-	var fr := _make_bone_attach(skeleton, "ExtFootR", ["Foot_R", "RightFoot", "mixamorig:RightFoot", "foot_r", "foot.r"], fallback_root)
+	_torso_root = _make_bone_attach(skeleton, "ExtTorsoAttach", ["spine03", "Chest", "UpperChest", "Spine2", "Spine1", "spine02", "Spine", "mixamorig:Spine2", "mixamorig:Spine"], fallback_root)
+	_hips_attach = _make_bone_attach(skeleton, "ExtHipsAttach", ["pelvis", "Hips", "Pelvis", "mixamorig:Hips", "hips"], fallback_root)
+	var fl := _make_bone_attach(skeleton, "ExtFootL", ["foot_L", "Foot_L", "LeftFoot", "mixamorig:LeftFoot", "foot.l"], fallback_root)
+	var fr := _make_bone_attach(skeleton, "ExtFootR", ["foot_R", "Foot_R", "RightFoot", "mixamorig:RightFoot", "foot.r"], fallback_root)
 	_foot_attach_l = fl as BoneAttachment3D
 	_foot_attach_r = fr as BoneAttachment3D
+	_build_ext_modular_wardrobe(skeleton, target_gender)
 	_using_external_glb = true
 	_loaded_base_gender = target_gender
 	return true
@@ -665,13 +945,16 @@ func apply_profile(profile: PlayerProfile) -> void:
 		else:
 			_hair_style_nodes[i].visible = (i == hair_idx)
 	if _hair_long_back != null:
-		_hair_long_back.visible = _is_female and (not has_hair_glb) and (hair_idx != 3)
+		_hair_long_back.visible = _is_female and (not has_hair_glb) and (hair_idx != 3) and (hair_idx != 4)
 
 	# Baju (0=kemeja batik, 1=kaos polos, 2=hoodie jacket, 3=rompi casual) + hook modular .glb
 	var shirt_id := WardrobeCatalog.get_item_id(WardrobeCatalog.SHIRT_STYLES, shirt_style_idx)
 	var has_shirt_glb := _apply_modular_glb("shirts", shirt_id, _torso_root, target_gender) if _active_uniform.is_empty() else false
 	if not _active_uniform.is_empty():
 		_clear_modular_glb("shirts")
+	for n: Node3D in _ext_shirt_base_nodes:
+		if is_instance_valid(n):
+			n.visible = (not has_shirt_glb)
 	var show_shirt_details := (not has_shirt_glb) and (shirt_style_idx == 0 or shirt_style_idx == 3)
 	for n: Node3D in _shirt_collar_nodes:
 		if is_instance_valid(n):
@@ -688,9 +971,13 @@ func apply_profile(profile: PlayerProfile) -> void:
 	var has_pants_glb := _apply_modular_glb("pants", pants_id, _hips_attach, target_gender) if _active_uniform.is_empty() else false
 	if not _active_uniform.is_empty():
 		_clear_modular_glb("pants")
+	for n: Node3D in _ext_pants_base_nodes:
+		if is_instance_valid(n):
+			n.visible = (not has_pants_glb)
 	var is_shorts := (pants_style_idx == 1) and _active_uniform.is_empty()
 	for sm: MeshInstance3D in _shin_meshes:
 		if is_instance_valid(sm):
+			sm.visible = (not has_pants_glb)
 			sm.material_override = _skin_mat if is_shorts else _pants_mat
 	for cn: Node3D in _cargo_pocket_nodes:
 		if is_instance_valid(cn):
@@ -776,11 +1063,13 @@ func _fit_modular_glb_instance(category: String, inst: Node3D) -> Node3D:
 				rot_y = PI * 0.5
 				span_w = ab.size.z
 				span_d = ab.size.x
-			var sx := clampf(0.56 / maxf(span_w, 0.001), 0.0001, 10.0)
-			var sy := clampf(0.56 / maxf(ab.size.y, 0.001), 0.0001, 10.0)
-			var sz := clampf(0.32 / maxf(span_d, 0.001), 0.0001, 10.0)
+			var target_sz := _ext_shirt_size if _using_external_glb else Vector3(0.56, 0.56, 0.32)
+			var sx := clampf(target_sz.x / maxf(span_w, 0.001), 0.0001, 10.0)
+			var sy := clampf(target_sz.y / maxf(ab.size.y, 0.001), 0.0001, 10.0)
+			var sz := clampf(target_sz.z / maxf(span_d, 0.001), 0.0001, 10.0)
 			var basis := Basis(Vector3.UP, rot_y) * Basis.from_scale(Vector3(sx, sy, sz) if rot_y == 0.0 else Vector3(sz, sy, sx))
-			inst.transform = Transform3D(basis, Vector3(0.0, 0.02, 0.0) - (basis * center))
+			var local_center_y := 0.0 if _using_external_glb else 0.02
+			inst.transform = Transform3D(basis, Vector3(0.0, local_center_y, 0.0) - (basis * center))
 	return pivot
 
 func _apply_modular_glb(category: String, item_id: String, parent: Node3D, gender: String = "Pria") -> bool:
@@ -812,7 +1101,8 @@ func _apply_modular_glb(category: String, item_id: String, parent: Node3D, gende
 			var sp3_idx: int = int(_ext_bones.get("spine03", -1))
 			if skeleton != null and sp3_idx >= 0:
 				var attach_char_b := (_ext_skel_to_char_basis * skeleton.get_bone_global_rest(sp3_idx).basis).orthonormalized()
-				h3d.transform = Transform3D(attach_char_b.inverse() * Basis.from_scale(Vector3.ONE * inv_s), Vector3(0.0, 0.02 * inv_s, 0.0))
+				var inv_b := attach_char_b.inverse()
+				h3d.transform = Transform3D(inv_b * Basis.from_scale(Vector3.ONE * inv_s), inv_b * (_ext_torso_offset_char * inv_s))
 			else:
 				h3d.scale = Vector3.ONE * inv_s
 	holder.set_meta("glb_path", key_path)
@@ -831,6 +1121,9 @@ func set_duty_uniform(uniform_id: String) -> void:
 				nn.visible = false
 		if follow_global_profile and not _npc_appearance_locked:
 			apply_profile(GameManager.current_profile)
+		return
+	if follow_global_profile and not _npc_appearance_locked:
+		apply_profile(GameManager.current_profile)
 		return
 	_apply_uniform_colors_and_gear(uniform_id)
 
@@ -2281,6 +2574,17 @@ func _set_ext_pelvis_y_offset(dy_meters: float) -> void:
 	var local_delta := p_basis.inverse() * Vector3(0.0, dy_meters * inv_s, 0.0)
 	skeleton.set_bone_pose_position(b_idx, rest_p + local_delta)
 
+func _calc_ext_leg_drop(th_x: float, cf_x: float) -> float:
+	var h_rest := _ext_thigh_len + _ext_calf_len
+	var h_cur := _ext_thigh_len * cos(th_x) + _ext_calf_len * cos(th_x + cf_x)
+	return clampf(h_cur - h_rest, -0.58, 0.05)
+
+func _smooth_ext_euler(key: String, target: Vector3, blend: float) -> Vector3:
+	var cur: Vector3 = _ext_cur_eulers.get(key, target)
+	var next := cur.lerp(target, blend)
+	_ext_cur_eulers[key] = next
+	return next
+
 func _update_ext_procedural_rig(dt: float) -> void:
 	if skeleton == null:
 		return
@@ -2310,8 +2614,8 @@ func _update_ext_procedural_rig(dt: float) -> void:
 	var head_e := Vector3(_look_pitch_smooth * 0.30, 0.0, 0.0)
 	var uarm_l := Vector3(0.0, 0.0, drop_l)
 	var uarm_r := Vector3(0.0, 0.0, -drop_r)
-	var larm_l := Vector3(0.10, 0.0, 0.0)
-	var larm_r := Vector3(0.10, 0.0, 0.0)
+	var larm_l := Vector3(0.12, 0.0, 0.0)
+	var larm_r := Vector3(0.12, 0.0, 0.0)
 	var th_l := Vector3.ZERO
 	var th_r := Vector3.ZERO
 	var cf_l := Vector3.ZERO
@@ -2323,95 +2627,156 @@ func _update_ext_procedural_rig(dt: float) -> void:
 		"walk", "run", "sprint", "crouch_walk":
 			var is_cw := (st == "crouch_walk")
 			var is_run := (st == "run" or st == "sprint")
-			var freq := 10.5 if st == "sprint" else (8.4 if is_run else (5.0 if is_cw else 5.6))
+			var freq := 10.2 if st == "sprint" else (8.2 if is_run else (5.2 if is_cw else 5.8))
 			var ph := _ext_phase * freq
 			var s := sin(ph)
 			var c := cos(ph)
-			var leg_amp := 0.78 if st == "sprint" else (0.58 if is_run else (0.34 if is_cw else 0.38))
-			var knee_amp := 1.05 if st == "sprint" else (0.78 if is_run else 0.45)
-			var arm_amp := 0.68 if st == "sprint" else (0.50 if is_run else 0.30)
-			hip_y = (-0.24 if is_cw else 0.0) + absf(c) * (0.045 if is_run else 0.022) - (0.02 if is_run else 0.0)
-			pelvis_e = Vector3(0.0, s * 0.08, -_turn_lean * 0.06)
-			spine1_e = Vector3(-(0.20 if is_cw else (0.14 if st == "sprint" else (0.08 if is_run else 0.02))), -s * 0.06, -_turn_lean * 0.05)
-			spine3_e = Vector3(-(0.10 if is_cw else 0.04), -s * 0.09, -_turn_lean * 0.06)
-			head_e.x += (0.20 if is_cw else (0.08 if is_run else 0.0))
+			var leg_amp := 0.72 if st == "sprint" else (0.54 if is_run else (0.34 if is_cw else 0.36))
+			var knee_amp := 0.96 if st == "sprint" else (0.72 if is_run else 0.42)
+			var arm_amp := 0.62 if st == "sprint" else (0.46 if is_run else 0.28)
+			th_l.x = (0.50 if is_cw else 0.0) + s * leg_amp
+			th_r.x = (0.50 if is_cw else 0.0) - s * leg_amp
+			cf_l.x = (-0.78 if is_cw else 0.0) - maxf(0.0, -s) * knee_amp - 0.05
+			cf_r.x = (-0.78 if is_cw else 0.0) - maxf(0.0, s) * knee_amp - 0.05
+			var drop_ground := maxf(_calc_ext_leg_drop(th_l.x, cf_l.x), _calc_ext_leg_drop(th_r.x, cf_r.x))
+			hip_y = drop_ground + absf(c) * (0.032 if is_run else 0.016)
+			pelvis_e = Vector3(0.0, s * 0.07, -_turn_lean * 0.05)
+			spine1_e = Vector3(-(0.14 if is_cw else (0.09 if st == "sprint" else (0.05 if is_run else 0.02))), -s * 0.04, -_turn_lean * 0.04)
+			spine2_e = Vector3(-(0.10 if is_cw else (0.06 if st == "sprint" else 0.03)), -s * 0.04, -_turn_lean * 0.04)
+			spine3_e = Vector3(-(0.06 if is_cw else 0.02), -s * 0.06, -_turn_lean * 0.04)
+			head_e.x += (0.24 if is_cw else (0.10 if is_run else 0.02))
 			head_e.y += _turn_lean * 0.14
-			th_l.x = (0.48 if is_cw else 0.0) + s * leg_amp
-			th_r.x = (0.48 if is_cw else 0.0) - s * leg_amp
-			cf_l.x = (-0.75 if is_cw else 0.0) - maxf(0.0, -s) * knee_amp - 0.06
-			cf_r.x = (-0.75 if is_cw else 0.0) - maxf(0.0, s) * knee_amp - 0.06
-			ft_l.x = -th_l.x * 0.35 - cf_l.x * 0.35
-			ft_r.x = -th_r.x * 0.35 - cf_r.x * 0.35
+			ft_l.x = clampf(-(th_l.x + cf_l.x) * 0.85, -0.45, 0.45)
+			ft_r.x = clampf(-(th_r.x + cf_r.x) * 0.85, -0.45, 0.45)
 			uarm_l.x = -s * arm_amp
 			uarm_r.x = s * arm_amp
-			larm_l.x = (0.85 if is_run else 0.28) + maxf(0.0, -s) * 0.25
-			larm_r.x = (0.85 if is_run else 0.28) + maxf(0.0, s) * 0.25
+			larm_l.x = (0.82 if is_run else 0.26) + maxf(0.0, -s) * 0.22
+			larm_r.x = (0.82 if is_run else 0.26) + maxf(0.0, s) * 0.22
 		"crouch_idle":
-			hip_y = -0.28 + breath * 0.012
-			spine1_e.x = -0.22 + breath * 0.02
-			spine3_e.x = -0.10
-			head_e.x += 0.22
 			th_l.x = 0.62
 			th_r.x = 0.62
 			cf_l.x = -0.95
 			cf_r.x = -0.95
-			ft_l.x = 0.33
-			ft_r.x = 0.33
+			ft_l.x = clampf(-(th_l.x + cf_l.x), -0.45, 0.45)
+			ft_r.x = clampf(-(th_r.x + cf_r.x), -0.45, 0.45)
+			hip_y = _calc_ext_leg_drop(th_l.x, cf_l.x) + breath * 0.008
+			spine1_e.x = -0.14 + breath * 0.015
+			spine2_e.x = -0.10
+			spine3_e.x = -0.06
+			head_e.x += 0.26
 			larm_l.x = 0.32
 			larm_r.x = 0.32
 		"jump_prep", "jump_land":
-			hip_y = -0.18
-			spine1_e.x = -0.18
-			th_l.x = 0.45
-			th_r.x = 0.45
+			th_l.x = 0.46
+			th_r.x = 0.46
 			cf_l.x = -0.78
 			cf_r.x = -0.78
-			uarm_l = Vector3(-0.22, 0.0, drop_l * 0.85)
-			uarm_r = Vector3(-0.22, 0.0, -drop_r * 0.85)
+			ft_l.x = clampf(-(th_l.x + cf_l.x), -0.42, 0.42)
+			ft_r.x = clampf(-(th_r.x + cf_r.x), -0.42, 0.42)
+			hip_y = _calc_ext_leg_drop(th_l.x, cf_l.x)
+			spine1_e.x = -0.12
+			spine2_e.x = -0.08
+			uarm_l = Vector3(-0.20, 0.0, drop_l * 0.85)
+			uarm_r = Vector3(-0.20, 0.0, -drop_r * 0.85)
 		"jump_takeoff", "jump_airborne", "jump_run_air", "jump_vault", "falling":
-			hip_y = 0.06
-			spine1_e.x = -0.10
-			uarm_l = Vector3(0.45, 0.0, drop_l * 0.45)
-			uarm_r = Vector3(0.45, 0.0, -drop_r * 0.45)
-			larm_l.x = 0.35
-			larm_r.x = 0.35
-			th_l.x = 0.50
-			th_r.x = -0.20
-			cf_l.x = -0.75
-			cf_r.x = -0.45
+			hip_y = 0.04
+			spine1_e.x = -0.08
+			uarm_l = Vector3(0.42, 0.0, drop_l * 0.48)
+			uarm_r = Vector3(0.42, 0.0, -drop_r * 0.48)
+			larm_l.x = 0.38
+			larm_r.x = 0.38
+			th_l.x = 0.46
+			th_r.x = -0.18
+			cf_l.x = -0.72
+			cf_r.x = -0.42
+		"jump_recover":
+			hip_y = -0.03
+			spine1_e.x = -0.06
+			th_l.x = 0.16
+			th_r.x = 0.16
+			cf_l.x = -0.28
+			cf_r.x = -0.28
 		"sit", "drive_car", "ride_moto":
 			var is_drv := (st == "drive_car")
 			var is_moto := (st == "ride_moto")
-			hip_y = -0.34 if is_drv else -0.30
-			spine1_e.x = -0.18 if is_moto else (0.04 if is_drv else -0.04)
+			th_l.x = 1.24 if is_drv else (1.02 if is_moto else 1.34)
+			th_r.x = 1.24 if is_drv else (1.02 if is_moto else 1.34)
+			cf_l.x = -1.12 if is_drv else (-1.18 if is_moto else -1.30)
+			cf_r.x = -1.12 if is_drv else (-1.18 if is_moto else -1.30)
+			ft_l.x = clampf(-(th_l.x + cf_l.x) * 0.6, -0.35, 0.35)
+			ft_r.x = clampf(-(th_r.x + cf_r.x) * 0.6, -0.35, 0.35)
+			hip_y = -0.30 if is_drv else (-0.24 if is_moto else -0.29)
+			spine1_e.x = -0.12 if is_moto else (0.04 if is_drv else -0.03)
+			spine2_e.x = -0.06 if is_moto else 0.0
 			spine3_e.z = -_drive_steer * (0.12 if is_moto else 0.04)
 			head_e.y += _drive_steer * 0.22
-			th_l.x = 1.28 if is_drv else (1.05 if is_moto else 1.38)
-			th_r.x = 1.28 if is_drv else (1.05 if is_moto else 1.38)
-			cf_l.x = -1.15 if is_drv else (-1.20 if is_moto else -1.35)
-			cf_r.x = -1.15 if is_drv else (-1.20 if is_moto else -1.35)
 			if is_drv or is_moto:
-				uarm_l = Vector3(0.95 - _drive_steer * 0.20, 0.0, drop_l * 0.80)
-				uarm_r = Vector3(0.95 + _drive_steer * 0.20, 0.0, -drop_r * 0.80)
+				uarm_l = Vector3(0.92 - _drive_steer * 0.18, 0.0, drop_l * 0.80)
+				uarm_r = Vector3(0.92 + _drive_steer * 0.18, 0.0, -drop_r * 0.80)
 				larm_l.x = 0.42
 				larm_r.x = 0.42
 			else:
 				uarm_l.x = 0.28
 				uarm_r.x = 0.28
-				larm_l.x = 0.65
-				larm_r.x = 0.65
+				larm_l.x = 0.62
+				larm_r.x = 0.62
+		"enter_car_reach", "enter_car_step", "exit_car_step", "mount_moto", "dismount_moto":
+			hip_y = -0.16 if st.ends_with("step") else -0.08
+			spine1_e.x = -0.12
+			th_l.x = 0.62 if st == "mount_moto" or st == "enter_car_step" else 0.30
+			th_r.x = 0.30 if st == "mount_moto" else 0.15
+			cf_l.x = -0.82
+			cf_r.x = -0.35
+			uarm_r = Vector3(0.88, 0.0, -drop_r * 0.78)
+			larm_r.x = 0.25
+		"climb":
+			var cl := sin(_ext_phase * 7.2)
+			spine1_e.x = -0.10
+			uarm_l = Vector3(1.55 + cl * 0.55, 0.0, drop_l * 0.60)
+			uarm_r = Vector3(1.55 - cl * 0.55, 0.0, -drop_r * 0.60)
+			larm_l.x = 0.45
+			larm_r.x = 0.45
+			th_l.x = 0.48 - cl * 0.38
+			th_r.x = 0.48 + cl * 0.38
+			cf_l.x = -0.78
+			cf_r.x = -0.78
 		"swim", "tread_water":
 			var sw := sin(_ext_phase * 5.2)
-			spine1_e.x = -0.55 if st == "swim" else -0.05
+			spine1_e.x = -0.40 if st == "swim" else -0.04
+			spine2_e.x = -0.22 if st == "swim" else 0.0
 			uarm_l = Vector3(1.10 + sw * 0.85, 0.0, drop_l * 0.50)
 			uarm_r = Vector3(1.10 - sw * 0.85, 0.0, -drop_r * 0.50)
 			th_l.x = sw * 0.40
 			th_r.x = -sw * 0.40
 			cf_l.x = -0.35
 			cf_r.x = -0.35
+		"punch_jab", "punch_cross", "punch_hook":
+			var is_r := (st != "punch_jab")
+			spine2_e.y = -0.28 if is_r else 0.22
+			spine3_e.x = -0.08
+			if is_r:
+				uarm_r = Vector3(1.50, 0.20 if st == "punch_hook" else 0.0, -drop_r * 0.88)
+				larm_r.x = 0.55 if st == "punch_hook" else 0.08
+				uarm_l = Vector3(0.65, 0.0, drop_l * 0.70)
+				larm_l.x = 1.05
+			else:
+				uarm_l = Vector3(1.48, 0.0, drop_l * 0.88)
+				larm_l.x = 0.08
+				uarm_r = Vector3(0.65, 0.0, -drop_r * 0.70)
+				larm_r.x = 1.05
+			th_l.x = 0.22
+			th_r.x = -0.18
+			cf_l.x = -0.28
+			cf_r.x = -0.12
+		"stomp":
+			spine1_e.x = -0.10
+			th_r.x = 0.72
+			cf_r.x = -0.95
+			uarm_l = Vector3(0.35, 0.0, drop_l * 0.65)
+			uarm_r = Vector3(0.35, 0.0, -drop_r * 0.65)
 		"pistol_idle", "pistol_shoot":
 			spine3_e.x = -0.03
-			uarm_r = Vector3(1.42, 0.0, -drop_r * 0.90)
+			uarm_r = Vector3(1.42 + (0.08 if st == "pistol_shoot" else 0.0), 0.0, -drop_r * 0.90)
 			larm_r.x = 0.08
 			uarm_l = Vector3(1.18, 0.0, drop_l * 0.55)
 			larm_l.x = 0.42
@@ -2420,36 +2785,45 @@ func _update_ext_procedural_rig(dt: float) -> void:
 			pelvis_e.x = 1.48
 			uarm_l = Vector3(0.0, 0.0, drop_l * 0.35)
 			uarm_r = Vector3(0.0, 0.0, -drop_r * 0.35)
+		"getup":
+			hip_y = -0.25
+			spine1_e.x = -0.24
+			th_l.x = 0.55
+			cf_l.x = -0.85
+			uarm_l = Vector3(0.55, 0.0, drop_l * 0.75)
+			uarm_r = Vector3(0.55, 0.0, -drop_r * 0.75)
 		_:
 			# Idle alami + napas ringan
-			hip_y = breath * 0.006
-			spine1_e.x = breath * 0.015
-			spine3_e.x = breath * 0.020
-			spine3_e.y = sin(_life_time * 0.65) * 0.020
-			head_e.y += sin(_life_time * 0.48) * 0.08
-			uarm_l.z = drop_l - breath * 0.014
-			uarm_r.z = -drop_r + breath * 0.014
-			larm_l.x = 0.14 + breath * 0.018
-			larm_r.x = 0.14 - breath * 0.018
+			hip_y = breath * 0.005
+			spine1_e.x = breath * 0.012
+			spine3_e.x = breath * 0.018
+			spine3_e.y = sin(_life_time * 0.65) * 0.018
+			head_e.y += sin(_life_time * 0.48) * 0.07
+			uarm_l.z = drop_l - breath * 0.012
+			uarm_r.z = -drop_r + breath * 0.012
+			larm_l.x = 0.14 + breath * 0.016
+			larm_r.x = 0.14 - breath * 0.016
 
-	# Terapkan berurutan dari atas ke bawah (top-down) agar _ext_pose_g_basis akurat
-	_set_ext_pelvis_y_offset(hip_y)
-	_set_ext_bone_char_euler("pelvis", pelvis_e)
-	_set_ext_bone_char_euler("spine01", spine1_e)
-	_set_ext_bone_char_euler("spine02", spine2_e)
-	_set_ext_bone_char_euler("spine03", spine3_e)
-	_set_ext_bone_char_euler("neck", neck_e)
-	_set_ext_bone_char_euler("head", head_e)
-	_set_ext_bone_char_euler("upperarm_l", uarm_l)
-	_set_ext_bone_char_euler("lowerarm_l", larm_l)
-	_set_ext_bone_char_euler("upperarm_r", uarm_r)
-	_set_ext_bone_char_euler("lowerarm_r", larm_r)
-	_set_ext_bone_char_euler("thigh_l", th_l)
-	_set_ext_bone_char_euler("calf_l", cf_l)
-	_set_ext_bone_char_euler("foot_l", ft_l)
-	_set_ext_bone_char_euler("thigh_r", th_r)
-	_set_ext_bone_char_euler("calf_r", cf_r)
-	_set_ext_bone_char_euler("foot_r", ft_r)
+	# Blending halus antar pose agar transisi tidak pernah patah/lompat
+	var blend := clampf(dt * 14.0, 0.0, 1.0)
+	_ext_cur_hip_y = lerpf(_ext_cur_hip_y, hip_y, blend)
+	_set_ext_pelvis_y_offset(_ext_cur_hip_y)
+	_set_ext_bone_char_euler("pelvis", _smooth_ext_euler("pelvis", pelvis_e, blend))
+	_set_ext_bone_char_euler("spine01", _smooth_ext_euler("spine01", spine1_e, blend))
+	_set_ext_bone_char_euler("spine02", _smooth_ext_euler("spine02", spine2_e, blend))
+	_set_ext_bone_char_euler("spine03", _smooth_ext_euler("spine03", spine3_e, blend))
+	_set_ext_bone_char_euler("neck", _smooth_ext_euler("neck", neck_e, blend))
+	_set_ext_bone_char_euler("head", _smooth_ext_euler("head", head_e, blend))
+	_set_ext_bone_char_euler("upperarm_l", _smooth_ext_euler("upperarm_l", uarm_l, blend))
+	_set_ext_bone_char_euler("lowerarm_l", _smooth_ext_euler("lowerarm_l", larm_l, blend))
+	_set_ext_bone_char_euler("upperarm_r", _smooth_ext_euler("upperarm_r", uarm_r, blend))
+	_set_ext_bone_char_euler("lowerarm_r", _smooth_ext_euler("lowerarm_r", larm_r, blend))
+	_set_ext_bone_char_euler("thigh_l", _smooth_ext_euler("thigh_l", th_l, blend))
+	_set_ext_bone_char_euler("calf_l", _smooth_ext_euler("calf_l", cf_l, blend))
+	_set_ext_bone_char_euler("foot_l", _smooth_ext_euler("foot_l", ft_l, blend))
+	_set_ext_bone_char_euler("thigh_r", _smooth_ext_euler("thigh_r", th_r, blend))
+	_set_ext_bone_char_euler("calf_r", _smooth_ext_euler("calf_r", cf_r, blend))
+	_set_ext_bone_char_euler("foot_r", _smooth_ext_euler("foot_r", ft_r, blend))
 
 func play_animation(anim_name: String, speed_scale: float = 1.0) -> void:
 	if _ext_procedural_rig:

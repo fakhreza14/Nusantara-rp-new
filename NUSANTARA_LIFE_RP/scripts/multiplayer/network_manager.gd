@@ -9,6 +9,7 @@ signal peer_removed(peer_id: int)
 signal peer_transform_received(peer_id: int, pos: Vector3, rot_y: float, anim_name: String, in_vehicle: bool, veh_type: int)
 signal chat_received(sender_name: String, message: String)
 signal shared_document_received(doc_kind: String, doc_data: Dictionary, visibility: String, sender_name: String)
+signal voice_packet_received(sender_id: int, mulaw_data: PackedByteArray, range_mode: int, sender_pos: Vector3)
 
 const DEFAULT_PORT := 7777
 const MAX_CLIENTS := 32
@@ -185,6 +186,30 @@ func rpc_send_chat(message: String) -> void:
 @rpc("authority", "call_remote", "reliable")
 func rpc_receive_chat(sender_name: String, message: String) -> void:
 	emit_signal("chat_received", sender_name, message)
+
+func send_voice_packet(mulaw_data: PackedByteArray, range_mode: int, sender_pos: Vector3) -> void:
+	if not is_online() or mulaw_data.is_empty():
+		return
+	if multiplayer.is_server():
+		rpc_broadcast_voice.rpc(1, mulaw_data, range_mode, sender_pos)
+	else:
+		rpc_send_voice.rpc_id(1, mulaw_data, range_mode, sender_pos)
+
+@rpc("any_peer", "call_remote", "unreliable_ordered")
+func rpc_send_voice(mulaw_data: PackedByteArray, range_mode: int, sender_pos: Vector3) -> void:
+	if not multiplayer.is_server() or mulaw_data.is_empty() or mulaw_data.size() > 1024:
+		return
+	var sender_id := multiplayer.get_remote_sender_id()
+	var safe_mode := clampi(range_mode, 0, 3)
+	if not DisplayServer.get_name().contains("headless"):
+		emit_signal("voice_packet_received", sender_id, mulaw_data, safe_mode, sender_pos)
+	rpc_broadcast_voice.rpc(sender_id, mulaw_data, safe_mode, sender_pos)
+
+@rpc("authority", "call_remote", "unreliable_ordered")
+func rpc_broadcast_voice(sender_id: int, mulaw_data: PackedByteArray, range_mode: int, sender_pos: Vector3) -> void:
+	if sender_id == multiplayer.get_unique_id() or mulaw_data.is_empty() or mulaw_data.size() > 1024:
+		return
+	emit_signal("voice_packet_received", sender_id, mulaw_data, clampi(range_mode, 0, 3), sender_pos)
 
 func broadcast_document(doc_kind: String, doc_data: Dictionary, visibility: String) -> void:
 	var my_name := GameManager.current_profile.character_name if GameManager.current_profile != null else "Warga"

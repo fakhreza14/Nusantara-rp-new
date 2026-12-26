@@ -26,6 +26,7 @@ extends CanvasLayer
 @onready var district_time_lbl: Label = $TopBar/HBox/DistrictTimeLabel
 @onready var cash_lbl: Label = $TopBar/HBox/CashLabel
 @onready var fps_lbl: Label = $TopBar/HBox/FpsLabel
+@onready var btn_mic: Button = $TopBar/HBox/BtnMic
 @onready var btn_chat: Button = $TopBar/HBox/BtnChat
 @onready var btn_inventory: Button = $TopBar/HBox/BtnInventory
 @onready var btn_roleplay: Button = $TopBar/HBox/BtnRoleplay
@@ -143,6 +144,9 @@ var _sweeper_st_point_lbl: Label = null
 var _sweeper_st_badge_lbl: Label = null
 var _sweeper_st_bar: ProgressBar = null
 var _sweeper_st_hint_lbl: Label = null
+var _voice_range_btn: Button = null
+var _voice_level_bar: ProgressBar = null
+var _voice_status_lbl: Label = null
 
 const STATE_ID := {
 	"IDLE": "DIAM",
@@ -213,6 +217,14 @@ func _exit_tree() -> void:
 		InventoryManager.inventory_changed.disconnect(_refresh_quick_inv_badge)
 	if InventoryManager.equipped_changed.is_connected(_on_equipped_item_changed):
 		InventoryManager.equipped_changed.disconnect(_on_equipped_item_changed)
+	if VoiceChatManager.mic_state_changed.is_connected(_on_voice_mic_state_changed):
+		VoiceChatManager.mic_state_changed.disconnect(_on_voice_mic_state_changed)
+	if VoiceChatManager.mic_level_changed.is_connected(_on_voice_mic_level_changed):
+		VoiceChatManager.mic_level_changed.disconnect(_on_voice_mic_level_changed)
+	if VoiceChatManager.voice_range_changed.is_connected(_on_voice_range_changed):
+		VoiceChatManager.voice_range_changed.disconnect(_on_voice_range_changed)
+	if VoiceChatManager.voice_feedback.is_connected(_show_toast):
+		VoiceChatManager.voice_feedback.disconnect(_show_toast)
 
 func _on_profile_updated(_profile: PlayerProfile) -> void:
 	_refresh_profile_bar()
@@ -251,6 +263,9 @@ func _apply_styles() -> void:
 	water_controls.visible = false
 	oxygen_row.visible = false
 	item_toast.visible = false
+	_build_voice_chat_row()
+	_refresh_mic_button(VoiceChatManager.mic_enabled, VoiceChatManager.is_speaking)
+	_refresh_voice_range_ui()
 	_refresh_quick_inv_badge()
 
 func _bind_world_nodes() -> void:
@@ -322,6 +337,15 @@ func _connect_controls() -> void:
 
 	btn_swim_up.hold_changed.connect(func(_h: bool) -> void: _sync_water_vertical())
 	btn_dive_down.hold_changed.connect(func(_h: bool) -> void: _sync_water_vertical())
+
+	btn_mic.pressed.connect(func() -> void:
+		AudioManager.play_ui_click()
+		VoiceChatManager.toggle_mic()
+	)
+	VoiceChatManager.mic_state_changed.connect(_on_voice_mic_state_changed)
+	VoiceChatManager.mic_level_changed.connect(_on_voice_mic_level_changed)
+	VoiceChatManager.voice_range_changed.connect(_on_voice_range_changed)
+	VoiceChatManager.voice_feedback.connect(_show_toast)
 
 	btn_chat.pressed.connect(func() -> void:
 		AudioManager.play_ui_click()
@@ -427,6 +451,108 @@ func _send_chat() -> void:
 func _on_chat_received(sender: String, msg: String) -> void:
 	chat_log.append_text("%s: %s\n" % [sender, msg])
 
+func _build_voice_chat_row() -> void:
+	var chat_vbox := $ChatPanel/VBox as VBoxContainer
+	if chat_vbox == null or _voice_range_btn != null:
+		return
+	var row := HBoxContainer.new()
+	row.name = "VoiceRow"
+	row.add_theme_constant_override("separation", 8)
+
+	_voice_status_lbl = Label.new()
+	_voice_status_lbl.name = "VoiceStatusLabel"
+	_voice_status_lbl.custom_minimum_size = Vector2(96, 0)
+	_voice_status_lbl.add_theme_font_size_override("font_size", 13)
+	_voice_status_lbl.add_theme_color_override("font_color", Color(0.75, 0.80, 0.88, 1))
+	_voice_status_lbl.text = "VOICE: OFF"
+	row.add_child(_voice_status_lbl)
+
+	_voice_level_bar = ProgressBar.new()
+	_voice_level_bar.name = "VoiceLevelBar"
+	_voice_level_bar.custom_minimum_size = Vector2(0, 12)
+	_voice_level_bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_voice_level_bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_voice_level_bar.min_value = 0.0
+	_voice_level_bar.max_value = 100.0
+	_voice_level_bar.value = 0.0
+	_voice_level_bar.show_percentage = false
+	var bar_bg := StyleBoxFlat.new()
+	bar_bg.bg_color = Color(0.08, 0.10, 0.14, 0.92)
+	bar_bg.set_corner_radius_all(4)
+	var bar_fill := StyleBoxFlat.new()
+	bar_fill.bg_color = UIThemeHelper.COL_EMERALD
+	bar_fill.set_corner_radius_all(4)
+	_voice_level_bar.add_theme_stylebox_override("background", bar_bg)
+	_voice_level_bar.add_theme_stylebox_override("fill", bar_fill)
+	row.add_child(_voice_level_bar)
+
+	_voice_range_btn = Button.new()
+	_voice_range_btn.name = "BtnVoiceRange"
+	_voice_range_btn.custom_minimum_size = Vector2(126, 36)
+	_voice_range_btn.add_theme_font_size_override("font_size", 13)
+	UIThemeHelper.style_button(_voice_range_btn, false)
+	_voice_range_btn.pressed.connect(func() -> void:
+		AudioManager.play_ui_click()
+		VoiceChatManager.cycle_range_mode()
+	)
+	row.add_child(_voice_range_btn)
+
+	chat_vbox.add_child(row)
+	chat_vbox.move_child(row, 0)
+
+func _on_voice_mic_state_changed(is_enabled: bool, is_speaking: bool) -> void:
+	_refresh_mic_button(is_enabled, is_speaking)
+
+func _on_voice_mic_level_changed(level: float) -> void:
+	if _voice_level_bar != null:
+		_voice_level_bar.value = clampf(level * 100.0, 0.0, 100.0)
+
+func _on_voice_range_changed(_range_mode: int, _label: String) -> void:
+	_refresh_voice_range_ui()
+
+func _refresh_voice_range_ui() -> void:
+	if _voice_range_btn == null:
+		return
+	var lbl := VoiceChatManager.get_range_label()
+	var dist := VoiceChatManager.get_range_distance()
+	if dist <= 0.0:
+		_voice_range_btn.text = "JARAK: %s" % lbl
+	else:
+		_voice_range_btn.text = "%s (%dm)" % [lbl, int(dist)]
+
+func _refresh_mic_button(is_enabled: bool, is_speaking: bool) -> void:
+	if btn_mic == null:
+		return
+	if not is_enabled:
+		btn_mic.text = "MIC OFF"
+		btn_mic.add_theme_color_override("font_color", Color(0.96, 0.62, 0.62, 1))
+		btn_mic.add_theme_stylebox_override("normal", UIThemeHelper.make_panel_style(Color(0.11, 0.13, 0.18, 0.92), Color(0.82, 0.28, 0.28, 0.85), 10, 1))
+		btn_mic.add_theme_stylebox_override("hover", UIThemeHelper.make_panel_style(Color(0.16, 0.18, 0.24, 0.95), Color(0.95, 0.36, 0.36, 1.0), 10, 1))
+		btn_mic.add_theme_stylebox_override("pressed", UIThemeHelper.make_panel_style(Color(0.22, 0.12, 0.14, 0.98), Color(0.95, 0.36, 0.36, 1.0), 10, 2))
+		if _voice_status_lbl != null:
+			_voice_status_lbl.text = "VOICE: OFF"
+			_voice_status_lbl.add_theme_color_override("font_color", Color(0.75, 0.80, 0.88, 1))
+		if _voice_level_bar != null:
+			_voice_level_bar.value = 0.0
+	elif is_speaking:
+		btn_mic.text = "BICARA"
+		btn_mic.add_theme_color_override("font_color", Color(0.03, 0.12, 0.08, 1))
+		btn_mic.add_theme_stylebox_override("normal", UIThemeHelper.make_panel_style(Color(0.16, 0.88, 0.56, 0.98), Color(0.65, 1.0, 0.84, 1.0), 10, 2))
+		btn_mic.add_theme_stylebox_override("hover", UIThemeHelper.make_panel_style(Color(0.22, 0.94, 0.62, 1.0), Color(0.75, 1.0, 0.88, 1.0), 10, 2))
+		btn_mic.add_theme_stylebox_override("pressed", UIThemeHelper.make_panel_style(Color(0.10, 0.72, 0.44, 1.0), Color(0.75, 1.0, 0.88, 1.0), 10, 2))
+		if _voice_status_lbl != null:
+			_voice_status_lbl.text = "BICARA"
+			_voice_status_lbl.add_theme_color_override("font_color", Color(0.24, 0.96, 0.62, 1))
+	else:
+		btn_mic.text = "MIC ON"
+		btn_mic.add_theme_color_override("font_color", Color(0.32, 0.96, 0.68, 1))
+		btn_mic.add_theme_stylebox_override("normal", UIThemeHelper.make_panel_style(Color(0.07, 0.19, 0.15, 0.94), UIThemeHelper.COL_EMERALD, 10, 2))
+		btn_mic.add_theme_stylebox_override("hover", UIThemeHelper.make_panel_style(Color(0.10, 0.25, 0.20, 0.98), Color(0.24, 0.92, 0.64, 1.0), 10, 2))
+		btn_mic.add_theme_stylebox_override("pressed", UIThemeHelper.make_panel_style(Color(0.06, 0.28, 0.21, 1.0), Color(0.24, 0.92, 0.64, 1.0), 10, 2))
+		if _voice_status_lbl != null:
+			_voice_status_lbl.text = "VOICE: AKTIF"
+			_voice_status_lbl.add_theme_color_override("font_color", UIThemeHelper.COL_EMERALD)
+
 func _on_mission_completed(title: String, reward: int) -> void:
 	_on_info_interact_triggered("MISI SELESAI!", "%s\nUpah diterima: %s" % [title, GameManager.format_rupiah(reward)])
 
@@ -460,6 +586,9 @@ func _unhandled_input(event: InputEvent) -> void:
 				get_viewport().set_input_as_handled()
 			elif ke.keycode == KEY_R and _player != null:
 				_player.reload_pistol()
+				get_viewport().set_input_as_handled()
+			elif ke.keycode == KEY_V:
+				VoiceChatManager.toggle_mic()
 				get_viewport().set_input_as_handled()
 
 func _on_minimap_box_input(event: InputEvent) -> void:

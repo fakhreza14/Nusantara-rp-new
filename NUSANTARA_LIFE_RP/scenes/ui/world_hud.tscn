@@ -215,6 +215,12 @@ theme_override_colors/font_color = Color(0.64, 0.7, 0.8, 1)
 theme_override_font_sizes/font_size = 17
 text = "60 FPS"
 
+[node name="BtnMic" type="Button" parent="TopBar/HBox"]
+custom_minimum_size = Vector2(106, 52)
+layout_mode = 2
+theme_override_font_sizes/font_size = 15
+text = "MIC OFF"
+
 [node name="BtnChat" type="Button" parent="TopBar/HBox"]
 custom_minimum_size = Vector2(96, 52)
 layout_mode = 2

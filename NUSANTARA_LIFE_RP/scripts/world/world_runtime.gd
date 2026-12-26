@@ -41,6 +41,7 @@ func _ready() -> void:
 	NetworkManager.peer_spawned.connect(_on_peer_spawned)
 	NetworkManager.peer_removed.connect(_on_peer_removed)
 	NetworkManager.peer_transform_received.connect(_on_peer_transform)
+	VoiceChatManager.register_world_context(_player, self)
 
 	for pid in NetworkManager.remote_players.keys():
 		_on_peer_spawned(int(pid), NetworkManager.remote_players[pid])
@@ -120,6 +121,7 @@ func _exit_tree() -> void:
 		NetworkManager.peer_removed.disconnect(_on_peer_removed)
 	if NetworkManager.peer_transform_received.is_connected(_on_peer_transform):
 		NetworkManager.peer_transform_received.disconnect(_on_peer_transform)
+	VoiceChatManager.clear_world_context()
 	if RoleplayManager.mission_updated.is_connected(_on_mission_updated):
 		RoleplayManager.mission_updated.disconnect(_on_mission_updated)
 	if RoleplayManager.police_task_spawned.is_connected(_on_police_task_spawned):
@@ -423,6 +425,13 @@ func get_remote_positions() -> Array[Vector3]:
 		if rp != null and is_instance_valid(rp):
 			pts.append(rp.global_position)
 	return pts
+
+func get_remote_player_node(pid: int) -> Node3D:
+	if _remote_nodes.has(pid):
+		var rp := _remote_nodes[pid] as Node3D
+		if rp != null and is_instance_valid(rp):
+			return rp
+	return null
 
 func _process(delta: float) -> void:
 	if _player == null:

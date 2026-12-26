@@ -1,43 +1,102 @@
 extends Control
 
-## Boot Screen: Memeriksa inisialisasi engine, menerapkan preset grafis Android,
-## lalu mengarahkan ke Loading Screen menuju Main Menu.
+## Boot Screen: Memeriksa inisialisasi engine, menjalankan cek pembaruan OTA otomatis
+## sebelum masuk ke lobi. Jika ada update baru, mengunduh & memasang patch .pck terlebih dahulu.
+## Jika tidak ada update (atau offline), langsung lanjut ke Loading Screen menuju Lobi.
 
 @onready var logo_box: VBoxContainer = $CenterContainer/LogoBox
-@onready var status_label: Label = $BottomMargin/StatusLabel
+@onready var status_label: Label = $BottomMargin/VBox/StatusLabel
 @onready var version_label: Label = $TopRightMargin/VersionLabel
+@onready var update_bar_row: HBoxContainer = $BottomMargin/VBox/UpdateBarRow
+@onready var update_progress: ProgressBar = $BottomMargin/VBox/UpdateBarRow/UpdateProgress
+@onready var update_percent: Label = $BottomMargin/VBox/UpdateBarRow/UpdatePercent
+
+const MIN_SPLASH_SEC := 1.6
+const POST_UPDATE_DELAY_SEC := 0.65
+const CHECK_FAILSAFE_SEC := 10.0
 
 var _elapsed: float = 0.0
+var _update_done: bool = false
+var _did_update: bool = false
+var _ready_to_transition: bool = false
+var _post_delay_timer: float = 0.0
 var _transition_started: bool = false
 
 func _ready() -> void:
 	GameManager.current_state = GameManager.GameState.BOOT
 	logo_box.modulate.a = 0.0
-	version_label.text = "v8.0 • Android Native (%s)" % OS.get_name()
-	status_label.text = "Menginisialisasi Nusantara Engine..."
+	update_bar_row.visible = false
+	update_progress.value = 0.0
+	update_percent.text = "0%"
+	version_label.text = "%s • %s" % [UpdateManager.get_version_label(), OS.get_name()]
+	status_label.text = "Memeriksa pembaruan aplikasi..."
 
 	var tween := create_tween()
-	tween.tween_property(logo_box, "modulate:a", 1.0, 0.75).set_trans(Tween.TRANS_SINE)
+	tween.tween_property(logo_box, "modulate:a", 1.0, 0.65).set_trans(Tween.TRANS_SINE)
+
+	UpdateManager.update_status_changed.connect(_on_update_status_changed)
+	UpdateManager.update_progress_changed.connect(_on_update_progress_changed)
+	UpdateManager.update_finished.connect(_on_update_finished)
+	UpdateManager.check_and_update()
+
+func _exit_tree() -> void:
+	if UpdateManager.update_status_changed.is_connected(_on_update_status_changed):
+		UpdateManager.update_status_changed.disconnect(_on_update_status_changed)
+	if UpdateManager.update_progress_changed.is_connected(_on_update_progress_changed):
+		UpdateManager.update_progress_changed.disconnect(_on_update_progress_changed)
+	if UpdateManager.update_finished.is_connected(_on_update_finished):
+		UpdateManager.update_finished.disconnect(_on_update_finished)
+
+func _on_update_status_changed(text: String, progress_pct: float, show_bar: bool) -> void:
+	status_label.text = text
+	update_bar_row.visible = show_bar
+	if show_bar:
+		update_progress.value = clampf(progress_pct, 0.0, 100.0)
+		update_percent.text = "%d%%" % int(round(clampf(progress_pct, 0.0, 100.0)))
+
+func _on_update_progress_changed(progress_pct: float, _downloaded: int, _total: int) -> void:
+	update_bar_row.visible = true
+	var p := clampf(progress_pct, 0.0, 100.0)
+	update_progress.value = p
+	update_percent.text = "%d%%" % int(round(p))
+
+func _on_update_finished(did_update: bool, _reason: String) -> void:
+	_update_done = true
+	_did_update = did_update
+	version_label.text = "%s • %s" % [UpdateManager.get_version_label(), OS.get_name()]
+	if did_update:
+		_post_delay_timer = POST_UPDATE_DELAY_SEC
+		_ready_to_transition = true
+	else:
+		_ready_to_transition = true
+		_post_delay_timer = 0.0
 
 func _process(delta: float) -> void:
 	if _transition_started:
 		return
 	_elapsed += delta
 
-	if _elapsed > 0.6 and _elapsed < 1.3:
-		status_label.text = "Memuat konfigurasi grafis & audio Android..."
-	elif _elapsed >= 1.3 and _elapsed < 1.9:
-		status_label.text = "Menyiapkan antarmuka lobi..."
-	elif _elapsed >= 1.9:
-		_transition_started = true
-		_go_to_loading()
+	# Failsafe hanya jika pemeriksaan manifest macet (tidak memotong saat unduhan aktif)
+	if not _update_done and UpdateManager.update_state != UpdateManager.UpdateState.DOWNLOADING and UpdateManager.update_state != UpdateManager.UpdateState.APPLYING:
+		if _elapsed >= CHECK_FAILSAFE_SEC:
+			_update_done = true
+			_ready_to_transition = true
+			_post_delay_timer = 0.0
+
+	if _ready_to_transition:
+		if _post_delay_timer > 0.0:
+			_post_delay_timer -= delta
+			return
+		if _elapsed >= MIN_SPLASH_SEC:
+			_transition_started = true
+			_go_to_loading()
 
 func _go_to_loading() -> void:
 	var tween := create_tween()
 	tween.tween_property(logo_box, "modulate:a", 0.0, 0.35)
 	tween.finished.connect(func() -> void:
-		GameManager.load_scene_async(
-			GameManager.MAIN_MENU_SCENE_PATH,
-			"Tips: Gunakan preset MEDIUM atau LOW pada HP dengan RAM 4GB agar suhu tetap stabil."
-		)
+		var tip := "Tips: Gunakan preset MEDIUM atau LOW pada HP dengan RAM 4GB agar suhu tetap stabil."
+		if _did_update:
+			tip = "Pembaruan %s berhasil dipasang! Selamat bermain di Nusantara Life RP." % UpdateManager.get_version_label()
+		GameManager.load_scene_async(GameManager.MAIN_MENU_SCENE_PATH, tip)
 	)

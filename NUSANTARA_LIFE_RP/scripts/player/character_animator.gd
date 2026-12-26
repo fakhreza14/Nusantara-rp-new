@@ -330,19 +330,7 @@ func _setup_materials() -> void:
 	_pupil_mat = _shared_pupil_mat
 
 func _find_bone_any(skel: Skeleton3D, candidates: Array[String]) -> int:
-	if skel == null:
-		return -1
-	for cname: String in candidates:
-		var idx := skel.find_bone(cname)
-		if idx >= 0:
-			return idx
-	var bcount := skel.get_bone_count()
-	for i in range(bcount):
-		var bname := skel.get_bone_name(i).to_lower()
-		for cname: String in candidates:
-			if cname.to_lower() in bname:
-				return i
-	return -1
+	return _find_ext_bone(skel, candidates)
 
 func _make_bone_attach(skel: Skeleton3D, attach_name: String, candidates: Array[String], fallback_parent: Node3D) -> Node3D:
 	var b_idx := _find_bone_any(skel, candidates)
@@ -709,8 +697,14 @@ func _build_ext_modular_wardrobe(skel: Skeleton3D, target_gender: String) -> voi
 
 	for side_s: String in ["l", "r"]:
 		var is_l := (side_s == "l")
-		var th_cands: Array[String] = ["thigh_L", "Thigh_L", "LeftUpLeg"] if is_l else ["thigh_R", "Thigh_R", "RightUpLeg"]
-		var cf_cands: Array[String] = ["calf_L", "Shin_L", "LeftLeg"] if is_l else ["calf_R", "Shin_R", "RightLeg"]
+		var th_cands: Array[String] = []
+		var cf_cands: Array[String] = []
+		if is_l:
+			th_cands = ["thigh_L", "Thigh_L", "LeftUpLeg"]
+			cf_cands = ["calf_L", "Shin_L", "LeftLeg"]
+		else:
+			th_cands = ["thigh_R", "Thigh_R", "RightUpLeg"]
+			cf_cands = ["calf_R", "Shin_R", "RightLeg"]
 		var th_mount := _make_ext_char_space_mount(skel, "ExtThighChar_" + side_s.to_upper(), th_cands, Vector3(0, -_ext_thigh_len * 0.5, 0))
 		if th_mount != null:
 			var tr_top := 0.106 if is_fem else 0.098
@@ -738,7 +732,11 @@ func _build_ext_modular_wardrobe(skel: Skeleton3D, target_gender: String) -> voi
 	# 3. SEPATU MODULAR (kiri & kanan; sol rata Y=0 untuk pria & wanita)
 	for side_s: String in ["l", "r"]:
 		var is_fl := (side_s == "l")
-		var f_cands: Array[String] = ["foot_L", "Foot_L", "LeftFoot"] if is_fl else ["foot_R", "Foot_R", "RightFoot"]
+		var f_cands: Array[String] = []
+		if is_fl:
+			f_cands = ["foot_L", "Foot_L", "LeftFoot"]
+		else:
+			f_cands = ["foot_R", "Foot_R", "RightFoot"]
 		var fb_i: int = int(_ext_bones.get("foot_l" if is_fl else "foot_r", -1))
 		var ft_y := ((_ext_skel_to_char_basis * skel.get_bone_global_rest(fb_i).origin) * _ext_model_scale).y if fb_i >= 0 else 0.096
 		var fm := _make_ext_char_space_mount(skel, "ExtFootChar_" + side_s.to_upper(), f_cands, Vector3(0, -ft_y + 0.048, -0.095))
@@ -1063,7 +1061,7 @@ func _fit_modular_glb_instance(category: String, inst: Node3D) -> Node3D:
 				rot_y = PI * 0.5
 				span_w = ab.size.z
 				span_d = ab.size.x
-			var target_sz := _ext_shirt_size if _using_external_glb else Vector3(0.56, 0.56, 0.32)
+			var target_sz := (_ext_shirt_size * Vector3(1.02, 1.02, 1.12)) if _using_external_glb else Vector3(0.56, 0.56, 0.34)
 			var sx := clampf(target_sz.x / maxf(span_w, 0.001), 0.0001, 10.0)
 			var sy := clampf(target_sz.y / maxf(ab.size.y, 0.001), 0.0001, 10.0)
 			var sz := clampf(target_sz.z / maxf(span_d, 0.001), 0.0001, 10.0)

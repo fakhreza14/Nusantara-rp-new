@@ -1,0 +1,44 @@
+[gd_scene load_steps=7 format=3]
+
+[ext_resource type="Script" path="res://scripts/world/starter_city_builder.gd" id="1_city"]
+[ext_resource type="PackedScene" path="res://scenes/characters/player_character.tscn" id="2_player"]
+[ext_resource type="PackedScene" path="res://scenes/ui/world_hud.tscn" id="3_hud"]
+
+[sub_resource type="ProceduralSkyMaterial" id="ProceduralSkyMaterial_day"]
+sky_top_color = Color(0.18, 0.45, 0.78, 1)
+sky_horizon_color = Color(0.68, 0.82, 0.94, 1)
+ground_bottom_color = Color(0.14, 0.18, 0.16, 1)
+ground_horizon_color = Color(0.55, 0.65, 0.72, 1)
+sun_angle_max = 30.0
+
+[sub_resource type="Sky" id="Sky_day"]
+sky_material = SubResource("ProceduralSkyMaterial_day")
+
+[sub_resource type="Environment" id="Environment_world"]
+background_mode = 2
+sky = SubResource("Sky_day")
+ambient_light_source = 3
+ambient_light_energy = 0.7
+tonemap_mode = 2
+fog_enabled = true
+fog_light_color = Color(0.72, 0.82, 0.92, 1)
+fog_density = 0.004
+
+[node name="StarterCity" type="Node3D"]
+script = ExtResource("1_city")
+
+[node name="WorldEnvironment" type="WorldEnvironment" parent="."]
+environment = SubResource("Environment_world")
+
+[node name="SunLight" type="DirectionalLight3D" parent="."]
+transform = Transform3D(0.788011, -0.433013, 0.437645, 0, 0.710799, 0.703395, -0.615661, -0.554283, 0.560117, 0, 24, 0)
+light_color = Color(1, 0.96, 0.88, 1)
+light_energy = 1.45
+shadow_enabled = true
+directional_shadow_max_distance = 90.0
+
+[node name="PlayerCharacter" parent="." instance=ExtResource("2_player")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.25, 2)
+
+[node name="WorldHUD" parent="." instance=ExtResource("3_hud")]
+player_path = NodePath("../PlayerCharacter")

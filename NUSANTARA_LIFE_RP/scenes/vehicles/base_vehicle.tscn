@@ -1,0 +1,19 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://scripts/vehicles/vehicle_controller.gd" id="1_veh"]
+[ext_resource type="Script" path="res://scripts/vehicles/vehicle_camera.gd" id="2_cam"]
+
+[node name="BaseVehicle" type="VehicleBody3D"]
+script = ExtResource("1_veh")
+
+[node name="VehicleCamera" type="Node3D" parent="."]
+script = ExtResource("2_cam")
+
+[node name="SpringArm3D" type="SpringArm3D" parent="VehicleCamera"]
+collision_mask = 1
+spring_length = 5.6
+margin = 0.3
+
+[node name="Camera3D" type="Camera3D" parent="VehicleCamera/SpringArm3D"]
+fov = 70.0
+far = 450.0

@@ -1,0 +1,185 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidUser(data, userId) {
+      return data.keys().hasAll(['uid', 'email', 'displayName', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'email', 'displayName', 'createdAt', 'updatedAt'])
+        && data.uid is string && data.uid == request.auth.uid && data.uid == userId
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 200
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 64
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidJobUniformState(data) {
+      return (
+        (!data.isOnDuty && data.outfitId == 'civilian')
+        || (data.isOnDuty && data.jobCode == 'police' && data.outfitId == 'police')
+        || (data.isOnDuty && data.jobCode == 'nurse' && data.outfitId == 'nurse')
+      );
+    }
+
+    function isValidCharacter(data, characterId) {
+      return data.keys().hasAll([
+          'ownerId', 'characterName', 'jobCode', 'isOnDuty', 'outfitId',
+          'cash', 'bankBalance', 'health',
+          'lastX', 'lastY', 'lastZ', 'lastYaw',
+          'activeVehicleId', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'characterName', 'jobCode', 'isOnDuty', 'outfitId',
+          'cash', 'bankBalance', 'health',
+          'lastX', 'lastY', 'lastZ', 'lastYaw',
+          'activeVehicleId', 'createdAt', 'updatedAt'
+        ])
+        && data.ownerId is string && data.ownerId == request.auth.uid && data.ownerId == characterId
+        && data.characterName is string && data.characterName.size() >= 2 && data.characterName.size() <= 40
+        && data.jobCode is string && data.jobCode in ['citizen', 'police', 'nurse']
+        && data.isOnDuty is bool
+        && data.outfitId is string && data.outfitId in ['civilian', 'police', 'nurse']
+        && isValidJobUniformState(data)
+        && data.cash is int && data.cash >= 0 && data.cash <= 50000000
+        && data.bankBalance is int && data.bankBalance >= 0 && data.bankBalance <= 500000000
+        && data.health is int && data.health >= 0 && data.health <= 100
+        && data.lastX is number && data.lastX >= -130 && data.lastX <= 130
+        && data.lastY is number && data.lastY >= -5 && data.lastY <= 60
+        && data.lastZ is number && data.lastZ >= -130 && data.lastZ <= 130
+        && data.lastYaw is number && data.lastYaw >= -6.3 && data.lastYaw <= 6.3
+        && data.activeVehicleId is string && data.activeVehicleId.size() >= 1 && data.activeVehicleId.size() <= 64
+        && data.activeVehicleId.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidJobTransition(next, prev) {
+      return next.jobCode == prev.jobCode
+        || prev.jobCode == 'citizen'
+        || (next.jobCode == 'citizen' && next.isOnDuty == false && next.outfitId == 'civilian');
+    }
+
+    function isValidVehicle(data) {
+      return data.keys().hasAll([
+          'ownerId', 'modelId', 'plate', 'paintColor',
+          'interiorTheme', 'fuel', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'modelId', 'plate', 'paintColor',
+          'interiorTheme', 'fuel', 'createdAt', 'updatedAt'
+        ])
+        && data.ownerId is string && data.ownerId == request.auth.uid
+        && data.modelId is string && data.modelId in ['gtr_hero', 'police_cruiser', 'ambulance']
+        && data.plate is string && data.plate.size() >= 3 && data.plate.size() <= 16
+        && data.plate.matches('^[A-Z0-9 ]+$')
+        && data.paintColor is string && data.paintColor.size() == 7
+        && data.paintColor.matches('^#[0-9A-Fa-f]{6}$')
+        && data.interiorTheme is string && data.interiorTheme in ['obsidian_red', 'tan_executive', 'carbon_slate']
+        && data.fuel is number && data.fuel >= 0 && data.fuel <= 100
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidLedgerEntry(data) {
+      return data.keys().hasAll(['ownerId', 'kind', 'amount', 'note', 'createdAt'])
+        && data.keys().hasOnly(['ownerId', 'kind', 'amount', 'note', 'createdAt'])
+        && data.ownerId is string && data.ownerId == request.auth.uid
+        && data.kind is string && data.kind in ['salary', 'deposit', 'withdraw', 'ticket_reward', 'medical_reward', 'purchase']
+        && data.amount is int && data.amount >= -10000000 && data.amount <= 10000000
+        && data.note is string && data.note.size() >= 1 && data.note.size() <= 120
+        && data.createdAt is timestamp;
+    }
+
+    // Users collection (PII isolated to owner)
+    match /users/{userId} {
+      allow get: if isValidId(userId) && isOwner(userId);
+      allow list: if false;
+      allow create: if isVerified() && isValidId(userId) && isValidUser(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerified() && isValidId(userId) && isValidUser(incoming(), userId)
+        && isOwner(userId)
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'email', 'updatedAt']);
+      allow delete: if false;
+    }
+
+    // Characters collection (1 document per player UID, enforces 1-job lock)
+    match /characters/{characterId} {
+      allow get: if isValidId(characterId) && isOwner(characterId);
+      allow list: if isSignedIn() && resource.data.ownerId == request.auth.uid;
+      allow create: if isVerified() && isValidId(characterId) && isValidCharacter(incoming(), characterId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerified() && isValidId(characterId) && isValidCharacter(incoming(), characterId)
+        && isOwner(characterId)
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && isValidJobTransition(incoming(), existing())
+        && (
+          incoming().diff(existing()).affectedKeys().hasOnly(['jobCode', 'isOnDuty', 'outfitId', 'updatedAt'])
+          || incoming().diff(existing()).affectedKeys().hasOnly(['cash', 'bankBalance', 'updatedAt'])
+          || incoming().diff(existing()).affectedKeys().hasOnly(['lastX', 'lastY', 'lastZ', 'lastYaw', 'health', 'updatedAt'])
+          || incoming().diff(existing()).affectedKeys().hasOnly(['activeVehicleId', 'updatedAt'])
+          || incoming().diff(existing()).affectedKeys().hasOnly(['characterName', 'updatedAt'])
+        );
+      allow delete: if false;
+    }
+
+    // Vehicles collection
+    match /vehicles/{vehicleId} {
+      allow get: if isValidId(vehicleId) && isSignedIn() && resource.data.ownerId == request.auth.uid;
+      allow list: if isSignedIn() && resource.data.ownerId == request.auth.uid;
+      allow create: if isVerified() && isValidId(vehicleId) && isValidVehicle(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerified() && isValidId(vehicleId) && isValidVehicle(incoming())
+        && existing().ownerId == request.auth.uid
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['paintColor', 'interiorTheme', 'fuel', 'plate', 'updatedAt']);
+      allow delete: if isVerified() && isValidId(vehicleId) && existing().ownerId == request.auth.uid;
+    }
+
+    // Append-only economy ledger
+    match /ledger/{entryId} {
+      allow get: if isValidId(entryId) && isSignedIn() && resource.data.ownerId == request.auth.uid;
+      allow list: if isSignedIn() && resource.data.ownerId == request.auth.uid;
+      allow create: if isVerified() && isValidId(entryId) && isValidLedgerEntry(incoming())
+        && incoming().createdAt == request.time;
+      allow update, delete: if false;
+    }
+  }
+}

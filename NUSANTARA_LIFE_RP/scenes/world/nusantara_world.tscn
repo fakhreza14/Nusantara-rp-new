@@ -1,0 +1,101 @@
+[gd_scene load_steps=11 format=3]
+
+[ext_resource type="Script" path="res://scripts/world/open_world_builder.gd" id="1_world"]
+[ext_resource type="Script" path="res://scripts/world/world_streamer.gd" id="2_stream"]
+[ext_resource type="Script" path="res://scripts/world/environment_controller.gd" id="3_env"]
+[ext_resource type="Script" path="res://scripts/world/world_runtime.gd" id="4_run"]
+[ext_resource type="PackedScene" path="res://scenes/characters/player_character.tscn" id="5_player"]
+[ext_resource type="PackedScene" path="res://scenes/ui/world_hud.tscn" id="6_hud"]
+[ext_resource type="Shader" path="res://resources/graphics/realistic_sky.gdshader" id="7_sky"]
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_sky"]
+shader = ExtResource("7_sky")
+
+[sub_resource type="Sky" id="Sky_world"]
+sky_material = SubResource("ShaderMaterial_sky")
+process_mode = 2
+radiance_size = 1
+
+[sub_resource type="Environment" id="Environment_nusantara"]
+background_mode = 2
+sky = SubResource("Sky_world")
+ambient_light_source = 3
+ambient_light_sky_contribution = 0.90
+ambient_light_energy = 0.58
+reflected_light_source = 2
+tonemap_mode = 3
+tonemap_exposure = 1.12
+tonemap_white = 6.0
+glow_enabled = false
+glow_intensity = 0.38
+glow_bloom = 0.14
+glow_hdr_threshold = 1.05
+fog_enabled = true
+fog_light_color = Color(0.62, 0.72, 0.82, 1)
+fog_density = 0.00042
+fog_sky_affect = 0.28
+fog_aerial_perspective = 0.0
+adjustment_enabled = false
+adjustment_brightness = 1.01
+adjustment_contrast = 1.14
+adjustment_saturation = 1.06
+
+[node name="NusantaraWorld" type="Node3D"]
+script = ExtResource("1_world")
+
+[node name="WorldEnvironment" type="WorldEnvironment" parent="."]
+environment = SubResource("Environment_nusantara")
+
+[node name="SunLight" type="DirectionalLight3D" parent="."]
+transform = Transform3D(0.848, -0.35, 0.40, 0, 0.75, 0.66, -0.53, -0.56, 0.64, 0, 45, 0)
+light_color = Color(1, 0.94, 0.86, 1)
+light_energy = 1.65
+shadow_enabled = true
+shadow_bias = 0.03
+shadow_normal_bias = 1.6
+directional_shadow_mode = 1
+directional_shadow_blend_splits = false
+directional_shadow_max_distance = 120.0
+
+[node name="SkyBounceLight" type="DirectionalLight3D" parent="."]
+transform = Transform3D(0.848, 0.35, -0.40, 0, 0.75, -0.66, 0.53, -0.56, -0.64, 0, 35, 0)
+light_color = Color(0.58, 0.75, 0.98, 1)
+light_energy = 0.30
+shadow_enabled = false
+
+[node name="WorldStreamer" type="Node" parent="."]
+script = ExtResource("2_stream")
+
+[node name="EnvironmentController" type="Node" parent="." node_paths=PackedStringArray("world_env", "sun_light", "bounce_light")]
+script = ExtResource("3_env")
+world_env = NodePath("../WorldEnvironment")
+sun_light = NodePath("../SunLight")
+bounce_light = NodePath("../SkyBounceLight")
+
+[node name="WorldRuntime" type="Node" parent="."]
+script = ExtResource("4_run")
+player_path = NodePath("../PlayerCharacter")
+
+[node name="PlayerCharacter" parent="." instance=ExtResource("5_player")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.35, 2)
+
+[node name="WorldHUD" parent="." instance=ExtResource("6_hud")]
+player_path = NodePath("../PlayerCharacter")
+
+[node name="ReflectionProbe" type="ReflectionProbe" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 18, 12)
+update_mode = 1
+intensity = 0.92
+size = Vector3(380, 90, 380)
+box_projection = true
+interior = false
+enable_shadows = false
+
+[node name="ReflectionProbeCoastal" type="ReflectionProbe" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 18, 175)
+update_mode = 1
+intensity = 0.90
+size = Vector3(440, 85, 280)
+box_projection = true
+interior = false
+enable_shadows = false

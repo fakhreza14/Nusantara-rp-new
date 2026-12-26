@@ -1,0 +1,533 @@
+class_name NusantaraWorldRuntime
+extends Node
+
+## Menghubungkan Multiplayer RemotePlayer spawning, sinkronisasi transform 20Hz,
+## Waypoint Misi Roleplay 3D, dan pemanggilan kendaraan milik pemain di NusantaraWorld.
+
+const VEHICLE_SCENE := preload("res://scenes/vehicles/base_vehicle.tscn")
+
+@export var player_path: NodePath
+
+var _player: PlayerController = null
+var _remote_nodes: Dictionary = {} # peer_id -> NusantaraRemotePlayer
+var _sync_timer: float = 0.0
+var _mission_beacon: MeshInstance3D = null
+var _mission_target: Vector3 = Vector3.ZERO
+var _mission_active: bool = false
+var _active_veh_ref: NusantaraVehicle = null
+var _spawned_personal_vehicle: NusantaraVehicle = null
+var _last_synced_anim: String = ""
+var _police_target_node: Node3D = null
+var _police_task_kind: String = ""
+var _police_suspect_anim: CharacterAnimator = null
+var _police_suspect_origin: Vector3 = Vector3.ZERO
+var _police_chase_angle: float = 0.0
+var _job_bus_ref: NusantaraVehicle = null
+var _bus_countdown: float = 30.0
+var _bus_wait_started: bool = false
+var _bus_ui_emit_accum: float = 0.0
+var _job_sweeper_ref: NusantaraVehicle = null
+var _completing_job_vehicle: bool = false
+
+func _ready() -> void:
+	if not player_path.is_empty():
+		_player = get_node_or_null(player_path) as PlayerController
+	if _player != null:
+		if not _player.vehicle_entered.is_connected(_on_player_vehicle_entered):
+			_player.vehicle_entered.connect(_on_player_vehicle_entered)
+		if not _player.vehicle_exited.is_connected(_on_player_vehicle_exited):
+			_player.vehicle_exited.connect(_on_player_vehicle_exited)
+
+	NetworkManager.peer_spawned.connect(_on_peer_spawned)
+	NetworkManager.peer_removed.connect(_on_peer_removed)
+	NetworkManager.peer_transform_received.connect(_on_peer_transform)
+
+	for pid in NetworkManager.remote_players.keys():
+		_on_peer_spawned(int(pid), NetworkManager.remote_players[pid])
+
+	RoleplayManager.mission_updated.connect(_on_mission_updated)
+	RoleplayManager.police_task_spawned.connect(_on_police_task_spawned)
+	RoleplayManager.vehicle_purchase_spawn_requested.connect(_on_spawn_owned_vehicle)
+	RoleplayManager.vehicle_lock_changed.connect(_on_vehicle_lock_changed)
+	RoleplayManager.admin_all_vehicles_lock_requested.connect(set_all_vehicles_locked)
+	RoleplayManager.duty_changed.connect(_on_duty_changed)
+	GameManager.session_changed.connect(_on_session_changed)
+	_create_mission_beacon()
+	if not RoleplayManager.active_mission.is_empty():
+		var m_title := str(RoleplayManager.active_mission.get("title", "Misi"))
+		var m_pos_v: Variant = RoleplayManager.active_mission.get("target_pos", Vector3.ZERO)
+		var m_pos: Vector3 = (m_pos_v as Vector3) if m_pos_v is Vector3 else Vector3.ZERO
+		var m_rew := int(RoleplayManager.active_mission.get("reward", 0))
+		_on_mission_updated(true, m_title, m_pos, m_rew)
+		var m_kind := str(RoleplayManager.active_mission.get("task_kind", "standard"))
+		if m_kind == "ticket" or m_kind == "arrest":
+			_on_police_task_spawned(m_kind, m_pos, m_rew, m_title)
+
+func _on_player_vehicle_entered(v: NusantaraVehicle) -> void:
+	_active_veh_ref = v
+	if v != null and v.is_terminal_bus and not RoleplayManager.is_bus_job_active():
+		var res := RoleplayManager.start_bus_route_with_bus(v.bus_route_id)
+		if bool(res.get("ok", false)):
+			_job_bus_ref = v
+			_bus_countdown = NusantaraMapData.BUS_STOP_DURATION_SEC
+			_bus_wait_started = false
+			_bus_ui_emit_accum = 0.0
+	elif v != null and v.is_depot_sweeper and not RoleplayManager.is_sweeper_job_active():
+		var res_sw := RoleplayManager.start_sweeper_route_with_vehicle(v.sweeper_route_id)
+		if bool(res_sw.get("ok", false)):
+			_job_sweeper_ref = v
+
+func _on_player_vehicle_exited() -> void:
+	_active_veh_ref = null
+	if _completing_job_vehicle:
+		return
+	if _job_bus_ref != null and is_instance_valid(_job_bus_ref):
+		var bus_to_reset := _job_bus_ref
+		_job_bus_ref = null
+		_bus_wait_started = false
+		_bus_countdown = NusantaraMapData.BUS_STOP_DURATION_SEC
+		var bus_anchors := bus_to_reset.get_entry_anchors()
+		var bus_exit_pos: Vector3 = bus_anchors["exit_pos"]
+		var bus_exit_yaw: float = float(bus_anchors["door_face_yaw"]) + PI
+		if RoleplayManager.is_bus_job_active():
+			RoleplayManager.fail_bus_job("Anda keluar dari bus saat side job berlangsung! Misi gagal & bus dikembalikan ke terminal (jeda 30 detik).")
+		bus_to_reset.force_release_driver()
+		bus_to_reset.reset_to_home()
+		if _player != null and is_instance_valid(_player) and _player.has_method("abort_exit_and_teleport"):
+			_player.abort_exit_and_teleport(bus_exit_pos, bus_exit_yaw)
+	if _job_sweeper_ref != null and is_instance_valid(_job_sweeper_ref):
+		var sw_to_reset := _job_sweeper_ref
+		_job_sweeper_ref = null
+		var sw_anchors := sw_to_reset.get_entry_anchors()
+		var sw_exit_pos: Vector3 = sw_anchors["exit_pos"]
+		var sw_exit_yaw: float = float(sw_anchors["door_face_yaw"]) + PI
+		if RoleplayManager.is_sweeper_job_active():
+			RoleplayManager.fail_sweeper_job("Anda keluar dari kendaraan Sweeper saat side job berlangsung! Misi gagal & kendaraan dikembalikan ke depo (jeda 30 detik).")
+		sw_to_reset.force_release_driver()
+		sw_to_reset.reset_to_home()
+		if _player != null and is_instance_valid(_player) and _player.has_method("abort_exit_and_teleport"):
+			_player.abort_exit_and_teleport(sw_exit_pos, sw_exit_yaw)
+
+func _exit_tree() -> void:
+	if _player != null and is_instance_valid(_player):
+		if _player.vehicle_entered.is_connected(_on_player_vehicle_entered):
+			_player.vehicle_entered.disconnect(_on_player_vehicle_entered)
+		if _player.vehicle_exited.is_connected(_on_player_vehicle_exited):
+			_player.vehicle_exited.disconnect(_on_player_vehicle_exited)
+	if NetworkManager.peer_spawned.is_connected(_on_peer_spawned):
+		NetworkManager.peer_spawned.disconnect(_on_peer_spawned)
+	if NetworkManager.peer_removed.is_connected(_on_peer_removed):
+		NetworkManager.peer_removed.disconnect(_on_peer_removed)
+	if NetworkManager.peer_transform_received.is_connected(_on_peer_transform):
+		NetworkManager.peer_transform_received.disconnect(_on_peer_transform)
+	if RoleplayManager.mission_updated.is_connected(_on_mission_updated):
+		RoleplayManager.mission_updated.disconnect(_on_mission_updated)
+	if RoleplayManager.police_task_spawned.is_connected(_on_police_task_spawned):
+		RoleplayManager.police_task_spawned.disconnect(_on_police_task_spawned)
+	if RoleplayManager.vehicle_purchase_spawn_requested.is_connected(_on_spawn_owned_vehicle):
+		RoleplayManager.vehicle_purchase_spawn_requested.disconnect(_on_spawn_owned_vehicle)
+	if RoleplayManager.vehicle_lock_changed.is_connected(_on_vehicle_lock_changed):
+		RoleplayManager.vehicle_lock_changed.disconnect(_on_vehicle_lock_changed)
+	if RoleplayManager.admin_all_vehicles_lock_requested.is_connected(set_all_vehicles_locked):
+		RoleplayManager.admin_all_vehicles_lock_requested.disconnect(set_all_vehicles_locked)
+	if RoleplayManager.duty_changed.is_connected(_on_duty_changed):
+		RoleplayManager.duty_changed.disconnect(_on_duty_changed)
+	if GameManager.session_changed.is_connected(_on_session_changed):
+		GameManager.session_changed.disconnect(_on_session_changed)
+	_clear_police_target()
+
+func _create_mission_beacon() -> void:
+	_mission_beacon = MeshInstance3D.new()
+	_mission_beacon.name = "MissionWaypointBeacon"
+	var cyl := CylinderMesh.new()
+	cyl.top_radius = 1.6
+	cyl.bottom_radius = 1.6
+	cyl.height = 18.0
+	_mission_beacon.mesh = cyl
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = Color(0.06, 0.85, 0.55, 0.42)
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.emission_enabled = true
+	mat.emission = Color(0.06, 0.90, 0.55)
+	mat.emission_energy_multiplier = 2.0
+	_mission_beacon.material_override = mat
+	_mission_beacon.visible = false
+	get_parent().add_child.call_deferred(_mission_beacon)
+
+func _set_beacon_color(col: Color) -> void:
+	if _mission_beacon == null:
+		return
+	var mat := _mission_beacon.material_override as StandardMaterial3D
+	if mat != null:
+		mat.albedo_color = Color(col.r, col.g, col.b, 0.42)
+		mat.emission = col
+
+func _clear_police_target() -> void:
+	if _police_target_node != null and is_instance_valid(_police_target_node):
+		_police_target_node.queue_free()
+	_police_target_node = null
+	_police_suspect_anim = null
+	_police_task_kind = ""
+
+func _on_mission_updated(active: bool, _title: String, target_pos: Vector3, _reward: int) -> void:
+	_mission_active = active
+	_mission_target = target_pos
+	if not active:
+		_clear_police_target()
+		_set_beacon_color(Color(0.06, 0.90, 0.55))
+	else:
+		var kind := str(RoleplayManager.active_mission.get("task_kind", "standard"))
+		match kind:
+			"patrol":
+				_set_beacon_color(Color(0.16, 0.68, 0.98))
+			"ticket":
+				_set_beacon_color(Color(0.98, 0.68, 0.14))
+			"arrest":
+				_set_beacon_color(Color(0.96, 0.22, 0.26))
+			"bus_route", "bus_pickup":
+				var r_col_v: Variant = RoleplayManager.bus_job_state.get("color", Color(0.98, 0.78, 0.16))
+				_set_beacon_color(r_col_v as Color if r_col_v is Color else Color(0.98, 0.78, 0.16))
+			"sweeper_route", "sweeper_pickup":
+				var sw_col_v: Variant = RoleplayManager.sweeper_job_state.get("color", Color(0.14, 0.88, 0.56))
+				_set_beacon_color(sw_col_v as Color if sw_col_v is Color else Color(0.14, 0.88, 0.56))
+			_:
+				_set_beacon_color(Color(0.06, 0.90, 0.55))
+	if _mission_beacon != null:
+		_mission_beacon.visible = active
+		_mission_beacon.global_position = target_pos + Vector3(0, 9.0, 0)
+
+func _on_police_task_spawned(task_kind: String, target_pos: Vector3, _reward: int, _title: String) -> void:
+	_clear_police_target()
+	_police_task_kind = task_kind
+	var world_node := get_parent()
+	if world_node == null:
+		return
+
+	if task_kind == "ticket":
+		var sb := StaticBody3D.new()
+		sb.name = "PoliceTicketViolator"
+		sb.collision_layer = 1
+		sb.collision_mask = 0
+		sb.position = target_pos
+		sb.rotation.y = float(RoleplayManager.active_mission.get("yaw", 0.0))
+		world_node.add_child(sb)
+		NusantaraVehicleBuilder.build_traffic_vehicle(sb, NusantaraVehicleSpecs.VehicleType.SPORTS, Color(0.86, 0.16, 0.18))
+
+		var marker_mi := MeshInstance3D.new()
+		var sph := SphereMesh.new()
+		sph.radius = 0.26
+		marker_mi.mesh = sph
+		var m_mat := StandardMaterial3D.new()
+		m_mat.albedo_color = Color(1.0, 0.70, 0.12)
+		m_mat.emission_enabled = true
+		m_mat.emission = Color(1.0, 0.72, 0.14)
+		m_mat.emission_energy_multiplier = 2.0
+		marker_mi.material_override = m_mat
+		marker_mi.position = Vector3(0, 1.85, 0)
+		sb.add_child(marker_mi)
+
+		var area := InteractableObject.new()
+		area.name = "TicketInteractArea"
+		area.interact_type = InteractableObject.InteractType.INFO
+		area.prompt_label = "Terbitkan Tilang"
+		area.info_title = "TILANG LALU LINTAS"
+		area.info_message = "Surat tilang diterbitkan! Pelanggar lalu lintas telah ditindak sesuai aturan."
+		area.set_meta("rp_action", "POLICE_COMPLETE_TICKET")
+		area.position = Vector3(0, 1.0, 0)
+		var cs := CollisionShape3D.new()
+		var shape := SphereShape3D.new()
+		shape.radius = 3.5
+		cs.shape = shape
+		area.add_child(cs)
+		sb.add_child(area)
+		_police_target_node = sb
+
+	elif task_kind == "arrest":
+		var root := Node3D.new()
+		root.name = "PoliceFleeingSuspect"
+		root.position = target_pos
+		world_node.add_child(root)
+
+		_police_suspect_origin = target_pos
+		_police_chase_angle = 0.0
+
+		var anim := CharacterAnimator.new()
+		anim.follow_global_profile = false
+		root.add_child(anim)
+		anim.set_npc_appearance(1, Color(0.10, 0.10, 0.12), Color(0.14, 0.14, 0.18), 0, Color(0.06, 0.05, 0.05), false)
+		anim.play_animation("run")
+
+		var beacon_mi := MeshInstance3D.new()
+		var sph := SphereMesh.new()
+		sph.radius = 0.24
+		beacon_mi.mesh = sph
+		var r_mat := StandardMaterial3D.new()
+		r_mat.albedo_color = Color(0.96, 0.18, 0.22)
+		r_mat.emission_enabled = true
+		r_mat.emission = Color(1.0, 0.22, 0.24)
+		r_mat.emission_energy_multiplier = 2.2
+		beacon_mi.material_override = r_mat
+		beacon_mi.position = Vector3(0, 2.25, 0)
+		root.add_child(beacon_mi)
+
+		var area := InteractableObject.new()
+		area.name = "ArrestInteractArea"
+		area.interact_type = InteractableObject.InteractType.INFO
+		area.prompt_label = "Tangkap Kriminal"
+		area.info_title = "PENANGKAPAN BERHASIL"
+		area.info_message = "Tersangka buronan berhasil diborgol dan diamankan ke Polres Nusantara!"
+		area.set_meta("rp_action", "POLICE_COMPLETE_ARREST")
+		area.position = Vector3(0, 1.0, 0)
+		var cs := CollisionShape3D.new()
+		var shape := SphereShape3D.new()
+		shape.radius = 3.2
+		cs.shape = shape
+		area.add_child(cs)
+		root.add_child(area)
+
+		_police_target_node = root
+		_police_suspect_anim = anim
+
+func _find_clear_vehicle_spawn(origin: Vector3) -> Vector3:
+	var fwd := Vector3(0, 0, -1)
+	if _player != null and _player.visual_root != null:
+		fwd = (-_player.visual_root.global_transform.basis.z).normalized()
+	var right := Vector3(-fwd.z, 0.0, fwd.x).normalized()
+	var world_node: Node3D = get_parent() as Node3D
+	var w3d: World3D = world_node.get_world_3d() if world_node != null else null
+	var space: PhysicsDirectSpaceState3D = w3d.direct_space_state if w3d != null else null
+	for offset: Vector3 in [right * 3.8, -right * 3.8, fwd * 4.5, Vector3(3.5, 0, 3.5)]:
+		var cand: Vector3 = origin + offset + Vector3(0, 0.45, 0)
+		if space == null:
+			return cand
+		var q := PhysicsRayQueryParameters3D.create(origin + Vector3(0, 0.8, 0), cand + Vector3(0, 0.5, 0), 1)
+		if space.intersect_ray(q).is_empty():
+			var gq := PhysicsRayQueryParameters3D.create(cand + Vector3(0, 2.0, 0), cand + Vector3(0, -4.0, 0), 1)
+			var ghit := space.intersect_ray(gq)
+			if not ghit.is_empty():
+				var gpos: Vector3 = ghit["position"]
+				cand.y = gpos.y + 0.55
+			return cand
+	return origin + Vector3(0.0, 0.55, 3.8)
+
+func _on_spawn_owned_vehicle(v_type: int) -> void:
+	var in_veh := (_active_veh_ref != null and is_instance_valid(_active_veh_ref))
+	var origin := _active_veh_ref.global_position if in_veh else (_player.global_position if _player != null else Vector3.ZERO)
+	if _spawned_personal_vehicle != null and is_instance_valid(_spawned_personal_vehicle):
+		if _spawned_personal_vehicle.get_driver() == null:
+			_spawned_personal_vehicle.queue_free()
+			_spawned_personal_vehicle = null
+	var veh := VEHICLE_SCENE.instantiate() as NusantaraVehicle
+	veh.vehicle_type = v_type as NusantaraVehicleSpecs.VehicleType
+	veh.owner_id = GameManager.current_profile.account_id if GameManager.current_profile != null else ""
+	veh.plate_number = RoleplayManager.get_owned_vehicle_plate(v_type)
+	veh.is_locked = RoleplayManager.is_owned_vehicle_locked(v_type)
+	veh.position = _find_clear_vehicle_spawn(origin)
+	var parent_node: Node = get_parent().get_node_or_null("WorldVehicles")
+	if parent_node == null:
+		parent_node = get_parent()
+	parent_node.add_child(veh)
+	veh.set_locked(veh.is_locked)
+	_spawned_personal_vehicle = veh
+
+func _release_job_vehicle(veh_ref: NusantaraVehicle) -> void:
+	if veh_ref == null or not is_instance_valid(veh_ref):
+		return
+	if veh_ref.get_driver() != null:
+		veh_ref.force_release_driver()
+		if _player != null and _player.get_current_vehicle() == veh_ref and _player.has_method("exit_from_vehicle"):
+			_player.exit_from_vehicle()
+	veh_ref.reset_to_home()
+
+func _on_duty_changed(_job_id: String, on_duty: bool, _uniform_id: String) -> void:
+	if on_duty or _completing_job_vehicle:
+		return
+	if _job_bus_ref != null:
+		var old_bus := _job_bus_ref
+		_job_bus_ref = null
+		_bus_wait_started = false
+		_bus_countdown = NusantaraMapData.BUS_STOP_DURATION_SEC
+		_release_job_vehicle(old_bus)
+	if _job_sweeper_ref != null:
+		var old_sw := _job_sweeper_ref
+		_job_sweeper_ref = null
+		_release_job_vehicle(old_sw)
+
+func _on_session_changed(_logged_in: bool) -> void:
+	if _job_bus_ref != null:
+		var old_bus := _job_bus_ref
+		_job_bus_ref = null
+		_bus_wait_started = false
+		_bus_countdown = NusantaraMapData.BUS_STOP_DURATION_SEC
+		_release_job_vehicle(old_bus)
+	if _job_sweeper_ref != null:
+		var old_sw := _job_sweeper_ref
+		_job_sweeper_ref = null
+		_release_job_vehicle(old_sw)
+	if _spawned_personal_vehicle != null and is_instance_valid(_spawned_personal_vehicle):
+		var acc_id: String = GameManager.current_profile.account_id if GameManager.current_profile != null else ""
+		if not _spawned_personal_vehicle.is_owned_by(acc_id):
+			_spawned_personal_vehicle = null
+
+func _on_vehicle_lock_changed(v_type: int, locked: bool) -> void:
+	var parent_node: Node = get_parent().get_node_or_null("WorldVehicles")
+	if parent_node == null:
+		parent_node = get_parent()
+	var acc_id: String = GameManager.current_profile.account_id if GameManager.current_profile != null else ""
+	for child: Node in parent_node.get_children():
+		var v := child as NusantaraVehicle
+		if v != null and int(v.vehicle_type) == v_type and v.is_owned_by(acc_id):
+			v.set_locked(locked)
+	if _spawned_personal_vehicle != null and is_instance_valid(_spawned_personal_vehicle):
+		if int(_spawned_personal_vehicle.vehicle_type) == v_type and _spawned_personal_vehicle.is_owned_by(acc_id):
+			_spawned_personal_vehicle.set_locked(locked)
+
+func set_all_vehicles_locked(locked: bool) -> void:
+	var parent_node: Node = get_parent().get_node_or_null("WorldVehicles")
+	if parent_node == null:
+		return
+	for child: Node in parent_node.get_children():
+		var v := child as NusantaraVehicle
+		if v != null:
+			v.set_locked(locked)
+
+func get_spawned_personal_vehicle() -> NusantaraVehicle:
+	if _spawned_personal_vehicle != null and is_instance_valid(_spawned_personal_vehicle):
+		return _spawned_personal_vehicle
+	return null
+
+func _on_peer_spawned(pid: int, profile_dict: Dictionary) -> void:
+	if _remote_nodes.has(pid):
+		return
+	var rp := NusantaraRemotePlayer.new()
+	rp.setup(pid, profile_dict)
+	get_parent().add_child(rp)
+	_remote_nodes[pid] = rp
+
+func _on_peer_removed(pid: int) -> void:
+	if _remote_nodes.has(pid):
+		var node: Node = _remote_nodes[pid]
+		_remote_nodes.erase(pid)
+		if is_instance_valid(node):
+			node.queue_free()
+
+func _on_peer_transform(pid: int, pos: Vector3, rot_y: float, anim_name: String, in_veh: bool, veh_type: int = -1) -> void:
+	if _remote_nodes.has(pid):
+		var rp := _remote_nodes[pid] as NusantaraRemotePlayer
+		rp.apply_network_state(pos, rot_y, anim_name, in_veh, veh_type)
+
+func get_remote_positions() -> Array[Vector3]:
+	var pts: Array[Vector3] = []
+	for rp_val in _remote_nodes.values():
+		var rp := rp_val as Node3D
+		if rp != null and is_instance_valid(rp):
+			pts.append(rp.global_position)
+	return pts
+
+func _process(delta: float) -> void:
+	if _player == null:
+		return
+
+	var in_veh := (_active_veh_ref != null and is_instance_valid(_active_veh_ref))
+	var current_pos := _active_veh_ref.global_position if in_veh else _player.global_position
+	var current_yaw := _active_veh_ref.global_rotation.y if in_veh else (_player.visual_root.global_rotation.y if _player.visual_root != null else _player.global_rotation.y)
+
+	# Gerakkan target kriminal yang melarikan diri agar terus dikejar polisi
+	if _mission_active and _police_task_kind == "arrest" and _police_target_node != null and is_instance_valid(_police_target_node):
+		_police_chase_angle += delta * 0.52
+		var orbit_r := 8.5
+		var next_x := _police_suspect_origin.x + cos(_police_chase_angle) * orbit_r
+		var next_z := _police_suspect_origin.z + sin(_police_chase_angle) * orbit_r
+		var prev_pos := _police_target_node.global_position
+		var next_pos := Vector3(next_x, _police_suspect_origin.y, next_z)
+		var move_dir := Vector3(next_pos.x - prev_pos.x, 0.0, next_pos.z - prev_pos.z)
+		_police_target_node.global_position = next_pos
+		if move_dir.length_squared() > 0.0001:
+			_police_target_node.rotation.y = atan2(-move_dir.x, -move_dir.z)
+		if _police_suspect_anim != null:
+			_police_suspect_anim.play_animation("run")
+		_mission_target = next_pos
+		RoleplayManager.active_mission["target_pos"] = next_pos
+		if _mission_beacon != null:
+			_mission_beacon.global_position = next_pos + Vector3(0, 9.0, 0)
+
+	# Cek penyelesaian misi otomatis & logika halte bus 30 detik
+	if _mission_active:
+		var kind := str(RoleplayManager.active_mission.get("task_kind", "standard"))
+		if kind == "standard" or kind == "patrol":
+			var dist := Vector2(current_pos.x - _mission_target.x, current_pos.z - _mission_target.z).length()
+			if dist <= 7.0:
+				RoleplayManager.complete_active_mission()
+		elif kind == "bus_route" and _job_bus_ref != null and is_instance_valid(_job_bus_ref) and _active_veh_ref == _job_bus_ref:
+			var dist_b := Vector2(_job_bus_ref.global_position.x - _mission_target.x, _job_bus_ref.global_position.z - _mission_target.z).length()
+			var kmh_b := _job_bus_ref.linear_velocity.length() * 3.6
+			var inside_stop := dist_b <= NusantaraMapData.BUS_STOP_RADIUS_M
+			var is_stopped := kmh_b <= 14.0
+			var warned := false
+			var waiting := false
+			if inside_stop and is_stopped:
+				waiting = true
+				_bus_wait_started = true
+				_bus_countdown = maxf(0.0, _bus_countdown - delta)
+				if _bus_countdown <= 0.0:
+					_bus_countdown = NusantaraMapData.BUS_STOP_DURATION_SEC
+					_bus_wait_started = false
+					_completing_job_vehicle = true
+					var finished := RoleplayManager.advance_bus_stop()
+					_completing_job_vehicle = false
+					if finished:
+						var completed_bus := _job_bus_ref
+						_job_bus_ref = null
+						if completed_bus.get_driver() != null:
+							completed_bus.force_release_driver()
+						if _player != null:
+							if _player.has_method("exit_from_vehicle"):
+								_player.exit_from_vehicle()
+							if _player.has_method("teleport_to"):
+								_player.teleport_to(NusantaraMapData.BUS_TERMINAL_KIOSK_POS + Vector3(0.0, 0.4, 2.0), 0.0)
+						completed_bus.reset_to_home()
+						return
+					else:
+						RoleplayManager.update_bus_countdown(_bus_countdown, false, false)
+						_bus_ui_emit_accum = 0.0
+			elif _bus_wait_started and not inside_stop:
+				warned = true
+			_bus_ui_emit_accum += delta
+			if _bus_ui_emit_accum >= 0.15:
+				_bus_ui_emit_accum = 0.0
+				RoleplayManager.update_bus_countdown(_bus_countdown, waiting, warned)
+		elif kind == "sweeper_route" and _job_sweeper_ref != null and is_instance_valid(_job_sweeper_ref) and _active_veh_ref == _job_sweeper_ref:
+			var dist_sw := Vector2(_job_sweeper_ref.global_position.x - _mission_target.x, _job_sweeper_ref.global_position.z - _mission_target.z).length()
+			if dist_sw <= NusantaraMapData.SWEEPER_CHECKPOINT_RADIUS_M:
+				_completing_job_vehicle = true
+				var sw_finished := RoleplayManager.advance_sweeper_checkpoint()
+				_completing_job_vehicle = false
+				if sw_finished:
+					var completed_sw := _job_sweeper_ref
+					_job_sweeper_ref = null
+					if completed_sw.get_driver() != null:
+						completed_sw.force_release_driver()
+					if _player != null:
+						if _player.has_method("exit_from_vehicle"):
+							_player.exit_from_vehicle()
+						if _player.has_method("teleport_to"):
+							_player.teleport_to(NusantaraMapData.SWEEPER_DEPOT_KIOSK_POS + Vector3(0.0, 0.4, 2.0), 0.0)
+					completed_sw.reset_to_home()
+					return
+
+	# Sinkronisasi Multiplayer 20Hz + kirim instan saat transisi animasi lompat penting berubah
+	if NetworkManager.is_online():
+		_sync_timer += delta
+		var anim_name := "idle"
+		var veh_type := -1
+		if in_veh:
+			veh_type = int(_active_veh_ref.vehicle_type)
+			anim_name = "ride_moto" if veh_type == NusantaraVehicleSpecs.VehicleType.MOTORCYCLE else "drive_car"
+		elif _player.visual_root != null:
+			anim_name = _player.visual_root.get_sync_anim_name()
+
+		var critical_anim_changed := (anim_name != _last_synced_anim) and (anim_name.begins_with("jump") or anim_name == "falling")
+		if _sync_timer >= 0.05 or (critical_anim_changed and _sync_timer >= 0.016):
+			_sync_timer = 0.0
+			_last_synced_anim = anim_name
+			NetworkManager.send_local_transform(current_pos, current_yaw, anim_name, in_veh, veh_type)

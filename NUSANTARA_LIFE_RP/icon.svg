@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
+  <defs>
+    <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0A0E16"/>
+      <stop offset="100%" stop-color="#132238"/>
+    </linearGradient>
+    <linearGradient id="gold" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#FBBF24"/>
+      <stop offset="50%" stop-color="#F59E0B"/>
+      <stop offset="100%" stop-color="#B45309"/>
+    </linearGradient>
+    <linearGradient id="emerald" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#059669"/>
+      <stop offset="100%" stop-color="#10B981"/>
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" rx="96" fill="url(#bg)"/>
+  <rect x="28" y="28" width="456" height="456" rx="76" fill="none" stroke="url(#gold)" stroke-width="6" opacity="0.5"/>
+  <!-- Stylized Nusantara Horizon & Skyline -->
+  <path d="M96 320 L140 320 L140 210 L185 210 L185 320 L215 320 L215 150 L268 130 L268 320 L296 320 L296 185 L348 185 L348 320 L380 320 L380 240 L416 240 L416 320 Z" fill="url(#gold)" opacity="0.9"/>
+  <!-- Archway / Sun -->
+  <circle cx="256" cy="128" r="36" fill="url(#gold)"/>
+  <!-- Tropical Sea Wave -->
+  <path d="M72 344 Q164 316 256 344 T440 344 L440 380 Q348 356 256 380 T72 380 Z" fill="url(#emerald)"/>
+  <!-- Typography Mark -->
+  <text x="256" y="438" text-anchor="middle" font-family="sans-serif" font-weight="900" font-size="42" letter-spacing="8" fill="#F8FAFC">NLRP</text>
+</svg>

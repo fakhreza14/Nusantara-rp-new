@@ -1,0 +1,106 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/ui/login_ui.gd" id="1_login"]
+
+[node name="LoginPanel" type="PanelContainer"]
+custom_minimum_size = Vector2(580, 0)
+layout_mode = 3
+anchors_preset = 8
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+offset_left = -290.0
+offset_top = -350.0
+offset_right = 290.0
+offset_bottom = 350.0
+grow_horizontal = 2
+grow_vertical = 2
+script = ExtResource("1_login")
+
+[node name="Margin" type="MarginContainer" parent="."]
+layout_mode = 2
+theme_override_constants/margin_left = 14
+theme_override_constants/margin_top = 12
+theme_override_constants/margin_right = 14
+theme_override_constants/margin_bottom = 12
+
+[node name="VBox" type="VBoxContainer" parent="Margin"]
+layout_mode = 2
+theme_override_constants/separation = 10
+
+[node name="TitleLabel" type="Label" parent="Margin/VBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.960784, 0.619608, 0.0431373, 1)
+theme_override_font_sizes/font_size = 26
+text = "MASUK AKUN NUSANTARA"
+horizontal_alignment = 1
+
+[node name="SubLabel" type="Label" parent="Margin/VBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.64, 0.7, 0.8, 1)
+theme_override_font_sizes/font_size = 15
+text = "Gunakan akun terdaftar atau masuk instan sebagai Tamu (Guest)."
+horizontal_alignment = 1
+autowrap_mode = 2
+
+[node name="ModeTabs" type="HBoxContainer" parent="Margin/VBox"]
+layout_mode = 2
+theme_override_constants/separation = 12
+
+[node name="BtnModeLogin" type="Button" parent="Margin/VBox/ModeTabs"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_font_sizes/font_size = 18
+text = "LOGIN"
+
+[node name="BtnModeRegister" type="Button" parent="Margin/VBox/ModeTabs"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_font_sizes/font_size = 18
+text = "REGISTER"
+
+[node name="UsernameInput" type="LineEdit" parent="Margin/VBox"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 18
+placeholder_text = "Username (min. 3 huruf)"
+
+[node name="CharNameInput" type="LineEdit" parent="Margin/VBox"]
+visible = false
+layout_mode = 2
+theme_override_font_sizes/font_size = 18
+placeholder_text = "Nama Lengkap Karakter RP"
+
+[node name="PasswordInput" type="LineEdit" parent="Margin/VBox"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 18
+placeholder_text = "Password (min. 4 karakter)"
+secret = true
+
+[node name="FeedbackLabel" type="Label" parent="Margin/VBox"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 15
+horizontal_alignment = 1
+autowrap_mode = 2
+
+[node name="BtnSubmit" type="Button" parent="Margin/VBox"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 19
+text = "MASUK SEKARANG"
+
+[node name="DividerLabel" type="Label" parent="Margin/VBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.55, 0.62, 0.72, 1)
+theme_override_font_sizes/font_size = 14
+text = "— ATAU —"
+horizontal_alignment = 1
+
+[node name="BtnGuest" type="Button" parent="Margin/VBox"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 18
+text = "MASUK SEBAGAI GUEST (TANPA DAFTAR)"
+
+[node name="BtnClose" type="Button" parent="Margin/VBox"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 17
+text = "TUTUP"

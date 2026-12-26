@@ -1,0 +1,220 @@
+{
+  "entities": {
+    "User": {
+      "title": "User",
+      "description": "Private player account record linked to Firebase Authentication UID.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "minLength": 3,
+          "maxLength": 200
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "email", "displayName", "createdAt", "updatedAt"]
+    },
+    "Character": {
+      "title": "Character",
+      "description": "Persistent online roleplay character profile with economy balance and single locked job.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "characterName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 40
+        },
+        "jobCode": {
+          "type": "string",
+          "enum": ["citizen", "police", "nurse"]
+        },
+        "isOnDuty": {
+          "type": "boolean"
+        },
+        "outfitId": {
+          "type": "string",
+          "enum": ["civilian", "police", "nurse"]
+        },
+        "cash": {
+          "type": "integer"
+        },
+        "bankBalance": {
+          "type": "integer"
+        },
+        "health": {
+          "type": "integer"
+        },
+        "lastX": {
+          "type": "number"
+        },
+        "lastY": {
+          "type": "number"
+        },
+        "lastZ": {
+          "type": "number"
+        },
+        "lastYaw": {
+          "type": "number"
+        },
+        "activeVehicleId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "characterName",
+        "jobCode",
+        "isOnDuty",
+        "outfitId",
+        "cash",
+        "bankBalance",
+        "health",
+        "lastX",
+        "lastY",
+        "lastZ",
+        "lastYaw",
+        "activeVehicleId",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Vehicle": {
+      "title": "Vehicle",
+      "description": "Player-owned vehicle customization and garage persistence record.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "modelId": {
+          "type": "string",
+          "enum": ["gtr_hero", "police_cruiser", "ambulance"]
+        },
+        "plate": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 16,
+          "pattern": "^[A-Z0-9 ]+$"
+        },
+        "paintColor": {
+          "type": "string",
+          "minLength": 7,
+          "maxLength": 7,
+          "pattern": "^#[0-9A-Fa-f]{6}$"
+        },
+        "interiorTheme": {
+          "type": "string",
+          "enum": ["obsidian_red", "tan_executive", "carbon_slate"]
+        },
+        "fuel": {
+          "type": "number"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "modelId",
+        "plate",
+        "paintColor",
+        "interiorTheme",
+        "fuel",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "EconomyLedgerEntry": {
+      "title": "EconomyLedgerEntry",
+      "description": "Append-only economy transaction log for salary, tickets, treatment fees, and bank transfers.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "kind": {
+          "type": "string",
+          "enum": ["salary", "deposit", "withdraw", "ticket_reward", "medical_reward", "purchase"]
+        },
+        "amount": {
+          "type": "integer"
+        },
+        "note": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerId", "kind", "amount", "note", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "User" },
+      "description": "Private user account record strictly readable and writable only by its owning Firebase user."
+    },
+    "/characters/{characterId}": {
+      "schema": { "$ref": "Character" },
+      "description": "Persistent RP character document keyed by Firebase UID enforcing 1-job-per-character lock."
+    },
+    "/vehicles/{vehicleId}": {
+      "schema": { "$ref": "Vehicle" },
+      "description": "Owned vehicle customization documents scoped to ownerId."
+    },
+    "/ledger/{entryId}": {
+      "schema": { "$ref": "EconomyLedgerEntry" },
+      "description": "Immutable append-only economy ledger entries scoped to ownerId."
+    }
+  }
+}

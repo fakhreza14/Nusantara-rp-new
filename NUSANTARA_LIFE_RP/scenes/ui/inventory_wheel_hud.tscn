@@ -1,0 +1,170 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/ui/inventory_wheel_hud.gd" id="1_invwheel"]
+
+[node name="InventoryWheelHUD" type="Control"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+script = ExtResource("1_invwheel")
+
+[node name="Backdrop" type="ColorRect" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+color = Color(0.02, 0.03, 0.05, 0.56)
+
+[node name="TopRightStrip" type="PanelContainer" parent="."]
+layout_mode = 1
+anchors_preset = 1
+anchor_left = 1.0
+anchor_right = 1.0
+offset_left = -430.0
+offset_top = 104.0
+offset_right = -24.0
+offset_bottom = 246.0
+grow_horizontal = 0
+
+[node name="VBox" type="VBoxContainer" parent="TopRightStrip"]
+layout_mode = 2
+theme_override_constants/separation = 4
+
+[node name="NameLabel" type="Label" parent="TopRightStrip/VBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.960784, 0.619608, 0.0431373, 1)
+theme_override_font_sizes/font_size = 16
+text = "WARGA NUSANTARA"
+horizontal_alignment = 2
+
+[node name="CashLabel" type="Label" parent="TopRightStrip/VBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.16, 0.90, 0.56, 1)
+theme_override_font_sizes/font_size = 20
+text = "TUNAI   Rp 500.000"
+horizontal_alignment = 2
+
+[node name="BankLabel" type="Label" parent="TopRightStrip/VBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.42, 0.82, 0.98, 1)
+theme_override_font_sizes/font_size = 17
+text = "BANK    Rp 1.000.000"
+horizontal_alignment = 2
+
+[node name="EquippedLabel" type="Label" parent="TopRightStrip/VBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.84, 0.88, 0.94, 1)
+theme_override_font_sizes/font_size = 14
+text = "TERPASANG: TANGAN"
+horizontal_alignment = 2
+
+[node name="CenterAnchor" type="CenterContainer" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_bottom = -70.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+
+[node name="WheelCanvas" type="Control" parent="CenterAnchor"]
+custom_minimum_size = Vector2(580, 580)
+layout_mode = 2
+pivot_offset = Vector2(290, 290)
+
+[node name="CenterInfo" type="VBoxContainer" parent="CenterAnchor/WheelCanvas"]
+layout_mode = 1
+anchors_preset = 8
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+offset_left = -104.0
+offset_top = -84.0
+offset_right = 104.0
+offset_bottom = 86.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+theme_override_constants/separation = 4
+alignment = 1
+
+[node name="TitleLabel" type="Label" parent="CenterAnchor/WheelCanvas/CenterInfo"]
+layout_mode = 2
+theme_override_colors/font_color = Color(1, 1, 1, 1)
+theme_override_font_sizes/font_size = 16
+text = "TANGAN KOSONG"
+horizontal_alignment = 1
+autowrap_mode = 2
+
+[node name="MetaLabel" type="Label" parent="CenterAnchor/WheelCanvas/CenterInfo"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.960784, 0.619608, 0.0431373, 1)
+theme_override_font_sizes/font_size = 12
+text = "AKSI DASAR • TERSEDIA"
+horizontal_alignment = 1
+
+[node name="DescLabel" type="Label" parent="CenterAnchor/WheelCanvas/CenterInfo"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.78, 0.84, 0.92, 1)
+theme_override_font_sizes/font_size = 11
+text = "Mode bebas tanpa perlengkapan."
+horizontal_alignment = 1
+autowrap_mode = 2
+
+[node name="StatsCanvas" type="Control" parent="CenterAnchor/WheelCanvas/CenterInfo"]
+custom_minimum_size = Vector2(196, 46)
+layout_mode = 2
+mouse_filter = 2
+
+[node name="BottomDock" type="HBoxContainer" parent="."]
+layout_mode = 1
+anchors_preset = 7
+anchor_left = 0.5
+anchor_top = 1.0
+anchor_right = 0.5
+anchor_bottom = 1.0
+offset_left = -410.0
+offset_top = -88.0
+offset_right = 410.0
+offset_bottom = -20.0
+grow_horizontal = 2
+grow_vertical = 0
+theme_override_constants/separation = 12
+alignment = 1
+
+[node name="BtnPrevSub" type="Button" parent="BottomDock"]
+custom_minimum_size = Vector2(116, 58)
+layout_mode = 2
+theme_override_font_sizes/font_size = 16
+text = "< GANTI"
+
+[node name="BtnUseEquip" type="Button" parent="BottomDock"]
+custom_minimum_size = Vector2(220, 58)
+layout_mode = 2
+theme_override_font_sizes/font_size = 18
+text = "PAKAI / LENGKAPI"
+
+[node name="BtnNextSub" type="Button" parent="BottomDock"]
+custom_minimum_size = Vector2(116, 58)
+layout_mode = 2
+theme_override_font_sizes/font_size = 16
+text = "GANTI >"
+
+[node name="BtnShop" type="Button" parent="BottomDock"]
+custom_minimum_size = Vector2(128, 58)
+layout_mode = 2
+theme_override_font_sizes/font_size = 16
+text = "TOKO"
+
+[node name="BtnClose" type="Button" parent="BottomDock"]
+custom_minimum_size = Vector2(128, 58)
+layout_mode = 2
+theme_override_font_sizes/font_size = 16
+text = "TUTUP"

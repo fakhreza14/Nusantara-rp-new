@@ -1,0 +1,224 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/ui/settings_ui.gd" id="1_set"]
+
+[node name="SettingsPanel" type="PanelContainer"]
+custom_minimum_size = Vector2(880, 680)
+layout_mode = 3
+anchors_preset = 8
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+offset_left = -440.0
+offset_top = -340.0
+offset_right = 440.0
+offset_bottom = 340.0
+grow_horizontal = 2
+grow_vertical = 2
+script = ExtResource("1_set")
+
+[node name="Margin" type="MarginContainer" parent="."]
+layout_mode = 2
+theme_override_constants/margin_left = 14
+theme_override_constants/margin_top = 14
+theme_override_constants/margin_right = 14
+theme_override_constants/margin_bottom = 14
+
+[node name="VBox" type="VBoxContainer" parent="Margin"]
+layout_mode = 2
+theme_override_constants/separation = 14
+
+[node name="HeaderRow" type="HBoxContainer" parent="Margin/VBox"]
+layout_mode = 2
+
+[node name="TitleLabel" type="Label" parent="Margin/VBox/HeaderRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_colors/font_color = Color(0.960784, 0.619608, 0.0431373, 1)
+theme_override_font_sizes/font_size = 26
+text = "PENGATURAN GRAFIS & AUDIO ANDROID"
+
+[node name="BtnClose" type="Button" parent="Margin/VBox/HeaderRow"]
+custom_minimum_size = Vector2(120, 48)
+layout_mode = 2
+theme_override_font_sizes/font_size = 18
+text = "TUTUP"
+
+[node name="ScrollContainer" type="ScrollContainer" parent="Margin/VBox"]
+layout_mode = 2
+size_flags_vertical = 3
+
+[node name="Content" type="VBoxContainer" parent="Margin/VBox/ScrollContainer"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 14
+
+[node name="GraphicsHeading" type="Label" parent="Margin/VBox/ScrollContainer/Content"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.960784, 0.619608, 0.0431373, 1)
+theme_override_font_sizes/font_size = 20
+text = "PRESET GRAFIS"
+
+[node name="PresetRow" type="HBoxContainer" parent="Margin/VBox/ScrollContainer/Content"]
+layout_mode = 2
+theme_override_constants/separation = 10
+
+[node name="BtnLow" type="Button" parent="Margin/VBox/ScrollContainer/Content/PresetRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_font_sizes/font_size = 18
+text = "LOW"
+
+[node name="BtnMedium" type="Button" parent="Margin/VBox/ScrollContainer/Content/PresetRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_font_sizes/font_size = 18
+text = "MEDIUM"
+
+[node name="BtnHigh" type="Button" parent="Margin/VBox/ScrollContainer/Content/PresetRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_font_sizes/font_size = 18
+text = "HIGH"
+
+[node name="BtnUltra" type="Button" parent="Margin/VBox/ScrollContainer/Content/PresetRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_font_sizes/font_size = 18
+text = "ULTRA"
+
+[node name="PresetDescLabel" type="Label" parent="Margin/VBox/ScrollContainer/Content"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.64, 0.7, 0.8, 1)
+theme_override_font_sizes/font_size = 16
+text = "Menengah..."
+autowrap_mode = 2
+
+[node name="RenderScaleHeader" type="HBoxContainer" parent="Margin/VBox/ScrollContainer/Content"]
+layout_mode = 2
+theme_override_constants/separation = 14
+
+[node name="Label" type="Label" parent="Margin/VBox/ScrollContainer/Content/RenderScaleHeader"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_font_sizes/font_size = 18
+text = "Resolusi Render 3D (Scaling)"
+
+[node name="CheckDynRes" type="CheckButton" parent="Margin/VBox/ScrollContainer/Content/RenderScaleHeader"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 16
+button_pressed = true
+text = "Resolusi Dinamis"
+
+[node name="RenderScaleValue" type="Label" parent="Margin/VBox/ScrollContainer/Content/RenderScaleHeader"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.960784, 0.619608, 0.0431373, 1)
+theme_override_font_sizes/font_size = 18
+text = "80%"
+
+[node name="RenderScaleSlider" type="HSlider" parent="Margin/VBox/ScrollContainer/Content"]
+custom_minimum_size = Vector2(0, 38)
+layout_mode = 2
+min_value = 0.5
+max_value = 1.0
+step = 0.05
+value = 0.85
+
+[node name="FpsRow" type="HBoxContainer" parent="Margin/VBox/ScrollContainer/Content"]
+layout_mode = 2
+theme_override_constants/separation = 12
+
+[node name="BtnFps30" type="Button" parent="Margin/VBox/ScrollContainer/Content/FpsRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_font_sizes/font_size = 18
+text = "BATAS 30 FPS (HEMAT BATERAI)"
+
+[node name="BtnFps60" type="Button" parent="Margin/VBox/ScrollContainer/Content/FpsRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_font_sizes/font_size = 18
+text = "TARGET 60 FPS"
+
+[node name="CheckShowFps" type="CheckButton" parent="Margin/VBox/ScrollContainer/Content/FpsRow"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 17
+button_pressed = true
+text = "Tampilkan FPS"
+
+[node name="AudioHeading" type="Label" parent="Margin/VBox/ScrollContainer/Content"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.960784, 0.619608, 0.0431373, 1)
+theme_override_font_sizes/font_size = 20
+text = "AUDIO"
+
+[node name="MasterHeader" type="HBoxContainer" parent="Margin/VBox/ScrollContainer/Content"]
+layout_mode = 2
+
+[node name="Label" type="Label" parent="Margin/VBox/ScrollContainer/Content/MasterHeader"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_font_sizes/font_size = 18
+text = "Volume Utama (Master)"
+
+[node name="MasterVal" type="Label" parent="Margin/VBox/ScrollContainer/Content/MasterHeader"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 18
+text = "85%"
+
+[node name="MasterSlider" type="HSlider" parent="Margin/VBox/ScrollContainer/Content"]
+custom_minimum_size = Vector2(0, 38)
+layout_mode = 2
+max_value = 1.0
+step = 0.05
+value = 0.85
+
+[node name="MusicHeader" type="HBoxContainer" parent="Margin/VBox/ScrollContainer/Content"]
+layout_mode = 2
+
+[node name="Label" type="Label" parent="Margin/VBox/ScrollContainer/Content/MusicHeader"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_font_sizes/font_size = 18
+text = "Volume Musik"
+
+[node name="MusicVal" type="Label" parent="Margin/VBox/ScrollContainer/Content/MusicHeader"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 18
+text = "70%"
+
+[node name="MusicSlider" type="HSlider" parent="Margin/VBox/ScrollContainer/Content"]
+custom_minimum_size = Vector2(0, 38)
+layout_mode = 2
+max_value = 1.0
+step = 0.05
+value = 0.7
+
+[node name="SfxHeader" type="HBoxContainer" parent="Margin/VBox/ScrollContainer/Content"]
+layout_mode = 2
+
+[node name="Label" type="Label" parent="Margin/VBox/ScrollContainer/Content/SfxHeader"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_font_sizes/font_size = 18
+text = "Volume Efek Suara (SFX)"
+
+[node name="SfxVal" type="Label" parent="Margin/VBox/ScrollContainer/Content/SfxHeader"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 18
+text = "90%"
+
+[node name="SfxSlider" type="HSlider" parent="Margin/VBox/ScrollContainer/Content"]
+custom_minimum_size = Vector2(0, 38)
+layout_mode = 2
+max_value = 1.0
+step = 0.05
+value = 0.9
+
+[node name="DeviceInfoLabel" type="Label" parent="Margin/VBox/ScrollContainer/Content"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.55, 0.65, 0.78, 1)
+theme_override_font_sizes/font_size = 15
+text = "Perangkat: Android"
+autowrap_mode = 2

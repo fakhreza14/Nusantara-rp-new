@@ -1,0 +1,8 @@
+{
+  "name": "Remix Nusantara Life RP",
+  "description": "An immersive 3D open-world multiplayer roleplay game set in a vibrant Indonesian city, built natively for Android.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

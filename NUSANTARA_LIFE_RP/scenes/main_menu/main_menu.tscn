@@ -1,0 +1,293 @@
+[gd_scene load_steps=7 format=3]
+
+[ext_resource type="Script" path="res://scripts/ui/main_menu_ui.gd" id="1_menu"]
+[ext_resource type="PackedScene" path="res://scenes/lobby/lobby_3d_stage.tscn" id="2_stage"]
+[ext_resource type="PackedScene" path="res://scenes/login/login_panel.tscn" id="3_login"]
+[ext_resource type="PackedScene" path="res://scenes/ui/character_select_panel.tscn" id="4_char"]
+[ext_resource type="PackedScene" path="res://scenes/ui/server_select_panel.tscn" id="5_srv"]
+[ext_resource type="PackedScene" path="res://scenes/ui/settings_panel.tscn" id="6_set"]
+
+[node name="MainMenu" type="Control"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+script = ExtResource("1_menu")
+
+[node name="StageViewportContainer" type="SubViewportContainer" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+stretch = true
+
+[node name="LobbySubViewport" type="SubViewport" parent="StageViewportContainer"]
+own_world_3d = true
+handle_input_locally = false
+size = Vector2i(1280, 720)
+render_target_update_mode = 4
+
+[node name="Lobby3DStage" parent="StageViewportContainer/LobbySubViewport" instance=ExtResource("2_stage")]
+
+[node name="TouchRotateArea" type="Control" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_right = -440.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="RotateHint" type="Label" parent="TouchRotateArea"]
+layout_mode = 1
+anchors_preset = 7
+anchor_left = 0.5
+anchor_top = 1.0
+anchor_right = 0.5
+anchor_bottom = 1.0
+offset_left = -220.0
+offset_top = -54.0
+offset_right = 220.0
+offset_bottom = -20.0
+grow_horizontal = 2
+grow_vertical = 0
+theme_override_colors/font_color = Color(0.85, 0.89, 0.96, 0.72)
+theme_override_font_sizes/font_size = 16
+text = "⟵ Geser untuk memutar karakter 3D ⟶"
+horizontal_alignment = 1
+
+[node name="TopBar" type="PanelContainer" parent="."]
+layout_mode = 1
+anchors_preset = 10
+anchor_right = 1.0
+offset_left = 24.0
+offset_top = 20.0
+offset_right = -24.0
+offset_bottom = 108.0
+grow_horizontal = 2
+
+[node name="TopHBox" type="HBoxContainer" parent="TopBar"]
+layout_mode = 2
+theme_override_constants/separation = 16
+
+[node name="BrandBox" type="VBoxContainer" parent="TopBar/TopHBox"]
+layout_mode = 2
+alignment = 1
+
+[node name="Title" type="Label" parent="TopBar/TopHBox/BrandBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.960784, 0.619608, 0.0431373, 1)
+theme_override_font_sizes/font_size = 26
+text = "NUSANTARA LIFE RP"
+
+[node name="Subtitle" type="Label" parent="TopBar/TopHBox/BrandBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.64, 0.7, 0.8, 1)
+theme_override_font_sizes/font_size = 14
+text = "VERSION 2.2 • NATIVE LOBBY"
+
+[node name="Spacer" type="Control" parent="TopBar/TopHBox"]
+layout_mode = 2
+size_flags_horizontal = 3
+
+[node name="FpsLabel" type="Label" parent="TopBar/TopHBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.0627451, 0.72549, 0.505882, 1)
+theme_override_font_sizes/font_size = 18
+text = "60 FPS"
+
+[node name="ServerChipButton" type="Button" parent="TopBar/TopHBox"]
+custom_minimum_size = Vector2(280, 52)
+layout_mode = 2
+theme_override_font_sizes/font_size = 16
+text = "Server: ID-JKT-01"
+
+[node name="AccountButton" type="Button" parent="TopBar/TopHBox"]
+custom_minimum_size = Vector2(200, 52)
+layout_mode = 2
+theme_override_font_sizes/font_size = 16
+text = "Akun"
+
+[node name="BottomLeftProfileCard" type="PanelContainer" parent="."]
+layout_mode = 1
+anchors_preset = 2
+anchor_top = 1.0
+anchor_bottom = 1.0
+offset_left = 24.0
+offset_top = -238.0
+offset_right = 410.0
+offset_bottom = -24.0
+grow_vertical = 0
+
+[node name="CardVBox" type="VBoxContainer" parent="BottomLeftProfileCard"]
+layout_mode = 2
+theme_override_constants/separation = 6
+
+[node name="CharNameLabel" type="Label" parent="BottomLeftProfileCard/CardVBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.960784, 0.619608, 0.0431373, 1)
+theme_override_font_sizes/font_size = 24
+text = "Raka Pratama"
+
+[node name="JobLevelLabel" type="Label" parent="BottomLeftProfileCard/CardVBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.85, 0.89, 0.96, 1)
+theme_override_font_sizes/font_size = 17
+text = "Warga Baru • Level 1"
+
+[node name="CashLabel" type="Label" parent="BottomLeftProfileCard/CardVBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.0627451, 0.72549, 0.505882, 1)
+theme_override_font_sizes/font_size = 18
+text = "Tunai: Rp 500.000"
+
+[node name="BankLabel" type="Label" parent="BottomLeftProfileCard/CardVBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.64, 0.7, 0.8, 1)
+theme_override_font_sizes/font_size = 17
+text = "Bank: Rp 2.500.000"
+
+[node name="AccountTypeLabel" type="Label" parent="BottomLeftProfileCard/CardVBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.55, 0.62, 0.72, 1)
+theme_override_font_sizes/font_size = 14
+text = "Sesi: Lokal"
+
+[node name="RightNavPanel" type="PanelContainer" parent="."]
+layout_mode = 1
+anchors_preset = 3
+anchor_left = 1.0
+anchor_top = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = -410.0
+offset_top = -530.0
+offset_right = -24.0
+offset_bottom = -24.0
+grow_horizontal = 0
+grow_vertical = 0
+
+[node name="NavVBox" type="VBoxContainer" parent="RightNavPanel"]
+layout_mode = 2
+theme_override_constants/separation = 12
+
+[node name="BtnPlayWorld" type="Button" parent="RightNavPanel/NavVBox"]
+custom_minimum_size = Vector2(0, 68)
+layout_mode = 2
+theme_override_font_sizes/font_size = 22
+text = "MASUK KOTA"
+
+[node name="BtnCharacter" type="Button" parent="RightNavPanel/NavVBox"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 18
+text = "KUSTOMISASI KARAKTER"
+
+[node name="BtnServers" type="Button" parent="RightNavPanel/NavVBox"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 18
+text = "PILIH SERVER"
+
+[node name="BtnAccount" type="Button" parent="RightNavPanel/NavVBox"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 18
+text = "AKUN / LOGIN"
+
+[node name="BtnSettings" type="Button" parent="RightNavPanel/NavVBox"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 18
+text = "PENGATURAN GRAFIS & AUDIO"
+
+[node name="BtnExit" type="Button" parent="RightNavPanel/NavVBox"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 18
+text = "KELUAR GAME"
+
+[node name="DimOverlay" type="ColorRect" parent="."]
+visible = false
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+color = Color(0.02, 0.03, 0.06, 0.72)
+
+[node name="LoginPanel" parent="." instance=ExtResource("3_login")]
+visible = false
+layout_mode = 1
+
+[node name="CharacterSelectPanel" parent="." instance=ExtResource("4_char")]
+visible = false
+layout_mode = 1
+
+[node name="ServerSelectPanel" parent="." instance=ExtResource("5_srv")]
+visible = false
+layout_mode = 1
+
+[node name="SettingsPanel" parent="." instance=ExtResource("6_set")]
+visible = false
+layout_mode = 1
+
+[node name="InfoModal" type="PanelContainer" parent="."]
+visible = false
+custom_minimum_size = Vector2(600, 300)
+layout_mode = 1
+anchors_preset = 8
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+offset_left = -300.0
+offset_top = -150.0
+offset_right = 300.0
+offset_bottom = 150.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="Margin" type="MarginContainer" parent="InfoModal"]
+layout_mode = 2
+theme_override_constants/margin_left = 16
+theme_override_constants/margin_top = 16
+theme_override_constants/margin_right = 16
+theme_override_constants/margin_bottom = 16
+
+[node name="VBox" type="VBoxContainer" parent="InfoModal/Margin"]
+layout_mode = 2
+theme_override_constants/separation = 18
+
+[node name="TitleLabel" type="Label" parent="InfoModal/Margin/VBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.960784, 0.619608, 0.0431373, 1)
+theme_override_font_sizes/font_size = 24
+text = "INFO"
+horizontal_alignment = 1
+
+[node name="BodyLabel" type="Label" parent="InfoModal/Margin/VBox"]
+layout_mode = 2
+size_flags_vertical = 3
+theme_override_colors/font_color = Color(0.92, 0.95, 0.99, 1)
+theme_override_font_sizes/font_size = 18
+text = "Pesan..."
+horizontal_alignment = 1
+vertical_alignment = 1
+autowrap_mode = 2
+
+[node name="BtnRow" type="HBoxContainer" parent="InfoModal/Margin/VBox"]
+layout_mode = 2
+theme_override_constants/separation = 14
+
+[node name="BtnCancel" type="Button" parent="InfoModal/Margin/VBox/BtnRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_font_sizes/font_size = 18
+text = "BATAL"
+
+[node name="BtnConfirm" type="Button" parent="InfoModal/Margin/VBox/BtnRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_font_sizes/font_size = 18
+text = "OK"

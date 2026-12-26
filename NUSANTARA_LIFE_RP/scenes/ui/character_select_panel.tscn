@@ -1,0 +1,133 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/ui/character_select_ui.gd" id="1_char"]
+
+[node name="CharacterSelectPanel" type="PanelContainer"]
+custom_minimum_size = Vector2(780, 680)
+layout_mode = 3
+anchors_preset = 8
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+offset_left = -390.0
+offset_top = -340.0
+offset_right = 390.0
+offset_bottom = 340.0
+grow_horizontal = 2
+grow_vertical = 2
+script = ExtResource("1_char")
+
+[node name="Margin" type="MarginContainer" parent="."]
+layout_mode = 2
+theme_override_constants/margin_left = 14
+theme_override_constants/margin_top = 14
+theme_override_constants/margin_right = 14
+theme_override_constants/margin_bottom = 14
+
+[node name="VBox" type="VBoxContainer" parent="Margin"]
+layout_mode = 2
+theme_override_constants/separation = 12
+
+[node name="HeaderRow" type="HBoxContainer" parent="Margin/VBox"]
+layout_mode = 2
+
+[node name="TitleLabel" type="Label" parent="Margin/VBox/HeaderRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_colors/font_color = Color(0.960784, 0.619608, 0.0431373, 1)
+theme_override_font_sizes/font_size = 26
+text = "KUSTOMISASI KARAKTER 3D"
+
+[node name="BtnClose" type="Button" parent="Margin/VBox/HeaderRow"]
+custom_minimum_size = Vector2(120, 48)
+layout_mode = 2
+theme_override_font_sizes/font_size = 18
+text = "TUTUP"
+
+[node name="ScrollContainer" type="ScrollContainer" parent="Margin/VBox"]
+layout_mode = 2
+size_flags_vertical = 3
+
+[node name="OptionsVBox" type="VBoxContainer" parent="Margin/VBox/ScrollContainer"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 10
+
+[node name="NameLabel" type="Label" parent="Margin/VBox/ScrollContainer/OptionsVBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.75, 0.8, 0.88, 1)
+theme_override_font_sizes/font_size = 16
+text = "Nama Lengkap Warga"
+
+[node name="NameInput" type="LineEdit" parent="Margin/VBox/ScrollContainer/OptionsVBox"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 18
+placeholder_text = "Contoh: Raka Pratama"
+
+[node name="GenderLabel" type="Label" parent="Margin/VBox/ScrollContainer/OptionsVBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.75, 0.8, 0.88, 1)
+theme_override_font_sizes/font_size = 16
+text = "Postur Karakter"
+
+[node name="GenderRow" type="HBoxContainer" parent="Margin/VBox/ScrollContainer/OptionsVBox"]
+layout_mode = 2
+theme_override_constants/separation = 12
+
+[node name="BtnPria" type="Button" parent="Margin/VBox/ScrollContainer/OptionsVBox/GenderRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_font_sizes/font_size = 18
+text = "PRIA"
+
+[node name="BtnWanita" type="Button" parent="Margin/VBox/ScrollContainer/OptionsVBox/GenderRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_font_sizes/font_size = 18
+text = "WANITA"
+
+[node name="SkinLabel" type="Label" parent="Margin/VBox/ScrollContainer/OptionsVBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.75, 0.8, 0.88, 1)
+theme_override_font_sizes/font_size = 16
+text = "Warna Kulit"
+
+[node name="SkinButtons" type="HBoxContainer" parent="Margin/VBox/ScrollContainer/OptionsVBox"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="ShirtLabel" type="Label" parent="Margin/VBox/ScrollContainer/OptionsVBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.75, 0.8, 0.88, 1)
+theme_override_font_sizes/font_size = 16
+text = "Pakaian / Batik"
+
+[node name="ShirtButtons" type="HBoxContainer" parent="Margin/VBox/ScrollContainer/OptionsVBox"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="PantsLabel" type="Label" parent="Margin/VBox/ScrollContainer/OptionsVBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.75, 0.8, 0.88, 1)
+theme_override_font_sizes/font_size = 16
+text = "Celana"
+
+[node name="PantsButtons" type="HBoxContainer" parent="Margin/VBox/ScrollContainer/OptionsVBox"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="HairLabel" type="Label" parent="Margin/VBox/ScrollContainer/OptionsVBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.75, 0.8, 0.88, 1)
+theme_override_font_sizes/font_size = 16
+text = "Warna Rambut"
+
+[node name="HairButtons" type="HBoxContainer" parent="Margin/VBox/ScrollContainer/OptionsVBox"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="BtnSave" type="Button" parent="Margin/VBox"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 20
+text = "SIMPAN PENAMPILAN"

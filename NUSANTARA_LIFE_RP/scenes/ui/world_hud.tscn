@@ -1,0 +1,575 @@
+[gd_scene load_steps=14 format=3]
+
+[ext_resource type="Script" path="res://scripts/ui/world_hud.gd" id="1_hud"]
+[ext_resource type="Script" path="res://scripts/ui/virtual_joystick.gd" id="2_joy"]
+[ext_resource type="PackedScene" path="res://scenes/ui/settings_panel.tscn" id="3_set"]
+[ext_resource type="PackedScene" path="res://scenes/ui/driving_hud.tscn" id="4_drv"]
+[ext_resource type="Script" path="res://scripts/ui/touch_pedal_button.gd" id="5_pad"]
+[ext_resource type="PackedScene" path="res://scenes/ui/roleplay_panel.tscn" id="6_rp"]
+[ext_resource type="Script" path="res://scripts/ui/minimap_hud.gd" id="7_map"]
+[ext_resource type="PackedScene" path="res://scenes/ui/inventory_wheel_hud.tscn" id="8_inv"]
+[ext_resource type="PackedScene" path="res://scenes/ui/world_map_overlay.tscn" id="9_wmap"]
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_bar_bg"]
+bg_color = Color(0.08, 0.10, 0.14, 0.92)
+corner_radius_top_left = 4
+corner_radius_top_right = 4
+corner_radius_bottom_right = 4
+corner_radius_bottom_left = 4
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_hp_fill"]
+bg_color = Color(0.14, 0.80, 0.42, 1)
+corner_radius_top_left = 4
+corner_radius_top_right = 4
+corner_radius_bottom_right = 4
+corner_radius_bottom_left = 4
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_armor_fill"]
+bg_color = Color(0.95, 0.97, 1.0, 1)
+corner_radius_top_left = 4
+corner_radius_top_right = 4
+corner_radius_bottom_right = 4
+corner_radius_bottom_left = 4
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_o2_fill"]
+bg_color = Color(0.14, 0.78, 0.94, 1)
+corner_radius_top_left = 4
+corner_radius_top_right = 4
+corner_radius_bottom_right = 4
+corner_radius_bottom_left = 4
+
+[node name="WorldHUD" type="CanvasLayer"]
+script = ExtResource("1_hud")
+
+[node name="UnderwaterTint" type="ColorRect" parent="."]
+visible = false
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+color = Color(0.04, 0.34, 0.44, 0.44)
+
+[node name="TouchLayer" type="Control" parent="."]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+
+[node name="CameraSwipeZone" type="Control" parent="TouchLayer"]
+layout_mode = 1
+anchors_preset = 15
+anchor_left = 0.44
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="Joystick" type="Control" parent="TouchLayer"]
+layout_mode = 1
+anchors_preset = 15
+anchor_top = 0.22
+anchor_right = 0.44
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+script = ExtResource("2_joy")
+
+[node name="BtnInteract" type="Button" parent="TouchLayer"]
+visible = false
+custom_minimum_size = Vector2(296, 80)
+layout_mode = 1
+anchors_preset = 7
+anchor_left = 0.5
+anchor_top = 1.0
+anchor_right = 0.5
+anchor_bottom = 1.0
+offset_left = -148.0
+offset_top = -182.0
+offset_right = 148.0
+offset_bottom = -102.0
+grow_horizontal = 2
+grow_vertical = 0
+theme_override_font_sizes/font_size = 22
+text = "INTERAKSI"
+
+[node name="ActionCluster" type="GridContainer" parent="TouchLayer"]
+layout_mode = 1
+anchors_preset = 3
+anchor_left = 1.0
+anchor_top = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = -394.0
+offset_top = -288.0
+offset_right = -32.0
+offset_bottom = -36.0
+grow_horizontal = 0
+grow_vertical = 0
+theme_override_constants/h_separation = 16
+theme_override_constants/v_separation = 16
+columns = 2
+
+[node name="BtnSprint" type="PanelContainer" parent="TouchLayer/ActionCluster"]
+custom_minimum_size = Vector2(172, 118)
+layout_mode = 2
+script = ExtResource("5_pad")
+label_text = "SPRINT"
+accent_color = Color(0.96, 0.62, 0.04, 1)
+font_size = 20
+
+[node name="BtnJump" type="Button" parent="TouchLayer/ActionCluster"]
+custom_minimum_size = Vector2(172, 118)
+layout_mode = 2
+theme_override_font_sizes/font_size = 22
+text = "LOMPAT"
+
+[node name="BtnCrouch" type="Button" parent="TouchLayer/ActionCluster"]
+custom_minimum_size = Vector2(172, 118)
+layout_mode = 2
+theme_override_font_sizes/font_size = 20
+text = "JONGKOK"
+
+[node name="WaterControls" type="HBoxContainer" parent="TouchLayer"]
+visible = false
+layout_mode = 1
+anchors_preset = 3
+anchor_left = 1.0
+anchor_top = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = -402.0
+offset_top = -410.0
+offset_right = -32.0
+offset_bottom = -304.0
+grow_horizontal = 0
+grow_vertical = 0
+theme_override_constants/separation = 14
+
+[node name="BtnSwimUp" type="PanelContainer" parent="TouchLayer/WaterControls"]
+custom_minimum_size = Vector2(178, 106)
+layout_mode = 2
+script = ExtResource("5_pad")
+label_text = "▲ NAIK"
+accent_color = Color(0.14, 0.78, 0.94, 1)
+
+[node name="BtnDiveDown" type="PanelContainer" parent="TouchLayer/WaterControls"]
+custom_minimum_size = Vector2(178, 106)
+layout_mode = 2
+script = ExtResource("5_pad")
+label_text = "▼ SELAM"
+accent_color = Color(0.06, 0.45, 0.85, 1)
+
+[node name="DrivingHUD" parent="." instance=ExtResource("4_drv")]
+visible = false
+
+[node name="TopBar" type="PanelContainer" parent="."]
+anchors_preset = 10
+anchor_right = 1.0
+offset_left = 24.0
+offset_top = 14.0
+offset_right = -24.0
+offset_bottom = 94.0
+grow_horizontal = 2
+
+[node name="HBox" type="HBoxContainer" parent="TopBar"]
+layout_mode = 2
+theme_override_constants/separation = 14
+
+[node name="InfoCol" type="VBoxContainer" parent="TopBar/HBox"]
+layout_mode = 2
+size_flags_horizontal = 3
+alignment = 1
+
+[node name="PlayerNameLabel" type="Label" parent="TopBar/HBox/InfoCol"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.960784, 0.619608, 0.0431373, 1)
+theme_override_font_sizes/font_size = 20
+text = "Raka Pratama"
+
+[node name="StateLabel" type="Label" parent="TopBar/HBox/InfoCol"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.75, 0.8, 0.88, 1)
+theme_override_font_sizes/font_size = 14
+text = "Status: DIAM"
+
+[node name="DistrictTimeLabel" type="Label" parent="TopBar/HBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.72, 0.88, 0.96, 1)
+theme_override_font_sizes/font_size = 16
+text = "DOWNTOWN • 15:12 • Cerah"
+
+[node name="CashLabel" type="Label" parent="TopBar/HBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.0627451, 0.72549, 0.505882, 1)
+theme_override_font_sizes/font_size = 19
+text = "Rp 500.000"
+
+[node name="FpsLabel" type="Label" parent="TopBar/HBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.64, 0.7, 0.8, 1)
+theme_override_font_sizes/font_size = 17
+text = "60 FPS"
+
+[node name="BtnChat" type="Button" parent="TopBar/HBox"]
+custom_minimum_size = Vector2(96, 52)
+layout_mode = 2
+theme_override_font_sizes/font_size = 16
+text = "CHAT"
+
+[node name="BtnInventory" type="Button" parent="TopBar/HBox"]
+custom_minimum_size = Vector2(104, 52)
+layout_mode = 2
+theme_override_font_sizes/font_size = 16
+text = "TAS"
+
+[node name="BtnRoleplay" type="Button" parent="TopBar/HBox"]
+custom_minimum_size = Vector2(134, 52)
+layout_mode = 2
+theme_override_font_sizes/font_size = 16
+text = "ROLEPLAY"
+
+[node name="BtnPause" type="Button" parent="TopBar/HBox"]
+custom_minimum_size = Vector2(96, 52)
+layout_mode = 2
+theme_override_font_sizes/font_size = 16
+text = "MENU"
+
+[node name="MinimapBox" type="PanelContainer" parent="."]
+offset_left = 24.0
+offset_top = 104.0
+offset_right = 252.0
+offset_bottom = 342.0
+mouse_default_cursor_shape = 2
+
+[node name="Margin" type="MarginContainer" parent="MinimapBox"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/margin_left = 6
+theme_override_constants/margin_top = 6
+theme_override_constants/margin_right = 6
+theme_override_constants/margin_bottom = 6
+
+[node name="VBox" type="VBoxContainer" parent="MinimapBox/Margin"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 5
+
+[node name="MinimapControl" type="Control" parent="MinimapBox/Margin/VBox"]
+clip_contents = true
+custom_minimum_size = Vector2(216, 152)
+layout_mode = 2
+mouse_filter = 2
+script = ExtResource("7_map")
+
+[node name="HpRow" type="HBoxContainer" parent="MinimapBox/Margin/VBox"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 6
+
+[node name="HpTag" type="Label" parent="MinimapBox/Margin/VBox/HpRow"]
+custom_minimum_size = Vector2(54, 0)
+layout_mode = 2
+theme_override_colors/font_color = Color(0.28, 0.92, 0.56, 1)
+theme_override_font_sizes/font_size = 12
+text = "DARAH"
+
+[node name="HealthBar" type="ProgressBar" parent="MinimapBox/Margin/VBox/HpRow"]
+custom_minimum_size = Vector2(0, 12)
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 4
+mouse_filter = 2
+theme_override_styles/background = SubResource("StyleBoxFlat_bar_bg")
+theme_override_styles/fill = SubResource("StyleBoxFlat_hp_fill")
+value = 100.0
+show_percentage = false
+
+[node name="ArmorRow" type="HBoxContainer" parent="MinimapBox/Margin/VBox"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 6
+
+[node name="ArmorTag" type="Label" parent="MinimapBox/Margin/VBox/ArmorRow"]
+custom_minimum_size = Vector2(54, 0)
+layout_mode = 2
+theme_override_colors/font_color = Color(0.95, 0.97, 1, 1)
+theme_override_font_sizes/font_size = 12
+text = "ARMOR"
+
+[node name="ArmorBar" type="ProgressBar" parent="MinimapBox/Margin/VBox/ArmorRow"]
+custom_minimum_size = Vector2(0, 11)
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 4
+mouse_filter = 2
+theme_override_styles/background = SubResource("StyleBoxFlat_bar_bg")
+theme_override_styles/fill = SubResource("StyleBoxFlat_armor_fill")
+value = 100.0
+show_percentage = false
+
+[node name="OxygenRow" type="HBoxContainer" parent="MinimapBox/Margin/VBox"]
+visible = false
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 6
+
+[node name="O2Tag" type="Label" parent="MinimapBox/Margin/VBox/OxygenRow"]
+custom_minimum_size = Vector2(54, 0)
+layout_mode = 2
+theme_override_colors/font_color = Color(0.24, 0.86, 0.98, 1)
+theme_override_font_sizes/font_size = 12
+text = "O2 AIR"
+
+[node name="O2Bar" type="ProgressBar" parent="MinimapBox/Margin/VBox/OxygenRow"]
+custom_minimum_size = Vector2(0, 11)
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 4
+mouse_filter = 2
+theme_override_styles/background = SubResource("StyleBoxFlat_bar_bg")
+theme_override_styles/fill = SubResource("StyleBoxFlat_o2_fill")
+value = 100.0
+show_percentage = false
+
+[node name="ClockBadge" type="PanelContainer" parent="."]
+offset_left = 24.0
+offset_top = 348.0
+offset_right = 252.0
+offset_bottom = 410.0
+mouse_filter = 2
+
+[node name="VBox" type="VBoxContainer" parent="ClockBadge"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 1
+
+[node name="TopRow" type="HBoxContainer" parent="ClockBadge/VBox"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 6
+
+[node name="ClockTimeLabel" type="Label" parent="ClockBadge/VBox/TopRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_colors/font_color = Color(0.98, 0.98, 1, 1)
+theme_override_font_sizes/font_size = 19
+text = "09:30:00 WIB"
+
+[node name="ClockPhaseLabel" type="Label" parent="ClockBadge/VBox/TopRow"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.960784, 0.619608, 0.0431373, 1)
+theme_override_font_sizes/font_size = 12
+text = "PAGI"
+vertical_alignment = 1
+
+[node name="ClockSubLabel" type="Label" parent="ClockBadge/VBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.68, 0.84, 0.96, 1)
+theme_override_font_sizes/font_size = 12
+text = "SENIN • CERAH"
+
+[node name="MissionBanner" type="PanelContainer" parent="."]
+visible = false
+anchors_preset = 5
+anchor_left = 0.5
+anchor_right = 0.5
+offset_left = -280.0
+offset_top = 104.0
+offset_right = 280.0
+offset_bottom = 154.0
+grow_horizontal = 2
+
+[node name="MissionLabel" type="Label" parent="MissionBanner"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.0627451, 0.88, 0.58, 1)
+theme_override_font_sizes/font_size = 17
+text = "Misi: ..."
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="QuickInvBadge" type="Button" parent="."]
+anchors_preset = 1
+anchor_left = 1.0
+anchor_right = 1.0
+offset_left = -292.0
+offset_top = 104.0
+offset_right = -24.0
+offset_bottom = 164.0
+grow_horizontal = 0
+theme_override_font_sizes/font_size = 15
+text = "TAS • TANGAN"
+
+[node name="ItemToast" type="PanelContainer" parent="."]
+visible = false
+anchors_preset = 5
+anchor_left = 0.5
+anchor_right = 0.5
+offset_left = -240.0
+offset_top = 164.0
+offset_right = 240.0
+offset_bottom = 212.0
+grow_horizontal = 2
+mouse_filter = 2
+
+[node name="ToastLabel" type="Label" parent="ItemToast"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.960784, 0.619608, 0.0431373, 1)
+theme_override_font_sizes/font_size = 16
+text = "Item digunakan"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="ChatPanel" type="PanelContainer" parent="."]
+visible = false
+offset_left = 264.0
+offset_top = 104.0
+offset_right = 690.0
+offset_bottom = 350.0
+
+[node name="VBox" type="VBoxContainer" parent="ChatPanel"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="ChatLog" type="RichTextLabel" parent="ChatPanel/VBox"]
+layout_mode = 2
+size_flags_vertical = 3
+theme_override_font_sizes/normal_font_size = 15
+bbcode_enabled = false
+scroll_following = true
+
+[node name="InputRow" type="HBoxContainer" parent="ChatPanel/VBox"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="ChatInput" type="LineEdit" parent="ChatPanel/VBox/InputRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_font_sizes/font_size = 15
+placeholder_text = "Kirim pesan ke warga..."
+
+[node name="BtnSendChat" type="Button" parent="ChatPanel/VBox/InputRow"]
+custom_minimum_size = Vector2(90, 48)
+layout_mode = 2
+theme_override_font_sizes/font_size = 15
+text = "KIRIM"
+
+[node name="DimOverlay" type="ColorRect" parent="."]
+visible = false
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+color = Color(0.02, 0.03, 0.06, 0.72)
+
+[node name="PauseModal" type="PanelContainer" parent="."]
+visible = false
+custom_minimum_size = Vector2(520, 330)
+anchors_preset = 8
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+offset_left = -260.0
+offset_top = -165.0
+offset_right = 260.0
+offset_bottom = 165.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="Margin" type="MarginContainer" parent="PauseModal"]
+layout_mode = 2
+theme_override_constants/margin_left = 14
+theme_override_constants/margin_top = 14
+theme_override_constants/margin_right = 14
+theme_override_constants/margin_bottom = 14
+
+[node name="VBox" type="VBoxContainer" parent="PauseModal/Margin"]
+layout_mode = 2
+theme_override_constants/separation = 14
+
+[node name="TitleLabel" type="Label" parent="PauseModal/Margin/VBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.960784, 0.619608, 0.0431373, 1)
+theme_override_font_sizes/font_size = 25
+text = "MENU GAME"
+horizontal_alignment = 1
+
+[node name="BtnResume" type="Button" parent="PauseModal/Margin/VBox"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 19
+text = "LANJUTKAN"
+
+[node name="BtnSettings" type="Button" parent="PauseModal/Margin/VBox"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 19
+text = "PENGATURAN GRAFIS & AUDIO"
+
+[node name="BtnBackLobby" type="Button" parent="PauseModal/Margin/VBox"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 19
+text = "KEMBALI KE LOBI UTAMA"
+
+[node name="SettingsPanel" parent="." instance=ExtResource("3_set")]
+visible = false
+
+[node name="RoleplayPanel" parent="." instance=ExtResource("6_rp")]
+visible = false
+
+[node name="InventoryWheelHUD" parent="." instance=ExtResource("8_inv")]
+visible = false
+
+[node name="WorldMapOverlay" parent="." instance=ExtResource("9_wmap")]
+visible = false
+
+[node name="InfoPopup" type="PanelContainer" parent="."]
+visible = false
+custom_minimum_size = Vector2(560, 260)
+anchors_preset = 8
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+offset_left = -280.0
+offset_top = -130.0
+offset_right = 280.0
+offset_bottom = 130.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="Margin" type="MarginContainer" parent="InfoPopup"]
+layout_mode = 2
+theme_override_constants/margin_left = 14
+theme_override_constants/margin_top = 14
+theme_override_constants/margin_right = 14
+theme_override_constants/margin_bottom = 14
+
+[node name="VBox" type="VBoxContainer" parent="InfoPopup/Margin"]
+layout_mode = 2
+theme_override_constants/separation = 14
+
+[node name="TitleLabel" type="Label" parent="InfoPopup/Margin/VBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.0627451, 0.72549, 0.505882, 1)
+theme_override_font_sizes/font_size = 24
+text = "INFO KOTA"
+horizontal_alignment = 1
+
+[node name="BodyLabel" type="Label" parent="InfoPopup/Margin/VBox"]
+layout_mode = 2
+size_flags_vertical = 3
+theme_override_font_sizes/font_size = 18
+text = "..."
+horizontal_alignment = 1
+vertical_alignment = 1
+autowrap_mode = 2
+
+[node name="BtnClose" type="Button" parent="InfoPopup/Margin/VBox"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 18
+text = "TUTUP"

@@ -1,0 +1,638 @@
+extends Node
+
+## Pengelola state utama aplikasi, transisi scene, sesi akun lokal (pra-Phase 6),
+## dan penanganan tombol Back native Android.
+
+signal profile_updated(profile: PlayerProfile)
+signal slots_updated(slots: Array, active_index: int)
+signal session_changed(is_logged_in: bool)
+signal server_selected(server_data: Dictionary)
+signal android_back_pressed
+
+enum GameState {
+	BOOT,
+	LOADING,
+	MAIN_MENU,
+	IN_WORLD,
+}
+
+const PROFILE_SAVE_PATH := "user://player_profile.cfg"
+const SLOTS_SAVE_PATH := "user://character_slots.cfg"
+const ACCOUNTS_SAVE_PATH := "user://local_accounts.cfg"
+const LOADING_SCENE_PATH := "res://scenes/boot/loading_screen.tscn"
+const MAIN_MENU_SCENE_PATH := "res://scenes/main_menu/main_menu.tscn"
+const WORLD_SCENE_PATH := "res://scenes/world/nusantara_world.tscn"
+const ADMIN_USERNAME := "admin"
+const DEFAULT_ADMIN_PASS_HASH := "ac9689e2272427085e35b9d3e3e8bed88cb3434828b43b86fc0596cad4c6e270"
+
+var current_state: int = GameState.BOOT
+var next_scene_path: String = MAIN_MENU_SCENE_PATH
+var loading_tip_override: String = ""
+
+var current_profile: PlayerProfile = null
+var character_slots: Array[PlayerProfile] = []
+var active_slot_index: int = 0
+var is_logged_in: bool = false
+var selected_server: Dictionary = {}
+
+func _ready() -> void:
+	get_tree().set_auto_accept_quit(false)
+	selected_server = ServerConfig.get_default_server()
+	_ensure_admin_account()
+	_load_last_session()
+
+func _ensure_admin_account() -> void:
+	var cfg := ConfigFile.new()
+	cfg.load(ACCOUNTS_SAVE_PATH)
+	if not cfg.has_section(ADMIN_USERNAME):
+		cfg.set_value(ADMIN_USERNAME, "password_hash", DEFAULT_ADMIN_PASS_HASH)
+		cfg.set_value(ADMIN_USERNAME, "character_name", "Admin Nusantara")
+		cfg.set_value(ADMIN_USERNAME, "account_id", "ADMIN_NUSANTARA_001")
+		cfg.set_value(ADMIN_USERNAME, "is_admin", true)
+		cfg.save(ACCOUNTS_SAVE_PATH)
+	elif not bool(cfg.get_value(ADMIN_USERNAME, "is_admin", false)):
+		cfg.set_value(ADMIN_USERNAME, "is_admin", true)
+		cfg.save(ACCOUNTS_SAVE_PATH)
+
+func is_admin_session() -> bool:
+	return is_logged_in and current_profile != null and current_profile.is_admin and current_profile.username.to_lower() == ADMIN_USERNAME
+
+func change_admin_password(new_password: String) -> Dictionary:
+	if not is_admin_session():
+		return {"ok": false, "error": "Akses ditolak. Hanya Admin."}
+	if new_password.length() < 6:
+		return {"ok": false, "error": "Password admin minimal 6 karakter."}
+	var cfg := ConfigFile.new()
+	cfg.load(ACCOUNTS_SAVE_PATH)
+	cfg.set_value(ADMIN_USERNAME, "password_hash", new_password.sha256_text())
+	cfg.set_value(ADMIN_USERNAME, "is_admin", true)
+	var err := cfg.save(ACCOUNTS_SAVE_PATH)
+	if err != OK:
+		return {"ok": false, "error": "Gagal menyimpan password admin baru."}
+	return {"ok": true, "error": ""}
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_GO_BACK_REQUEST:
+		emit_signal("android_back_pressed")
+	elif what == NOTIFICATION_WM_CLOSE_REQUEST:
+		save_profile()
+		get_tree().quit()
+
+func load_scene_async(target_path: String, custom_tip: String = "") -> void:
+	next_scene_path = target_path
+	loading_tip_override = custom_tip
+	current_state = GameState.LOADING
+	get_tree().change_scene_to_file(LOADING_SCENE_PATH)
+
+func login_as_guest() -> void:
+	current_profile = PlayerProfile.create_guest()
+	character_slots = [current_profile]
+	active_slot_index = 0
+	is_logged_in = true
+	save_profile()
+	emit_signal("session_changed", true)
+	emit_signal("slots_updated", character_slots, active_slot_index)
+	emit_signal("profile_updated", current_profile)
+
+func register_local_account(username: String, password: String, character_name: String) -> Dictionary:
+	var clean_user := username.strip_edges()
+	var clean_char := character_name.strip_edges()
+	if clean_user.length() < 3:
+		return {"ok": false, "error": "Username minimal 3 karakter."}
+	if clean_user.to_lower() == ADMIN_USERNAME:
+		return {"ok": false, "error": "Username ini dicadangkan untuk sistem."}
+	if password.length() < 4:
+		return {"ok": false, "error": "Password minimal 4 karakter."}
+	if clean_char.length() < 3:
+		clean_char = clean_user
+
+	var cfg := ConfigFile.new()
+	cfg.load(ACCOUNTS_SAVE_PATH)
+	if cfg.has_section(clean_user):
+		return {"ok": false, "error": "Username sudah terdaftar di perangkat ini."}
+
+	var pass_hash := password.sha256_text()
+	cfg.set_value(clean_user, "password_hash", pass_hash)
+	cfg.set_value(clean_user, "character_name", clean_char)
+	cfg.set_value(clean_user, "account_id", "ID_%s_%d" % [clean_user.to_upper(), Time.get_unix_time_from_system()])
+	cfg.set_value(clean_user, "is_admin", false)
+	var err := cfg.save(ACCOUNTS_SAVE_PATH)
+	if err != OK:
+		return {"ok": false, "error": "Gagal menyimpan akun ke penyimpanan Android."}
+
+	current_profile = PlayerProfile.new()
+	current_profile.account_id = str(cfg.get_value(clean_user, "account_id"))
+	current_profile.username = clean_user
+	current_profile.is_guest = false
+	current_profile.is_admin = false
+	current_profile.character_name = clean_char
+	current_profile.slot_id = "slot_0"
+	WardrobeCatalog.ensure_default_owned(current_profile)
+	character_slots = [current_profile]
+	active_slot_index = 0
+	is_logged_in = true
+	save_profile()
+	emit_signal("session_changed", true)
+	emit_signal("slots_updated", character_slots, active_slot_index)
+	emit_signal("profile_updated", current_profile)
+	return {"ok": true, "error": ""}
+
+func login_local_account(username: String, password: String) -> Dictionary:
+	_ensure_admin_account()
+	var clean_user := username.strip_edges()
+	if clean_user.to_lower() == ADMIN_USERNAME:
+		clean_user = ADMIN_USERNAME
+	if clean_user.is_empty() or password.is_empty():
+		return {"ok": false, "error": "Username dan password wajib diisi."}
+
+	var cfg := ConfigFile.new()
+	var err := cfg.load(ACCOUNTS_SAVE_PATH)
+	if err != OK or not cfg.has_section(clean_user):
+		return {"ok": false, "error": "Akun tidak ditemukan. Silakan Register atau masuk sebagai Guest."}
+
+	var stored_hash: String = str(cfg.get_value(clean_user, "password_hash", ""))
+	if stored_hash != password.sha256_text():
+		return {"ok": false, "error": "Password salah."}
+
+	var auth_account_id: String = str(cfg.get_value(clean_user, "account_id", "ID_" + clean_user))
+	current_profile = PlayerProfile.new()
+	current_profile.account_id = auth_account_id
+	current_profile.username = clean_user
+	current_profile.is_guest = false
+	current_profile.character_name = str(cfg.get_value(clean_user, "character_name", clean_user))
+	_load_character_appearance_for_user(clean_user)
+	_load_slots_for_user(clean_user)
+	if current_profile.account_id.is_empty():
+		current_profile.account_id = auth_account_id
+	var admin_flag: bool = (clean_user.to_lower() == ADMIN_USERNAME and bool(cfg.get_value(clean_user, "is_admin", false)))
+	current_profile.is_admin = admin_flag
+	if admin_flag:
+		current_profile.has_ktp = true
+		if current_profile.ktp_nik.is_empty():
+			current_profile.ktp_nik = "3174000000000001"
+		if current_profile.ktp_address.is_empty():
+			current_profile.ktp_address = "Balaikota Nusantara"
+		if current_profile.ktp_birth_place.is_empty():
+			current_profile.ktp_birth_place = "Nusantara"
+		if current_profile.ktp_birth_date.is_empty():
+			current_profile.ktp_birth_date = "01-01-1995"
+		for job_id: String in ["police", "medical", "mechanic"]:
+			if not current_profile.approved_jobs.has(job_id):
+				current_profile.approved_jobs.append(job_id)
+
+	WardrobeCatalog.ensure_default_owned(current_profile)
+	is_logged_in = true
+	save_profile()
+	emit_signal("session_changed", true)
+	emit_signal("slots_updated", character_slots, active_slot_index)
+	emit_signal("profile_updated", current_profile)
+	return {"ok": true, "error": ""}
+
+func logout() -> void:
+	save_profile()
+	current_profile = null
+	is_logged_in = false
+	var cfg := ConfigFile.new()
+	if cfg.load(PROFILE_SAVE_PATH) == OK:
+		cfg.set_value("session", "auto_login", false)
+		cfg.save(PROFILE_SAVE_PATH)
+	emit_signal("session_changed", false)
+	emit_signal("profile_updated", null)
+
+func update_character_appearance(char_name: String, gender: String, skin_idx: int, shirt_idx: int, pants_idx: int, hair_idx: int, from_clothing_shop: bool = false) -> void:
+	if current_profile == null:
+		return
+	if current_profile.appearance_locked and not from_clothing_shop:
+		return
+	var trimmed := char_name.strip_edges()
+	if trimmed.length() >= 3:
+		current_profile.character_name = trimmed
+	current_profile.gender = gender
+	current_profile.skin_tone_index = skin_idx
+	current_profile.shirt_color_index = shirt_idx
+	current_profile.pants_color_index = pants_idx
+	current_profile.hair_style_index = hair_idx
+	_sync_current_into_slots()
+	save_profile()
+	emit_signal("slots_updated", character_slots, active_slot_index)
+	emit_signal("profile_updated", current_profile)
+
+func update_character_wardrobe(data: Dictionary, from_clothing_shop: bool = false) -> bool:
+	if current_profile == null:
+		login_as_guest()
+	if current_profile.appearance_locked and not from_clothing_shop:
+		return false
+	if not from_clothing_shop:
+		if data.has("character_name"):
+			var trimmed := str(data["character_name"]).strip_edges()
+			if trimmed.length() >= 2:
+				current_profile.character_name = trimmed
+		if data.has("gender"):
+			current_profile.gender = str(data["gender"])
+		if data.has("skin_tone_index"):
+			current_profile.skin_tone_index = int(data["skin_tone_index"])
+	if data.has("hair_style_index"):
+		current_profile.hair_style_index = int(data["hair_style_index"])
+	if data.has("hair_color_index"):
+		current_profile.hair_color_index = int(data["hair_color_index"])
+	if data.has("shirt_style_index"):
+		current_profile.shirt_style_index = int(data["shirt_style_index"])
+	if data.has("shirt_color_index"):
+		current_profile.shirt_color_index = int(data["shirt_color_index"])
+	if data.has("pants_style_index"):
+		current_profile.pants_style_index = int(data["pants_style_index"])
+	if data.has("pants_color_index"):
+		current_profile.pants_color_index = int(data["pants_color_index"])
+	if data.has("shoe_style_index"):
+		current_profile.shoe_style_index = int(data["shoe_style_index"])
+	if data.has("shoe_color_index"):
+		current_profile.shoe_color_index = int(data["shoe_color_index"])
+	if data.has("glasses_index"):
+		current_profile.glasses_index = int(data["glasses_index"])
+	if data.has("hat_index"):
+		current_profile.hat_index = int(data["hat_index"])
+	if data.has("bag_index"):
+		current_profile.bag_index = int(data["bag_index"])
+	WardrobeCatalog.ensure_default_owned(current_profile)
+	_sync_current_into_slots()
+	save_profile()
+	emit_signal("slots_updated", character_slots, active_slot_index)
+	emit_signal("profile_updated", current_profile)
+	return true
+
+func get_character_slots() -> Array[PlayerProfile]:
+	if character_slots.is_empty() and current_profile != null:
+		character_slots = [current_profile]
+		active_slot_index = 0
+	return character_slots
+
+func switch_character_slot(slot_idx: int) -> bool:
+	if slot_idx < 0 or slot_idx >= character_slots.size():
+		return false
+	active_slot_index = slot_idx
+	current_profile = character_slots[slot_idx]
+	save_profile()
+	emit_signal("slots_updated", character_slots, active_slot_index)
+	emit_signal("profile_updated", current_profile)
+	return true
+
+func create_character_slot(char_name: String = "", gender: String = "Pria", skin_idx: int = 1) -> bool:
+	if current_profile == null:
+		login_as_guest()
+	if character_slots.size() >= WardrobeCatalog.MAX_CHARACTER_SLOTS:
+		return false
+	var next_idx := character_slots.size()
+	var np := PlayerProfile.new()
+	np.account_id = current_profile.account_id
+	np.username = current_profile.username
+	np.is_guest = current_profile.is_guest
+	np.slot_id = "slot_%d" % next_idx
+	var clean_name := char_name.strip_edges()
+	np.character_name = clean_name if clean_name.length() >= 2 else ("Karakter %d" % (next_idx + 1))
+	np.skin_tone_index = clampi(skin_idx, 0, WardrobeCatalog.SKIN_TONES.size() - 1)
+	WardrobeCatalog.apply_starter_outfit_for_gender(np, gender)
+	np.appearance_locked = true
+	character_slots.append(np)
+	active_slot_index = next_idx
+	current_profile = np
+	save_profile()
+	emit_signal("slots_updated", character_slots, active_slot_index)
+	emit_signal("profile_updated", current_profile)
+	return true
+
+func delete_character_slot(slot_idx: int) -> bool:
+	if character_slots.size() <= 1:
+		return false
+	if slot_idx < 0 or slot_idx >= character_slots.size():
+		return false
+	character_slots.remove_at(slot_idx)
+	for i in range(character_slots.size()):
+		character_slots[i].slot_id = "slot_%d" % i
+	active_slot_index = clampi(active_slot_index, 0, character_slots.size() - 1)
+	current_profile = character_slots[active_slot_index]
+	save_profile()
+	emit_signal("slots_updated", character_slots, active_slot_index)
+	emit_signal("profile_updated", current_profile)
+	return true
+
+func _sync_current_into_slots() -> void:
+	if current_profile == null:
+		return
+	if character_slots.is_empty():
+		current_profile.slot_id = "slot_0"
+		character_slots = [current_profile]
+		active_slot_index = 0
+		return
+	active_slot_index = clampi(active_slot_index, 0, character_slots.size() - 1)
+	character_slots[active_slot_index] = current_profile
+
+func select_server(server_data: Dictionary) -> void:
+	selected_server = server_data
+	save_profile()
+	emit_signal("server_selected", selected_server)
+
+func save_profile() -> void:
+	if current_profile == null:
+		return
+	var cfg := ConfigFile.new()
+	cfg.load(PROFILE_SAVE_PATH)
+	cfg.set_value("session", "auto_login", is_logged_in)
+	cfg.set_value("session", "last_username", current_profile.username)
+	cfg.set_value("session", "is_guest", current_profile.is_guest)
+	cfg.set_value("session", "selected_server_id", selected_server.get("id", "id_jkt_01"))
+
+	var sec := "profile_" + current_profile.username
+	cfg.set_value(sec, "account_id", current_profile.account_id)
+	cfg.set_value(sec, "character_name", current_profile.character_name)
+	cfg.set_value(sec, "gender", current_profile.gender)
+	cfg.set_value(sec, "skin_tone_index", current_profile.skin_tone_index)
+	cfg.set_value(sec, "shirt_color_index", current_profile.shirt_color_index)
+	cfg.set_value(sec, "pants_color_index", current_profile.pants_color_index)
+	cfg.set_value(sec, "hair_style_index", current_profile.hair_style_index)
+	cfg.set_value(sec, "hair_color_index", current_profile.hair_color_index)
+	cfg.set_value(sec, "shirt_style_index", current_profile.shirt_style_index)
+	cfg.set_value(sec, "pants_style_index", current_profile.pants_style_index)
+	cfg.set_value(sec, "shoe_style_index", current_profile.shoe_style_index)
+	cfg.set_value(sec, "shoe_color_index", current_profile.shoe_color_index)
+	cfg.set_value(sec, "glasses_index", current_profile.glasses_index)
+	cfg.set_value(sec, "hat_index", current_profile.hat_index)
+	cfg.set_value(sec, "bag_index", current_profile.bag_index)
+	cfg.set_value(sec, "cash", current_profile.cash)
+	cfg.set_value(sec, "bank_balance", current_profile.bank_balance)
+	cfg.set_value(sec, "job_title", current_profile.job_title)
+	cfg.set_value(sec, "level", current_profile.level)
+	cfg.set_value(sec, "health", current_profile.health)
+	cfg.set_value(sec, "armor", current_profile.armor)
+	cfg.set_value(sec, "is_admin", current_profile.is_admin)
+	cfg.set_value(sec, "has_ktp", current_profile.has_ktp)
+	cfg.set_value(sec, "ktp_nik", current_profile.ktp_nik)
+	cfg.set_value(sec, "ktp_birth_place", current_profile.ktp_birth_place)
+	cfg.set_value(sec, "ktp_birth_date", current_profile.ktp_birth_date)
+	cfg.set_value(sec, "ktp_address", current_profile.ktp_address)
+	cfg.set_value(sec, "approved_jobs", current_profile.approved_jobs)
+	cfg.set_value(sec, "pending_jobs", current_profile.pending_jobs)
+	cfg.set_value(sec, "has_sim", current_profile.has_sim)
+	cfg.set_value(sec, "sim_number", current_profile.sim_number)
+	cfg.set_value(sec, "sim_types", current_profile.sim_types)
+	cfg.set_value(sec, "sim_issued_by", current_profile.sim_issued_by)
+	cfg.set_value(sec, "sim_issued_at", current_profile.sim_issued_at)
+	cfg.set_value(sec, "sim_expires_at", current_profile.sim_expires_at)
+	cfg.set_value(sec, "sim_pending", current_profile.sim_pending)
+	cfg.set_value(sec, "sim_pending_types", current_profile.sim_pending_types)
+	WardrobeCatalog.ensure_default_owned(current_profile)
+	cfg.set_value(sec, "owned_wardrobe", current_profile.owned_wardrobe)
+	cfg.save(PROFILE_SAVE_PATH)
+	_save_slots_for_user(current_profile.username)
+
+func _save_slots_for_user(username: String) -> void:
+	_sync_current_into_slots()
+	var scfg := ConfigFile.new()
+	scfg.load(SLOTS_SAVE_PATH)
+	var arr: Array = []
+	for p: PlayerProfile in character_slots:
+		arr.append(p.to_dict())
+	var sec := "slots_" + username
+	scfg.set_value(sec, "active_index", active_slot_index)
+	scfg.set_value(sec, "items_json", JSON.stringify(arr))
+	scfg.save(SLOTS_SAVE_PATH)
+
+func _load_slots_for_user(username: String) -> void:
+	character_slots.clear()
+	var scfg := ConfigFile.new()
+	var sec := "slots_" + username
+	if scfg.load(SLOTS_SAVE_PATH) == OK and scfg.has_section(sec):
+		var raw_json := str(scfg.get_value(sec, "items_json", "[]"))
+		var parsed = JSON.parse_string(raw_json)
+		if parsed is Array:
+			for entry in parsed:
+				if entry is Dictionary:
+					var p := PlayerProfile.new()
+					p.from_dict(entry)
+					p.username = username
+					character_slots.append(p)
+		active_slot_index = clampi(int(scfg.get_value(sec, "active_index", 0)), 0, maxi(0, character_slots.size() - 1))
+	if character_slots.is_empty():
+		if current_profile == null:
+			current_profile = PlayerProfile.new()
+			current_profile.username = username
+		current_profile.slot_id = "slot_0"
+		character_slots = [current_profile]
+		active_slot_index = 0
+	else:
+		current_profile = character_slots[active_slot_index]
+
+func _load_last_session() -> void:
+	var cfg := ConfigFile.new()
+	if cfg.load(PROFILE_SAVE_PATH) != OK:
+		return
+	var saved_srv_id: String = str(cfg.get_value("session", "selected_server_id", "id_jkt_01"))
+	selected_server = ServerConfig.get_server_by_id(saved_srv_id)
+
+	var auto_login: bool = bool(cfg.get_value("session", "auto_login", false))
+	if not auto_login:
+		return
+
+	var last_user: String = str(cfg.get_value("session", "last_username", ""))
+	if last_user.is_empty():
+		return
+
+	current_profile = PlayerProfile.new()
+	current_profile.username = last_user
+	current_profile.is_guest = bool(cfg.get_value("session", "is_guest", true))
+	_load_character_appearance_for_user(last_user)
+	_load_slots_for_user(last_user)
+	current_profile.is_admin = (last_user.to_lower() == ADMIN_USERNAME and not current_profile.is_guest)
+	is_logged_in = true
+
+func _load_character_appearance_for_user(username: String) -> void:
+	if current_profile == null:
+		return
+	var cfg := ConfigFile.new()
+	if cfg.load(PROFILE_SAVE_PATH) != OK:
+		return
+	var sec := "profile_" + username
+	if not cfg.has_section(sec):
+		return
+	current_profile.account_id = str(cfg.get_value(sec, "account_id", current_profile.account_id))
+	current_profile.character_name = str(cfg.get_value(sec, "character_name", current_profile.character_name))
+	current_profile.gender = str(cfg.get_value(sec, "gender", "Pria"))
+	current_profile.skin_tone_index = int(cfg.get_value(sec, "skin_tone_index", 1))
+	current_profile.shirt_color_index = int(cfg.get_value(sec, "shirt_color_index", 0))
+	current_profile.pants_color_index = int(cfg.get_value(sec, "pants_color_index", 0))
+	current_profile.hair_style_index = int(cfg.get_value(sec, "hair_style_index", 0))
+	current_profile.hair_color_index = int(cfg.get_value(sec, "hair_color_index", 0))
+	current_profile.shirt_style_index = int(cfg.get_value(sec, "shirt_style_index", 0))
+	current_profile.pants_style_index = int(cfg.get_value(sec, "pants_style_index", 0))
+	current_profile.shoe_style_index = int(cfg.get_value(sec, "shoe_style_index", 0))
+	current_profile.shoe_color_index = int(cfg.get_value(sec, "shoe_color_index", 0))
+	current_profile.glasses_index = int(cfg.get_value(sec, "glasses_index", 0))
+	current_profile.hat_index = int(cfg.get_value(sec, "hat_index", 0))
+	current_profile.bag_index = int(cfg.get_value(sec, "bag_index", 0))
+	current_profile.cash = int(cfg.get_value(sec, "cash", 500000))
+	current_profile.bank_balance = int(cfg.get_value(sec, "bank_balance", 2500000))
+	current_profile.job_title = str(cfg.get_value(sec, "job_title", "Warga Baru"))
+	current_profile.level = int(cfg.get_value(sec, "level", 1))
+	current_profile.health = float(cfg.get_value(sec, "health", 100.0))
+	current_profile.armor = float(cfg.get_value(sec, "armor", 100.0))
+	current_profile.is_admin = (username.to_lower() == ADMIN_USERNAME and bool(cfg.get_value(sec, "is_admin", false)))
+	current_profile.has_ktp = bool(cfg.get_value(sec, "has_ktp", false))
+	current_profile.ktp_nik = str(cfg.get_value(sec, "ktp_nik", ""))
+	current_profile.ktp_birth_place = str(cfg.get_value(sec, "ktp_birth_place", ""))
+	current_profile.ktp_birth_date = str(cfg.get_value(sec, "ktp_birth_date", ""))
+	current_profile.ktp_address = str(cfg.get_value(sec, "ktp_address", ""))
+	current_profile.approved_jobs.clear()
+	var aj: Variant = cfg.get_value(sec, "approved_jobs", [])
+	if aj is Array:
+		for entry: Variant in aj:
+			current_profile.approved_jobs.append(str(entry))
+	current_profile.pending_jobs.clear()
+	var pj: Variant = cfg.get_value(sec, "pending_jobs", [])
+	if pj is Array:
+		for entry: Variant in pj:
+			current_profile.pending_jobs.append(str(entry))
+	current_profile.has_sim = bool(cfg.get_value(sec, "has_sim", false))
+	current_profile.sim_number = str(cfg.get_value(sec, "sim_number", ""))
+	current_profile.sim_types = str(cfg.get_value(sec, "sim_types", ""))
+	current_profile.sim_issued_by = str(cfg.get_value(sec, "sim_issued_by", ""))
+	current_profile.sim_issued_at = str(cfg.get_value(sec, "sim_issued_at", ""))
+	current_profile.sim_expires_at = str(cfg.get_value(sec, "sim_expires_at", ""))
+	current_profile.sim_pending = bool(cfg.get_value(sec, "sim_pending", false))
+	current_profile.sim_pending_types = str(cfg.get_value(sec, "sim_pending_types", ""))
+	current_profile.owned_wardrobe.clear()
+	var ow: Variant = cfg.get_value(sec, "owned_wardrobe", [])
+	if ow is Array:
+		for entry: Variant in ow:
+			var k := str(entry)
+			if not k.is_empty() and not current_profile.owned_wardrobe.has(k):
+				current_profile.owned_wardrobe.append(k)
+	WardrobeCatalog.ensure_default_owned(current_profile)
+
+func get_local_citizen_records() -> Array[Dictionary]:
+	var results: Array[Dictionary] = []
+	var seen: Dictionary = {}
+	if current_profile != null:
+		seen[current_profile.username] = true
+		results.append({
+			"username": current_profile.username,
+			"character_name": current_profile.character_name,
+			"has_ktp": current_profile.has_ktp,
+			"ktp_nik": current_profile.ktp_nik,
+			"has_sim": current_profile.has_sim,
+			"sim_number": current_profile.sim_number,
+			"sim_types": current_profile.sim_types,
+			"sim_pending": current_profile.sim_pending,
+			"sim_pending_types": current_profile.sim_pending_types,
+			"sim_issued_by": current_profile.sim_issued_by,
+			"is_current": true,
+		})
+	var pcfg := ConfigFile.new()
+	pcfg.load(PROFILE_SAVE_PATH)
+	var acfg := ConfigFile.new()
+	acfg.load(ACCOUNTS_SAVE_PATH)
+	for sec_name: String in acfg.get_sections():
+		if seen.has(sec_name):
+			continue
+		seen[sec_name] = true
+		var psec := "profile_" + sec_name
+		var c_name := str(pcfg.get_value(psec, "character_name", acfg.get_value(sec_name, "character_name", sec_name)))
+		results.append({
+			"username": sec_name,
+			"character_name": c_name,
+			"has_ktp": bool(pcfg.get_value(psec, "has_ktp", false)),
+			"ktp_nik": str(pcfg.get_value(psec, "ktp_nik", "")),
+			"has_sim": bool(pcfg.get_value(psec, "has_sim", false)),
+			"sim_number": str(pcfg.get_value(psec, "sim_number", "")),
+			"sim_types": str(pcfg.get_value(psec, "sim_types", "")),
+			"sim_pending": bool(pcfg.get_value(psec, "sim_pending", false)),
+			"sim_pending_types": str(pcfg.get_value(psec, "sim_pending_types", "")),
+			"sim_issued_by": str(pcfg.get_value(psec, "sim_issued_by", "")),
+			"is_current": false,
+		})
+	for psec_name: String in pcfg.get_sections():
+		if not psec_name.begins_with("profile_"):
+			continue
+		var uname := psec_name.substr(8)
+		if seen.has(uname) or uname.is_empty():
+			continue
+		seen[uname] = true
+		results.append({
+			"username": uname,
+			"character_name": str(pcfg.get_value(psec_name, "character_name", uname)),
+			"has_ktp": bool(pcfg.get_value(psec_name, "has_ktp", false)),
+			"ktp_nik": str(pcfg.get_value(psec_name, "ktp_nik", "")),
+			"has_sim": bool(pcfg.get_value(psec_name, "has_sim", false)),
+			"sim_number": str(pcfg.get_value(psec_name, "sim_number", "")),
+			"sim_types": str(pcfg.get_value(psec_name, "sim_types", "")),
+			"sim_pending": bool(pcfg.get_value(psec_name, "sim_pending", false)),
+			"sim_pending_types": str(pcfg.get_value(psec_name, "sim_pending_types", "")),
+			"sim_issued_by": str(pcfg.get_value(psec_name, "sim_issued_by", "")),
+			"is_current": false,
+		})
+	return results
+
+func update_user_sim_record(target_username: String, sim_data: Dictionary) -> bool:
+	var uname := target_username.strip_edges()
+	if uname.is_empty():
+		return false
+	if current_profile != null and current_profile.username == uname:
+		current_profile.has_sim = bool(sim_data.get("has_sim", false))
+		current_profile.sim_number = str(sim_data.get("sim_number", ""))
+		current_profile.sim_types = str(sim_data.get("sim_types", ""))
+		current_profile.sim_issued_by = str(sim_data.get("sim_issued_by", ""))
+		current_profile.sim_issued_at = str(sim_data.get("sim_issued_at", ""))
+		current_profile.sim_expires_at = str(sim_data.get("sim_expires_at", ""))
+		current_profile.sim_pending = bool(sim_data.get("sim_pending", false))
+		current_profile.sim_pending_types = str(sim_data.get("sim_pending_types", ""))
+		save_profile()
+		emit_signal("profile_updated", current_profile)
+		return true
+
+	var pcfg := ConfigFile.new()
+	pcfg.load(PROFILE_SAVE_PATH)
+	var sec := "profile_" + uname
+	pcfg.set_value(sec, "has_sim", bool(sim_data.get("has_sim", false)))
+	pcfg.set_value(sec, "sim_number", str(sim_data.get("sim_number", "")))
+	pcfg.set_value(sec, "sim_types", str(sim_data.get("sim_types", "")))
+	pcfg.set_value(sec, "sim_issued_by", str(sim_data.get("sim_issued_by", "")))
+	pcfg.set_value(sec, "sim_issued_at", str(sim_data.get("sim_issued_at", "")))
+	pcfg.set_value(sec, "sim_expires_at", str(sim_data.get("sim_expires_at", "")))
+	pcfg.set_value(sec, "sim_pending", bool(sim_data.get("sim_pending", false)))
+	pcfg.set_value(sec, "sim_pending_types", str(sim_data.get("sim_pending_types", "")))
+	var ok_p := (pcfg.save(PROFILE_SAVE_PATH) == OK)
+
+	# Sinkronkan juga slot karakter aktif milik akun tersebut bila ada di character_slots.cfg
+	var scfg := ConfigFile.new()
+	var ssec := "slots_" + uname
+	if scfg.load(SLOTS_SAVE_PATH) == OK and scfg.has_section(ssec):
+		var raw_json := str(scfg.get_value(ssec, "items_json", "[]"))
+		var parsed: Variant = JSON.parse_string(raw_json)
+		if parsed is Array and (parsed as Array).size() > 0:
+			var arr := parsed as Array
+			var idx := clampi(int(scfg.get_value(ssec, "active_index", 0)), 0, arr.size() - 1)
+			if arr[idx] is Dictionary:
+				var d := arr[idx] as Dictionary
+				d["has_sim"] = bool(sim_data.get("has_sim", false))
+				d["sim_number"] = str(sim_data.get("sim_number", ""))
+				d["sim_types"] = str(sim_data.get("sim_types", ""))
+				d["sim_issued_by"] = str(sim_data.get("sim_issued_by", ""))
+				d["sim_issued_at"] = str(sim_data.get("sim_issued_at", ""))
+				d["sim_expires_at"] = str(sim_data.get("sim_expires_at", ""))
+				d["sim_pending"] = bool(sim_data.get("sim_pending", false))
+				d["sim_pending_types"] = str(sim_data.get("sim_pending_types", ""))
+				arr[idx] = d
+				scfg.set_value(ssec, "items_json", JSON.stringify(arr))
+				scfg.save(SLOTS_SAVE_PATH)
+	return ok_p
+
+func format_rupiah(amount: int) -> String:
+	var s: String = str(absi(amount))
+	var out := ""
+	var count := 0
+	for i in range(s.length() - 1, -1, -1):
+		out = s[i] + out
+		count += 1
+		if count % 3 == 0 and i > 0:
+			out = "." + out
+	if amount < 0:
+		return "-Rp " + out
+	return "Rp " + out

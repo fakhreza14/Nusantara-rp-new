@@ -1,0 +1,2820 @@
+extends CanvasLayer
+
+## HUD Utama Dunia Terbuka Nusantara:
+## Mengelola Peta Maps Kecil (Minimap), Bar Darah Utama (HP), Bar Darah Putih (Armor),
+## Bar Oksigen saat masuk air, kontrol jalan kaki/berenang/mengemudi, chat, Roleplay, & menu jeda.
+
+@export var player_path: NodePath
+
+@onready var underwater_tint: ColorRect = $UnderwaterTint
+@onready var touch_layer: Control = $TouchLayer
+@onready var joystick: NusantaraJoystick = $TouchLayer/Joystick
+@onready var camera_zone: Control = $TouchLayer/CameraSwipeZone
+@onready var driving_hud: NusantaraDrivingHUD = $DrivingHUD
+
+@onready var btn_jump: Button = $TouchLayer/ActionCluster/BtnJump
+@onready var btn_sprint: NusantaraTouchPadButton = $TouchLayer/ActionCluster/BtnSprint
+@onready var btn_crouch: Button = $TouchLayer/ActionCluster/BtnCrouch
+@onready var btn_interact: Button = $TouchLayer/BtnInteract
+@onready var water_controls: HBoxContainer = $TouchLayer/WaterControls
+@onready var btn_swim_up: NusantaraTouchPadButton = $TouchLayer/WaterControls/BtnSwimUp
+@onready var btn_dive_down: NusantaraTouchPadButton = $TouchLayer/WaterControls/BtnDiveDown
+
+@onready var top_bar: PanelContainer = $TopBar
+@onready var player_name_lbl: Label = $TopBar/HBox/InfoCol/PlayerNameLabel
+@onready var state_lbl: Label = $TopBar/HBox/InfoCol/StateLabel
+@onready var district_time_lbl: Label = $TopBar/HBox/DistrictTimeLabel
+@onready var cash_lbl: Label = $TopBar/HBox/CashLabel
+@onready var fps_lbl: Label = $TopBar/HBox/FpsLabel
+@onready var btn_chat: Button = $TopBar/HBox/BtnChat
+@onready var btn_inventory: Button = $TopBar/HBox/BtnInventory
+@onready var btn_roleplay: Button = $TopBar/HBox/BtnRoleplay
+@onready var btn_pause: Button = $TopBar/HBox/BtnPause
+
+@onready var minimap_box: PanelContainer = $MinimapBox
+@onready var minimap: NusantaraMinimap = $MinimapBox/Margin/VBox/MinimapControl
+@onready var health_bar: ProgressBar = $MinimapBox/Margin/VBox/HpRow/HealthBar
+@onready var armor_bar: ProgressBar = $MinimapBox/Margin/VBox/ArmorRow/ArmorBar
+@onready var oxygen_row: HBoxContainer = $MinimapBox/Margin/VBox/OxygenRow
+@onready var o2_bar: ProgressBar = $MinimapBox/Margin/VBox/OxygenRow/O2Bar
+@onready var clock_badge: PanelContainer = $ClockBadge
+@onready var clock_time_lbl: Label = $ClockBadge/VBox/TopRow/ClockTimeLabel
+@onready var clock_phase_lbl: Label = $ClockBadge/VBox/TopRow/ClockPhaseLabel
+@onready var clock_sub_lbl: Label = $ClockBadge/VBox/ClockSubLabel
+
+@onready var mission_banner: PanelContainer = $MissionBanner
+@onready var mission_lbl: Label = $MissionBanner/MissionLabel
+@onready var quick_inv_badge: Button = $QuickInvBadge
+@onready var item_toast: PanelContainer = $ItemToast
+@onready var toast_lbl: Label = $ItemToast/ToastLabel
+
+@onready var chat_panel: PanelContainer = $ChatPanel
+@onready var chat_log: RichTextLabel = $ChatPanel/VBox/ChatLog
+@onready var chat_input: LineEdit = $ChatPanel/VBox/InputRow/ChatInput
+@onready var btn_send_chat: Button = $ChatPanel/VBox/InputRow/BtnSendChat
+
+@onready var dim_overlay: ColorRect = $DimOverlay
+@onready var pause_modal: PanelContainer = $PauseModal
+@onready var btn_resume: Button = $PauseModal/Margin/VBox/BtnResume
+@onready var btn_open_settings: Button = $PauseModal/Margin/VBox/BtnSettings
+@onready var btn_back_lobby: Button = $PauseModal/Margin/VBox/BtnBackLobby
+@onready var settings_panel: NusantaraSettingsPanel = $SettingsPanel
+@onready var roleplay_panel: NusantaraRoleplayPanel = $RoleplayPanel
+@onready var inventory_wheel: NusantaraInventoryWheelHUD = $InventoryWheelHUD
+@onready var world_map_overlay: NusantaraWorldMapOverlay = $WorldMapOverlay
+
+@onready var info_popup: PanelContainer = $InfoPopup
+@onready var info_title_lbl: Label = $InfoPopup/Margin/VBox/TitleLabel
+@onready var info_body_lbl: Label = $InfoPopup/Margin/VBox/BodyLabel
+@onready var info_close_btn: Button = $InfoPopup/Margin/VBox/BtnClose
+
+var _player: PlayerController = null
+var _active_vehicle: NusantaraVehicle = null
+var _streamer: NusantaraWorldStreamer = null
+var _env_ctrl: NusantaraEnvironmentController = null
+var _runtime: NusantaraWorldRuntime = null
+var _open_world: NusantaraOpenWorld = null
+var _sprint_on: bool = false
+var _cam_finger_index: int = -1
+var _cam_mouse_down: bool = false
+var _current_district: String = "DOWNTOWN"
+var _mission_active: bool = false
+var _mission_title: String = ""
+var _mission_target: Vector3 = Vector3.ZERO
+var _hud_tick: float = 0.0
+var _toast_timer: float = 0.0
+var _gps_active: bool = false
+var _gps_target: Vector3 = Vector3.ZERO
+var _gps_label: String = ""
+var _gps_poi_id: String = ""
+var _last_clock_stage: String = ""
+var _last_fps_shown: int = -1
+var _last_mission_dist: int = -1
+var _last_mission_shown_title: String = ""
+var _last_clock_sec: int = -1
+var _last_clock_weather: String = ""
+var _last_clock_y: float = -1.0
+var _smartphone_ui: NusantaraSmartphoneUI = null
+var _wardrobe_panel: NusantaraCharacterSelectPanel = null
+var _btn_wardrobe: Button = null
+var _gun_shop_modal: PanelContainer = null
+var _btn_punch: Button = null
+var _btn_shoot: Button = null
+var _btn_reload: Button = null
+var _ammo_badge: Label = null
+var _ktp_modal: PanelContainer = null
+var _ktp_birth_place_in: LineEdit = null
+var _ktp_birth_date_in: LineEdit = null
+var _ktp_address_in: LineEdit = null
+var _ktp_feedback_lbl: Label = null
+var _item_shop_modal: PanelContainer = null
+var _shop_cash_lbl: Label = null
+var _shop_feedback_lbl: Label = null
+var _identity_card_hud: NusantaraIdentityCardHUD = null
+var _hud_doc_row: HBoxContainer = null
+var _btn_hud_ktp: Button = null
+var _btn_hud_sim: Button = null
+var _sim_polisi_modal: PanelContainer = null
+var _sim_modal_content: VBoxContainer = null
+var _sim_modal_feedback: Label = null
+var _sim_selected_type_idx: int = 0
+var _clothing_shop_modal: PanelContainer = null
+var _clothing_shop_cat: String = "rambut"
+var _clothing_shop_cats_box: VBoxContainer = null
+var _clothing_shop_rows_box: VBoxContainer = null
+var _clothing_shop_cash_lbl: Label = null
+var _clothing_shop_feedback_lbl: Label = null
+var _clothing_shop_right_title: Label = null
+var _bus_terminal_modal: PanelContainer = null
+var _bus_modal_content: VBoxContainer = null
+var _bus_modal_feedback: Label = null
+var _bus_countdown_card: PanelContainer = null
+var _bus_cd_title_lbl: Label = null
+var _bus_cd_stop_lbl: Label = null
+var _bus_cd_timer_lbl: Label = null
+var _bus_cd_bar: ProgressBar = null
+var _bus_cd_hint_lbl: Label = null
+var _sweeper_depot_modal: PanelContainer = null
+var _sweeper_modal_content: VBoxContainer = null
+var _sweeper_modal_feedback: Label = null
+var _sweeper_status_card: PanelContainer = null
+var _sweeper_st_title_lbl: Label = null
+var _sweeper_st_point_lbl: Label = null
+var _sweeper_st_badge_lbl: Label = null
+var _sweeper_st_bar: ProgressBar = null
+var _sweeper_st_hint_lbl: Label = null
+
+const STATE_ID := {
+	"IDLE": "DIAM",
+	"WALK": "JALAN",
+	"WALKING": "JALAN",
+	"RUN": "LARI",
+	"RUNNING": "LARI",
+	"SPRINT": "SPRINT",
+	"AIRBORNE": "MELOMPAT",
+	"JUMP_PREPARATION": "SIAP LOMPAT",
+	"JUMP_TAKEOFF": "TOLAKAN",
+	"JUMP_AIRBORNE": "MELOMPAT",
+	"FALLING": "JATUH",
+	"JUMP_LANDING": "MENDARAT",
+	"RECOVERING": "PULIH",
+	"CROUCH": "JONGKOK",
+	"CLIMB": "MEMANJAT",
+	"SIT": "DUDUK",
+	"SWIM": "BERENANG",
+	"DIVE": "MENYELAM",
+	"ENTERING_VEHICLE": "MASUK KENDARAAN",
+	"EXITING_VEHICLE": "KELUAR KENDARAAN",
+}
+
+func _ready() -> void:
+	_apply_styles()
+	_build_combat_and_phone_ui()
+	_bind_world_nodes()
+	_connect_controls()
+	_refresh_profile_bar()
+	_close_overlays()
+	GameManager.android_back_pressed.connect(_on_android_back)
+	GameManager.profile_updated.connect(_on_profile_updated)
+
+func _exit_tree() -> void:
+	if GameManager.android_back_pressed.is_connected(_on_android_back):
+		GameManager.android_back_pressed.disconnect(_on_android_back)
+	if GameManager.profile_updated.is_connected(_on_profile_updated):
+		GameManager.profile_updated.disconnect(_on_profile_updated)
+	if NetworkManager.chat_received.is_connected(_on_chat_received):
+		NetworkManager.chat_received.disconnect(_on_chat_received)
+	if RoleplayManager.economy_updated.is_connected(_refresh_profile_bar):
+		RoleplayManager.economy_updated.disconnect(_refresh_profile_bar)
+	if RoleplayManager.mission_updated.is_connected(_on_mission_updated):
+		RoleplayManager.mission_updated.disconnect(_on_mission_updated)
+	if RoleplayManager.mission_completed.is_connected(_on_mission_completed):
+		RoleplayManager.mission_completed.disconnect(_on_mission_completed)
+	if RoleplayManager.duty_changed.is_connected(_on_duty_changed):
+		RoleplayManager.duty_changed.disconnect(_on_duty_changed)
+	if RoleplayManager.job_rejected.is_connected(_on_job_rejected):
+		RoleplayManager.job_rejected.disconnect(_on_job_rejected)
+	if RoleplayManager.ktp_updated.is_connected(_refresh_doc_hud_buttons):
+		RoleplayManager.ktp_updated.disconnect(_refresh_doc_hud_buttons)
+	if RoleplayManager.sim_updated.is_connected(_refresh_doc_hud_buttons):
+		RoleplayManager.sim_updated.disconnect(_refresh_doc_hud_buttons)
+	if RoleplayManager.document_shared.is_connected(_on_document_shared):
+		RoleplayManager.document_shared.disconnect(_on_document_shared)
+	if RoleplayManager.bus_job_updated.is_connected(_on_bus_job_updated):
+		RoleplayManager.bus_job_updated.disconnect(_on_bus_job_updated)
+	if RoleplayManager.bus_job_failed.is_connected(_on_bus_job_failed):
+		RoleplayManager.bus_job_failed.disconnect(_on_bus_job_failed)
+	if RoleplayManager.sweeper_job_updated.is_connected(_on_sweeper_job_updated):
+		RoleplayManager.sweeper_job_updated.disconnect(_on_sweeper_job_updated)
+	if RoleplayManager.sweeper_job_failed.is_connected(_on_sweeper_job_failed):
+		RoleplayManager.sweeper_job_failed.disconnect(_on_sweeper_job_failed)
+
+	if InventoryManager.inventory_changed.is_connected(_refresh_quick_inv_badge):
+		InventoryManager.inventory_changed.disconnect(_refresh_quick_inv_badge)
+	if InventoryManager.equipped_changed.is_connected(_on_equipped_item_changed):
+		InventoryManager.equipped_changed.disconnect(_on_equipped_item_changed)
+
+func _on_profile_updated(_profile: PlayerProfile) -> void:
+	_refresh_profile_bar()
+
+func _apply_styles() -> void:
+	top_bar.add_theme_stylebox_override("panel", UIThemeHelper.make_panel_style(UIThemeHelper.COL_BG_DARK, UIThemeHelper.COL_BORDER, 14, 1))
+	minimap_box.add_theme_stylebox_override("panel", UIThemeHelper.make_panel_style(UIThemeHelper.COL_BG_DARK, UIThemeHelper.COL_GOLD, 12, 2))
+	var clock_sb := UIThemeHelper.make_panel_style(UIThemeHelper.COL_BG_DARK, UIThemeHelper.COL_BORDER, 10, 1)
+	clock_sb.content_margin_left = 10
+	clock_sb.content_margin_right = 10
+	clock_sb.content_margin_top = 5
+	clock_sb.content_margin_bottom = 5
+	clock_badge.add_theme_stylebox_override("panel", clock_sb)
+	mission_banner.add_theme_stylebox_override("panel", UIThemeHelper.make_panel_style(UIThemeHelper.COL_BG_DARK, UIThemeHelper.COL_EMERALD, 12, 1))
+	item_toast.add_theme_stylebox_override("panel", UIThemeHelper.make_panel_style(UIThemeHelper.COL_BG_DARK, UIThemeHelper.COL_GOLD, 12, 1))
+	chat_panel.add_theme_stylebox_override("panel", UIThemeHelper.make_panel_style(UIThemeHelper.COL_BG_DARK, UIThemeHelper.COL_BORDER, 14, 1))
+	pause_modal.add_theme_stylebox_override("panel", UIThemeHelper.make_panel_style(UIThemeHelper.COL_PANEL, UIThemeHelper.COL_GOLD, 18, 2))
+	info_popup.add_theme_stylebox_override("panel", UIThemeHelper.make_panel_style(UIThemeHelper.COL_PANEL, UIThemeHelper.COL_EMERALD, 18, 2))
+
+	UIThemeHelper.style_input(chat_input)
+	UIThemeHelper.style_touch_button(btn_jump, true)
+	UIThemeHelper.style_touch_button(btn_crouch, false)
+	UIThemeHelper.style_touch_button(btn_interact, true)
+	UIThemeHelper.style_touch_button(quick_inv_badge, false)
+	UIThemeHelper.style_button(btn_chat, false)
+	UIThemeHelper.style_button(btn_inventory, false)
+	UIThemeHelper.style_button(btn_roleplay, true)
+	UIThemeHelper.style_button(btn_pause, false)
+	UIThemeHelper.style_button(btn_send_chat, true)
+	UIThemeHelper.style_button(btn_resume, true)
+	UIThemeHelper.style_button(btn_open_settings, false)
+	UIThemeHelper.style_button(btn_back_lobby, false, true)
+	UIThemeHelper.style_button(info_close_btn, true)
+
+	btn_interact.visible = false
+	water_controls.visible = false
+	oxygen_row.visible = false
+	item_toast.visible = false
+	_refresh_quick_inv_badge()
+
+func _bind_world_nodes() -> void:
+	var tree := get_tree()
+	var scene: Node = tree.current_scene if tree != null else null
+	if not player_path.is_empty():
+		_player = get_node_or_null(player_path) as PlayerController
+	if _player == null and scene != null:
+		_player = scene.find_child("PlayerCharacter", true, false) as PlayerController
+
+	if _player != null:
+		_player.state_changed.connect(_on_player_state_changed)
+		_player.interact_prompt_changed.connect(_on_interact_prompt_changed)
+		_player.info_interact_triggered.connect(_on_info_interact_triggered)
+		_player.vehicle_entered.connect(_on_vehicle_entered)
+		_player.vehicle_exited.connect(_on_vehicle_exited)
+		_player.water_state_changed.connect(_on_water_state_changed)
+		_player.vitals_changed.connect(_on_vitals_changed)
+		_player.player_fainted.connect(func() -> void:
+			_reset_sprint_hold()
+			_on_info_interact_triggered("PERAWATAN MEDIS", "Darah Anda habis! Anda dirawat dan dipulihkan di Rumah Sakit Nusantara.")
+		)
+		_player.underwater_camera_changed.connect(func(uw: bool) -> void: underwater_tint.visible = uw)
+		_player.attack_feedback.connect(_show_toast)
+		_player.weapon_state_changed.connect(_on_weapon_state_changed)
+		_on_vitals_changed(_player.health, _player.armor, 100.0, false)
+		_on_weapon_state_changed(InventoryManager.equipped_item_id, _player.pistol_mag_ammo, InventoryManager.get_item_qty("ammo_9mm"))
+
+	if scene != null:
+		_streamer = scene.find_child("WorldStreamer", true, false) as NusantaraWorldStreamer
+		if _streamer != null:
+			_streamer.district_changed.connect(func(d_name: String) -> void: _current_district = d_name)
+
+		_env_ctrl = scene.find_child("EnvironmentController", true, false) as NusantaraEnvironmentController
+		if _env_ctrl != null:
+			_env_ctrl.time_updated.connect(_on_time_updated)
+			_on_time_updated(_env_ctrl.current_hour, _env_ctrl.get_weather_label())
+
+		_runtime = scene.find_child("WorldRuntime", true, false) as NusantaraWorldRuntime
+		_open_world = scene as NusantaraOpenWorld
+
+func _connect_controls() -> void:
+	joystick.joystick_moved.connect(func(vec: Vector2) -> void:
+		if _player != null:
+			_player.set_move_input(vec)
+	)
+	camera_zone.gui_input.connect(_on_camera_zone_input)
+
+	btn_jump.pressed.connect(func() -> void:
+		if _player != null:
+			_player.request_jump()
+	)
+	btn_sprint.hold_changed.connect(func(is_held: bool) -> void:
+		_sprint_on = is_held
+		if _player != null:
+			_player.toggle_sprint(is_held)
+	)
+	btn_crouch.pressed.connect(func() -> void:
+		if _player != null:
+			_player.toggle_crouch()
+			if _sprint_on or btn_sprint.is_held:
+				_reset_sprint_hold()
+	)
+	btn_interact.pressed.connect(func() -> void:
+		AudioManager.play_ui_click()
+		if _player != null:
+			_player.trigger_interact()
+	)
+
+	btn_swim_up.hold_changed.connect(func(_h: bool) -> void: _sync_water_vertical())
+	btn_dive_down.hold_changed.connect(func(_h: bool) -> void: _sync_water_vertical())
+
+	btn_chat.pressed.connect(func() -> void:
+		AudioManager.play_ui_click()
+		chat_panel.visible = not chat_panel.visible
+	)
+	btn_send_chat.pressed.connect(_send_chat)
+	chat_input.text_submitted.connect(func(_t: String) -> void: _send_chat())
+	NetworkManager.chat_received.connect(_on_chat_received)
+
+	btn_inventory.pressed.connect(func() -> void:
+		AudioManager.play_ui_click()
+		_toggle_inventory_wheel()
+	)
+	quick_inv_badge.pressed.connect(func() -> void:
+		AudioManager.play_ui_click()
+		_toggle_inventory_wheel()
+	)
+	inventory_wheel.closed.connect(func() -> void:
+		_refresh_quick_inv_badge()
+	)
+	inventory_wheel.item_activated.connect(_on_wheel_item_activated)
+	inventory_wheel.open_shop_requested.connect(func() -> void:
+		_close_overlays()
+		dim_overlay.visible = true
+		roleplay_panel.open_panel(2)
+	)
+	InventoryManager.inventory_changed.connect(_refresh_quick_inv_badge)
+	InventoryManager.equipped_changed.connect(_on_equipped_item_changed)
+
+	minimap_box.gui_input.connect(_on_minimap_box_input)
+	world_map_overlay.closed.connect(_on_world_map_closed)
+	world_map_overlay.gps_waypoint_changed.connect(_on_gps_waypoint_changed)
+	world_map_overlay.fast_travel_requested.connect(_on_fast_travel_requested)
+	driving_hud.refuel_requested.connect(_on_spbu_refuel_requested)
+
+	btn_roleplay.pressed.connect(func() -> void:
+		AudioManager.play_ui_click()
+		_close_overlays()
+		dim_overlay.visible = true
+		roleplay_panel.open_panel(0)
+	)
+	roleplay_panel.closed.connect(_close_overlays)
+	roleplay_panel.item_used.connect(_on_rp_item_used)
+	roleplay_panel.admin_command_requested.connect(_on_admin_command_requested)
+	roleplay_panel.open_ktp_form_requested.connect(_open_ktp_modal)
+	roleplay_panel.view_ktp_card_requested.connect(_open_my_ktp_card)
+	roleplay_panel.view_sim_card_requested.connect(_open_my_sim_card)
+	roleplay_panel.open_sim_desk_requested.connect(_open_sim_polisi_modal)
+	roleplay_panel.view_shared_document_requested.connect(_open_shared_document_card)
+
+	RoleplayManager.economy_updated.connect(_refresh_profile_bar)
+	RoleplayManager.mission_updated.connect(_on_mission_updated)
+	RoleplayManager.mission_completed.connect(_on_mission_completed)
+	RoleplayManager.duty_changed.connect(_on_duty_changed)
+	RoleplayManager.job_rejected.connect(_on_job_rejected)
+	RoleplayManager.ktp_updated.connect(_refresh_doc_hud_buttons)
+	RoleplayManager.sim_updated.connect(_refresh_doc_hud_buttons)
+	RoleplayManager.document_shared.connect(_on_document_shared)
+	RoleplayManager.bus_job_updated.connect(_on_bus_job_updated)
+	RoleplayManager.bus_job_failed.connect(_on_bus_job_failed)
+	RoleplayManager.sweeper_job_updated.connect(_on_sweeper_job_updated)
+	RoleplayManager.sweeper_job_failed.connect(_on_sweeper_job_failed)
+
+	btn_pause.pressed.connect(func() -> void:
+		AudioManager.play_ui_click()
+		_open_pause()
+	)
+	btn_resume.pressed.connect(func() -> void:
+		AudioManager.play_ui_click()
+		_close_overlays()
+	)
+	btn_open_settings.pressed.connect(func() -> void:
+		AudioManager.play_ui_click()
+		pause_modal.visible = false
+		settings_panel.open_panel()
+	)
+	settings_panel.closed.connect(func() -> void: pause_modal.visible = true)
+	btn_back_lobby.pressed.connect(func() -> void:
+		AudioManager.play_ui_click()
+		if _env_ctrl != null:
+			_env_ctrl.save_world_time()
+		NetworkManager.disconnect_session()
+		GameManager.load_scene_async(GameManager.MAIN_MENU_SCENE_PATH, "Kembali ke Lobi 3D Nusantara...")
+	)
+	info_close_btn.pressed.connect(func() -> void:
+		AudioManager.play_ui_click()
+		_close_overlays()
+	)
+
+	driving_hud.exit_requested.connect(_on_exit_vehicle_requested)
+
+func _sync_water_vertical() -> void:
+	if _player != null:
+		_player.set_water_vertical_inputs(btn_swim_up.is_held, btn_dive_down.is_held)
+
+func _send_chat() -> void:
+	var txt := chat_input.text.strip_edges()
+	if txt.is_empty():
+		return
+	chat_input.text = ""
+	NetworkManager.send_chat_message(txt)
+
+func _on_chat_received(sender: String, msg: String) -> void:
+	chat_log.append_text("%s: %s\n" % [sender, msg])
+
+func _on_mission_completed(title: String, reward: int) -> void:
+	_on_info_interact_triggered("MISI SELESAI!", "%s\nUpah diterima: %s" % [title, GameManager.format_rupiah(reward)])
+
+func _on_duty_changed(_job_id: String, on_duty: bool, _uniform_id: String) -> void:
+	_refresh_profile_bar()
+	if on_duty:
+		_show_toast("ON DUTY: " + RoleplayManager.get_active_job_title())
+	else:
+		_show_toast("OFF DUTY: Kembali ke pakaian sipil awal")
+
+func _on_job_rejected(reason: String) -> void:
+	_show_toast(reason if not reason.is_empty() else "Pekerjaan terkunci!")
+
+func _unhandled_input(event: InputEvent) -> void:
+	if event is InputEventKey:
+		var ke := event as InputEventKey
+		if ke.pressed and not ke.echo:
+			if chat_input.has_focus():
+				return
+			if ke.keycode == KEY_TAB or ke.keycode == KEY_I:
+				_toggle_inventory_wheel()
+				get_viewport().set_input_as_handled()
+			elif ke.keycode == KEY_M:
+				_toggle_world_map()
+				get_viewport().set_input_as_handled()
+			elif ke.keycode == KEY_F and _player != null:
+				_player.trigger_punch()
+				get_viewport().set_input_as_handled()
+			elif ke.keycode == KEY_G and _player != null:
+				_player.trigger_shoot()
+				get_viewport().set_input_as_handled()
+			elif ke.keycode == KEY_R and _player != null:
+				_player.reload_pistol()
+				get_viewport().set_input_as_handled()
+
+func _on_minimap_box_input(event: InputEvent) -> void:
+	var tapped := false
+	if event is InputEventScreenTouch and (event as InputEventScreenTouch).pressed:
+		tapped = true
+	elif event is InputEventMouseButton:
+		var mb := event as InputEventMouseButton
+		if mb.device != -1 and mb.pressed and mb.button_index == MOUSE_BUTTON_LEFT:
+			tapped = true
+	if tapped:
+		AudioManager.play_ui_click()
+		_toggle_world_map()
+
+func _toggle_world_map() -> void:
+	if world_map_overlay.visible:
+		world_map_overlay.close_map()
+	else:
+		_close_overlays()
+		if _player != null:
+			_player.set_move_input(Vector2.ZERO)
+		_sync_world_map_state()
+		world_map_overlay.open_map()
+
+func _on_world_map_closed() -> void:
+	_refresh_quick_inv_badge()
+
+func _on_gps_waypoint_changed(active: bool, target_pos: Vector3, label: String) -> void:
+	var was_active := _gps_active
+	_gps_active = active
+	_gps_target = target_pos
+	_gps_label = label
+	_gps_poi_id = world_map_overlay.get_gps_poi_id() if active else ""
+	if active:
+		_show_toast("GPS dipasang ke: " + label)
+	elif was_active:
+		_show_toast("Penanda GPS dihapus.")
+
+func _on_fast_travel_requested(region_id: String) -> void:
+	if _open_world != null:
+		var dest_label: String = _open_world.teleport_to_region(region_id)
+		_show_toast("Tiba di: " + dest_label)
+
+func _sync_world_map_state() -> void:
+	if _player == null:
+		return
+	var in_veh := (_active_vehicle != null and is_instance_valid(_active_vehicle))
+	var pos: Vector3 = _active_vehicle.global_position if in_veh else _player.global_position
+	var yaw: float = (_active_vehicle.global_rotation.y + PI) if in_veh else (_player.visual_root.global_rotation.y if _player.visual_root != null else _player.global_rotation.y)
+	var rem_pts: Array[Vector3] = []
+	if _runtime != null:
+		rem_pts = _runtime.get_remote_positions()
+	world_map_overlay.update_live_state(pos, yaw, _mission_active, _mission_target, _mission_title, rem_pts, _gps_active, _gps_target, _gps_label, _gps_poi_id)
+
+func _toggle_inventory_wheel() -> void:
+	if inventory_wheel.visible:
+		inventory_wheel.close_wheel()
+	else:
+		_close_overlays()
+		inventory_wheel.open_wheel()
+
+func _on_equipped_item_changed(_item_id: String) -> void:
+	_refresh_quick_inv_badge()
+
+func _refresh_quick_inv_badge() -> void:
+	if quick_inv_badge != null:
+		quick_inv_badge.visible = false
+
+func _show_toast(msg: String) -> void:
+	toast_lbl.text = msg
+	item_toast.visible = true
+	_toast_timer = 2.4
+
+func _on_wheel_item_activated(item_id: String) -> void:
+	var def := InventoryManager.get_item_def(item_id)
+	if bool(def.get("consumable", false)):
+		if item_id == "toolkit" or item_id == "jerrycan":
+			_on_rp_item_used(item_id)
+			return
+		if InventoryManager.consume_item(item_id):
+			_on_rp_item_used(item_id)
+		return
+
+	InventoryManager.equip_item(item_id)
+	if item_id == "smartphone":
+		_close_overlays()
+		if _smartphone_ui != null:
+			var t_str := clock_time_lbl.text if clock_time_lbl != null else "12:00 WIB"
+			_smartphone_ui.open_phone(t_str)
+	elif item_id == "citizen_card":
+		if RoleplayManager.has_ktp():
+			_open_my_ktp_card()
+		else:
+			_close_overlays()
+			dim_overlay.visible = true
+			roleplay_panel.open_panel(5)
+	else:
+		_show_toast("Perlengkapan aktif: " + str(def["name"]))
+
+func _find_nearest_vehicle(max_dist: float = 8.0) -> NusantaraVehicle:
+	if _active_vehicle != null and is_instance_valid(_active_vehicle):
+		return _active_vehicle
+	var tree := get_tree()
+	var scene: Node = tree.current_scene if tree != null else null
+	if _player == null or scene == null:
+		return null
+	var best_veh: NusantaraVehicle = null
+	var best_d2 := max_dist * max_dist
+	var candidates: Array[Node] = []
+	var garage: Node = scene.get_node_or_null("WorldVehicles")
+	if garage != null:
+		candidates.append_array(garage.get_children())
+	candidates.append_array(scene.get_children())
+	for n: Node in candidates:
+		if n is NusantaraVehicle:
+			var v := n as NusantaraVehicle
+			var d2 := v.global_position.distance_squared_to(_player.global_position)
+			if d2 < best_d2:
+				best_d2 = d2
+				best_veh = v
+	return best_veh
+
+func _try_repair_nearest_vehicle(consume_toolkit: bool = false) -> bool:
+	var best_veh := _find_nearest_vehicle(6.5)
+	if best_veh == null:
+		_show_toast("Dekati kendaraan (maks 6m) untuk memakai Toolkit.")
+		return false
+	if best_veh.get_health() >= 99.5:
+		_show_toast("Kondisi kendaraan sudah prima (100%)!")
+		return false
+	var rep := best_veh.repair_damage_fraction(0.5)
+	if consume_toolkit:
+		InventoryManager.consume_item("toolkit")
+	_show_toast("Toolkit dipakai: kerusakan diperbaiki 50%% (%d%% → %d%%)!" % [roundi(float(rep["old_hp"])), roundi(float(rep["new_hp"]))])
+	return true
+
+func _try_refuel_nearest_jerrycan(consume_can: bool = false) -> bool:
+	var best_veh := _find_nearest_vehicle(8.0)
+	if best_veh == null:
+		_show_toast("Dekati kendaraan (maks 8m) untuk memakai Jerigen Minyak.")
+		return false
+	if best_veh.get_fuel() >= 99.5:
+		_show_toast("Tangki BBM kendaraan sudah penuh 100%!")
+		return false
+	var added := best_veh.refuel_amount(50.0)
+	if consume_can:
+		InventoryManager.consume_item("jerrycan")
+	_show_toast("Jerigen Minyak digunakan: +%d%% BBM (sekarang %d%%)!" % [roundi(added), roundi(best_veh.get_fuel())])
+	return true
+
+func _debit_cash(amount: int) -> bool:
+	if GameManager.current_profile == null:
+		return false
+	if GameManager.current_profile.cash < amount:
+		return false
+	GameManager.current_profile.cash -= amount
+	GameManager.save_profile()
+	_refresh_profile_bar()
+	return true
+
+func _is_near_spbu(pos: Vector3) -> bool:
+	if _open_world == null:
+		return false
+	for sp: Vector3 in _open_world.get_spbu_spots():
+		if Vector2(pos.x - sp.x, pos.z - sp.z).length() <= 16.0:
+			return true
+	return false
+
+func _on_spbu_refuel_requested() -> void:
+	var veh := _find_nearest_vehicle(14.0)
+	if veh == null:
+		_show_toast("Dekati kendaraan untuk mengisi BBM di SPBU.")
+		return
+	if veh.get_fuel() >= 99.5:
+		_show_toast("Tangki BBM sudah penuh 100%!")
+		return
+	if not _debit_cash(40000):
+		_show_toast("Uang tunai kurang (butuh Rp 40.000)!")
+		return
+	veh.refuel_full()
+	_show_toast("BBM diisi penuh 100% (-Rp 40.000)!")
+
+func _on_rp_item_used(item_id: String) -> void:
+	if _player == null:
+		return
+	match item_id:
+		"water":
+			_player.heal_health(15.0)
+			_show_toast("Air Mineral diminum (+15 HP)")
+		"nasi_padang":
+			_player.heal_health(45.0)
+			_show_toast("Nasi Padang dimakan (+45 HP)")
+		"cigarette":
+			_player.add_armor(25.0)
+			_show_toast("Rokok dihisap (+25 Darah Putih / Armor)")
+		"bandage":
+			_player.heal_health(25.0)
+			_show_toast("Perban dipasang (+25 HP)")
+		"medkit":
+			_player.heal_health(100.0)
+			_player.refill_oxygen_full()
+			_show_toast("Kotak P3K digunakan (HP & O2 100%)")
+		"armor_vest":
+			_player.add_armor(100.0)
+			_show_toast("Rompi Pelindung dipakai (Armor 100%)")
+		"float_vest":
+			_player.refill_oxygen_full()
+			_show_toast("Rompi Pelampung aktif (O2 100%)")
+		"jerrycan":
+			_try_refuel_nearest_jerrycan(true)
+		"toolkit":
+			_try_repair_nearest_vehicle(true)
+
+func _on_camera_zone_input(event: InputEvent) -> void:
+	if _player == null:
+		return
+	if event is InputEventScreenTouch:
+		var st := event as InputEventScreenTouch
+		if st.pressed and _cam_finger_index == -1:
+			_cam_finger_index = st.index
+	elif event is InputEventMouseButton:
+		var mb := event as InputEventMouseButton
+		if mb.device == -1:
+			return
+		if mb.button_index == MOUSE_BUTTON_LEFT and mb.pressed:
+			_cam_mouse_down = true
+
+func _input(event: InputEvent) -> void:
+	# Semua perpindahan & pelepasan kamera aktif diproses di SATU jalur (_input)
+	# agar tidak double-fire atau nyangkut saat jari bergeser melewati tepi zona.
+	if _cam_finger_index != -1:
+		if event is InputEventScreenTouch:
+			var st := event as InputEventScreenTouch
+			if not st.pressed and st.index == _cam_finger_index:
+				_cam_finger_index = -1
+		elif event is InputEventScreenDrag:
+			var sd := event as InputEventScreenDrag
+			if sd.index == _cam_finger_index and _player != null:
+				_player.add_camera_look(sd.relative)
+	if _cam_mouse_down:
+		if event is InputEventMouseButton:
+			var mb := event as InputEventMouseButton
+			if mb.device != -1 and mb.button_index == MOUSE_BUTTON_LEFT and not mb.pressed:
+				_cam_mouse_down = false
+		elif event is InputEventMouseMotion:
+			var mm := event as InputEventMouseMotion
+			if mm.device != -1 and _player != null:
+				_player.add_camera_look(mm.relative)
+
+func _process(delta: float) -> void:
+	if _toast_timer > 0.0:
+		_toast_timer -= delta
+		if _toast_timer <= 0.0:
+			item_toast.visible = false
+
+	_hud_tick += delta
+	if _hud_tick < 0.10:
+		return
+	_hud_tick = 0.0
+
+	fps_lbl.visible = SettingsManager.show_fps_counter
+	if SettingsManager.show_fps_counter:
+		var cur_fps := Engine.get_frames_per_second()
+		if cur_fps != _last_fps_shown:
+			_last_fps_shown = cur_fps
+			fps_lbl.text = "%d FPS" % cur_fps
+
+	if _player != null:
+		var in_veh := (_active_vehicle != null and is_instance_valid(_active_vehicle))
+		var pos: Vector3 = _active_vehicle.global_position if in_veh else _player.global_position
+		var yaw: float = (_active_vehicle.global_rotation.y + PI) if in_veh else _player.visual_root.global_rotation.y
+		var rem_pts: Array[Vector3] = []
+		if _runtime != null:
+			rem_pts = _runtime.get_remote_positions()
+		if _gps_active and Vector2(pos.x - _gps_target.x, pos.z - _gps_target.z).length() <= 12.0:
+			var arrived_lbl := _gps_label
+			_gps_active = false
+			_gps_target = Vector3.ZERO
+			_gps_label = ""
+			_gps_poi_id = ""
+			world_map_overlay.clear_gps()
+			_show_toast("Tiba di tujuan GPS: " + arrived_lbl)
+		if _mission_active and not RoleplayManager.active_mission.is_empty():
+			var tpos_val: Variant = RoleplayManager.active_mission.get("target_pos", _mission_target)
+			if tpos_val is Vector3:
+				_mission_target = tpos_val
+		minimap.update_radar(pos, yaw, _mission_active, _mission_target, rem_pts, _gps_active, _gps_target)
+		if world_map_overlay.visible:
+			world_map_overlay.update_live_state(pos, yaw, _mission_active, _mission_target, _mission_title, rem_pts, _gps_active, _gps_target, _gps_label, _gps_poi_id)
+
+		if _mission_active:
+			var dist := roundi(Vector2(pos.x - _mission_target.x, pos.z - _mission_target.z).length())
+			if dist != _last_mission_dist or _mission_title != _last_mission_shown_title:
+				_last_mission_dist = dist
+				_last_mission_shown_title = _mission_title
+				mission_lbl.text = "%s  •  Jarak: %dm" % [_mission_title, dist]
+
+		if _open_world != null:
+			_current_district = _open_world.get_active_biome_label(pos)
+			if _env_ctrl != null:
+				_env_ctrl.set_biome_fog_tint(_open_world.get_active_biome_id(pos))
+		if driving_hud.visible:
+			driving_hud.set_near_spbu(_is_near_spbu(pos))
+
+	if _env_ctrl != null:
+		_refresh_clock_ui(_env_ctrl.current_hour, _env_ctrl.get_weather_label())
+
+func _on_time_updated(hour_24: float, weather_name: String) -> void:
+	var hh := floori(hour_24)
+	var mm := floori((hour_24 - float(hh)) * 60.0)
+	var stage: String = _env_ctrl.get_time_stage_label() if _env_ctrl != null else ""
+	district_time_lbl.text = "%s • %02d:%02d (%s) • %s" % [_current_district, hh, mm, stage, weather_name]
+	_refresh_clock_ui(hour_24, weather_name)
+
+func _refresh_clock_ui(hour_24: float, weather_name: String) -> void:
+	var total_sec := floori(hour_24 * 3600.0)
+	if total_sec != _last_clock_sec:
+		_last_clock_sec = total_sec
+		var hh := posmod(total_sec / 3600, 24)
+		var mm := posmod((total_sec % 3600) / 60, 60)
+		var ss := posmod(total_sec, 60)
+		clock_time_lbl.text = "%02d:%02d:%02d WIB" % [hh, mm, ss]
+	var stage: String = _env_ctrl.get_time_stage_label() if _env_ctrl != null else "Pagi"
+	if stage != _last_clock_stage:
+		_last_clock_stage = stage
+		clock_phase_lbl.text = stage.to_upper()
+		var phase_col := UIThemeHelper.COL_GOLD
+		if stage == "Malam":
+			phase_col = Color(0.45, 0.72, 1.0)
+		elif stage == "Senja" or stage == "Fajar":
+			phase_col = Color(1.0, 0.56, 0.30)
+		elif stage == "Siang":
+			phase_col = Color(0.98, 0.86, 0.42)
+		clock_phase_lbl.add_theme_color_override("font_color", phase_col)
+	var day_n: String = _env_ctrl.get_day_name() if _env_ctrl != null else "SENIN"
+	var sub_key := "%s|%s" % [day_n, weather_name]
+	if sub_key != _last_clock_weather:
+		_last_clock_weather = sub_key
+		clock_sub_lbl.text = "%s • %s" % [day_n, weather_name.to_upper()]
+	var target_y := minimap_box.position.y + minimap_box.size.y + 6.0
+	if absf(target_y - _last_clock_y) > 0.5:
+		_last_clock_y = target_y
+		clock_badge.position.y = target_y
+	if _hud_doc_row != null and absf(_hud_doc_row.position.y - (clock_badge.position.y + clock_badge.size.y + 6.0)) > 0.5:
+		_hud_doc_row.position = Vector2(clock_badge.position.x, clock_badge.position.y + clock_badge.size.y + 6.0)
+	if _smartphone_ui != null and _smartphone_ui.visible:
+		_smartphone_ui.update_clock(clock_time_lbl.text)
+
+func _refresh_profile_bar() -> void:
+	if GameManager.current_profile != null:
+		var adm_prefix := "[ADMIN] " if GameManager.is_admin_session() else ""
+		player_name_lbl.text = "%s%s (%s)" % [adm_prefix, GameManager.current_profile.character_name, GameManager.current_profile.job_title]
+		cash_lbl.text = GameManager.format_rupiah(GameManager.current_profile.cash)
+	else:
+		player_name_lbl.text = "Warga Nusantara"
+		cash_lbl.text = "Rp 500.000"
+	if _shop_cash_lbl != null and GameManager.current_profile != null:
+		_shop_cash_lbl.text = "Saldo Tunai Anda: " + GameManager.format_rupiah(GameManager.current_profile.cash)
+	if _clothing_shop_cash_lbl != null and GameManager.current_profile != null:
+		_clothing_shop_cash_lbl.text = "Tunai: %s  |  Bank: %s" % [GameManager.format_rupiah(GameManager.current_profile.cash), GameManager.format_rupiah(GameManager.current_profile.bank_balance)]
+	_refresh_doc_hud_buttons()
+
+func _on_player_state_changed(state_name: String) -> void:
+	state_lbl.text = "Status: " + str(STATE_ID.get(state_name, state_name))
+	UIThemeHelper.style_touch_button(btn_crouch, state_name == "CROUCH")
+
+func _on_vitals_changed(hp_val: float, armor_val: float, o2_val: float, in_w: bool) -> void:
+	health_bar.value = hp_val
+	armor_bar.value = armor_val
+	o2_bar.value = o2_val
+	oxygen_row.visible = in_w
+
+func _on_water_state_changed(in_water: bool, _is_diving: bool, oxygen_pct: float) -> void:
+	water_controls.visible = in_water
+	oxygen_row.visible = in_water
+	o2_bar.value = oxygen_pct
+
+func _on_mission_updated(active: bool, title: String, target_pos: Vector3, _reward: int) -> void:
+	_mission_active = active
+	_mission_title = title
+	_mission_target = target_pos
+	mission_banner.visible = active
+
+func _on_interact_prompt_changed(show_prompt: bool, label: String) -> void:
+	btn_interact.visible = show_prompt
+	if show_prompt:
+		btn_interact.text = label.to_upper()
+
+func _on_info_interact_triggered(title: String, message: String) -> void:
+	var parts: PackedStringArray = message.split("|")
+	var clean_msg: String = parts[0]
+	var rp_act: String = parts[1] if parts.size() > 1 else ""
+
+	match rp_act:
+		"OPEN_RP_JOBS":
+			_close_overlays()
+			dim_overlay.visible = true
+			roleplay_panel.open_panel(0)
+			return
+		"OPEN_RP_BANK":
+			_close_overlays()
+			dim_overlay.visible = true
+			roleplay_panel.open_panel(1)
+			return
+		"OPEN_RP_SHOP":
+			_close_overlays()
+			dim_overlay.visible = true
+			roleplay_panel.open_panel(2)
+			return
+		"OPEN_ITEM_SHOP":
+			_open_item_shop_modal(title)
+			return
+		"OPEN_CLOTHING_SHOP":
+			_open_clothing_shop_modal()
+			return
+		"OPEN_FITTING_ROOM":
+			if _wardrobe_panel != null:
+				_close_overlays()
+				dim_overlay.visible = true
+				_wardrobe_panel.open_wardrobe_mode()
+			return
+		"OPEN_KTP_BALAIKOTA":
+			_open_ktp_modal()
+			return
+		"OPEN_SIM_POLISI":
+			_open_sim_polisi_modal()
+			return
+		"OPEN_BUS_TERMINAL":
+			_open_bus_terminal_modal()
+			return
+		"OPEN_SWEEPER_DEPOT":
+			_open_sweeper_depot_modal()
+			return
+		"OPEN_ADMIN_PANEL":
+			if GameManager.is_admin_session():
+				_close_overlays()
+				dim_overlay.visible = true
+				roleplay_panel.open_panel(6)
+			else:
+				_show_toast("Akses ditolak. Hanya akun Admin.")
+			return
+		"OPEN_RP_PROPERTY":
+			_close_overlays()
+			dim_overlay.visible = true
+			roleplay_panel.open_panel(3)
+			return
+		"OPEN_GUN_SHOP":
+			_open_gun_shop_modal()
+			return
+		"DUTY_POLICE_TOGGLE":
+			var pol_res: Dictionary = RoleplayManager.toggle_duty("police")
+			if not bool(pol_res.get("ok", false)):
+				title = "PEKERJAAN TERKUNCI"
+				clean_msg = str(pol_res.get("error", "Anda masih aktif pada pekerjaan lain."))
+			elif bool(pol_res.get("on_duty", false)):
+				title = "ON DUTY — POLRES NUSANTARA"
+				clean_msg = "Seragam Polisi lengkap, Rompi Taktis, & Topi dinas telah dikenakan!\nMobil Patroli Polisi siap di depan Polres. Pilih tugas Patroli, Tilang, atau Kejar Kriminal di ruang Briefing."
+			else:
+				title = "OFF DUTY — POLRES NUSANTARA"
+				clean_msg = "Anda kini berstatus Off Duty. Seragam polisi dilepas dan pakaian Anda kembali seperti setelan awal karakter."
+		"DUTY_NURSE_TOGGLE":
+			var nurse_res: Dictionary = RoleplayManager.toggle_duty("medical")
+			if not bool(nurse_res.get("ok", false)):
+				title = "PEKERJAAN TERKUNCI"
+				clean_msg = str(nurse_res.get("error", "Anda masih aktif pada pekerjaan lain."))
+			elif bool(nurse_res.get("on_duty", false)):
+				title = "ON DUTY — PERAWAT RS NUSANTARA"
+				clean_msg = "Seragam Perawat Medis, Stetoskop, & Topi Perawat telah dikenakan!\nAnda aktif bertugas sebagai Perawat RS Nusantara (1 karakter hanya bisa memegang 1 pekerjaan)."
+			else:
+				title = "OFF DUTY — PERAWAT RS NUSANTARA"
+				clean_msg = "Anda kini berstatus Off Duty. Seragam perawat dilepas dan pakaian Anda kembali seperti setelan awal karakter."
+		"HOSPITAL_HEAL":
+			if _player != null:
+				_player.heal_health(100.0)
+				_player.add_armor(100.0)
+				_player.refill_oxygen_full()
+			clean_msg = "Darah (HP), Armor, & stamina Anda telah dipulihkan 100% di Rumah Sakit!\nMasuklah ke ruang loker di dalam RS jika ingin On Duty sebagai Perawat."
+		"RESTO_EAT":
+			if _debit_cash(25000):
+				if _player != null:
+					_player.heal_health(40.0)
+				clean_msg = "Hidangan hangat Nusantara dinikmati! Darah (HP) pulih +40% (Biaya Rp 25.000)."
+			else:
+				title = "SALDO TIDAK CUKUP"
+				clean_msg = "Uang tunai Anda kurang dari Rp 25.000 untuk memesan makanan."
+		"GAS_REFUEL":
+			var near_v := _find_nearest_vehicle(14.0)
+			if near_v == null:
+				title = "TIDAK ADA KENDARAAN"
+				clean_msg = "Parkirkan kendaraan Anda di dekat pompa SPBU (maks 14m) terlebih dahulu."
+			elif near_v.get_fuel() >= 99.5:
+				title = "TANGKI SUDAH PENUH"
+				clean_msg = "Bahan bakar kendaraan Anda sudah penuh 100%."
+			elif _debit_cash(40000):
+				near_v.refuel_full()
+				clean_msg = "BBM kendaraan berhasil diisi penuh 100%! (Biaya Rp 40.000)."
+			else:
+				title = "SALDO TIDAK CUKUP"
+				clean_msg = "Uang tunai Anda kurang dari Rp 40.000 untuk mengisi BBM penuh."
+		"POLICE_TASK_PATROL", "POLICE_TASK_TICKET", "POLICE_TASK_ARREST":
+			var kind := "patrol"
+			if rp_act == "POLICE_TASK_TICKET":
+				kind = "ticket"
+			elif rp_act == "POLICE_TASK_ARREST":
+				kind = "arrest"
+			var task_res: Dictionary = RoleplayManager.start_police_task(kind)
+			if not bool(task_res.get("ok", false)):
+				title = "PEKERJAAN TERKUNCI"
+				clean_msg = str(task_res.get("error", "Tidak dapat mengambil tugas polisi."))
+			else:
+				clean_msg += "\n\nSeragam Polisi otomatis dikenakan & lokasi sasaran sudah ditandai pada Radar/Peta!"
+		"POLICE_COMPLETE_TICKET", "POLICE_COMPLETE_ARREST":
+			RoleplayManager.complete_active_mission()
+			return
+		"JOB_POLICE", "JOB_MEDICAL", "JOB_MECHANIC", "JOB_BUS", "JOB_SWEEPER", "JOB_GARBAGE":
+			var jid := "police"
+			if rp_act == "JOB_MEDICAL":
+				jid = "medical"
+			elif rp_act == "JOB_MECHANIC":
+				jid = "mechanic"
+			elif rp_act == "JOB_BUS":
+				jid = "bus"
+			elif rp_act == "JOB_SWEEPER":
+				jid = "sweeper"
+			elif rp_act == "JOB_GARBAGE":
+				jid = "garbage"
+			var jres: Dictionary = RoleplayManager.start_job(jid)
+			if not bool(jres.get("ok", false)):
+				title = "PEKERJAAN TERKUNCI"
+				clean_msg = str(jres.get("error", "Tidak dapat memulai pekerjaan ini."))
+			elif jid == "medical" and _player != null:
+				_player.heal_health(100.0)
+
+	_close_overlays()
+	dim_overlay.visible = true
+	info_title_lbl.text = title
+	info_body_lbl.text = clean_msg
+	info_popup.visible = true
+
+func _reset_sprint_hold() -> void:
+	_sprint_on = false
+	if btn_sprint != null:
+		btn_sprint.release_hold()
+	if _player != null:
+		_player.toggle_sprint(false)
+
+func _on_vehicle_entered(veh: NusantaraVehicle) -> void:
+	_active_vehicle = veh
+	_cam_finger_index = -1
+	_cam_mouse_down = false
+	_reset_sprint_hold()
+	touch_layer.visible = false
+	quick_inv_badge.visible = false
+	driving_hud.visible = true
+	driving_hud.bind_vehicle(veh)
+	state_lbl.text = "Mengemudi: " + veh.get_display_name()
+
+func _on_exit_vehicle_requested() -> void:
+	if _active_vehicle != null and is_instance_valid(_active_vehicle) and _player != null:
+		_player.begin_exit_vehicle(_active_vehicle)
+
+func _on_vehicle_exited() -> void:
+	_active_vehicle = null
+	_cam_finger_index = -1
+	_cam_mouse_down = false
+	_reset_sprint_hold()
+	driving_hud.bind_vehicle(null)
+	driving_hud.visible = false
+	touch_layer.visible = true
+	quick_inv_badge.visible = false
+
+func _open_pause() -> void:
+	_reset_sprint_hold()
+	_close_overlays()
+	dim_overlay.visible = true
+	pause_modal.visible = true
+
+func _close_overlays() -> void:
+	dim_overlay.visible = false
+	pause_modal.visible = false
+	settings_panel.visible = false
+	roleplay_panel.visible = false
+	inventory_wheel.visible = false
+	world_map_overlay.visible = false
+	info_popup.visible = false
+	if _smartphone_ui != null:
+		_smartphone_ui.visible = false
+	if _wardrobe_panel != null:
+		_wardrobe_panel.visible = false
+	if _gun_shop_modal != null:
+		_gun_shop_modal.visible = false
+	if _ktp_modal != null:
+		_ktp_modal.visible = false
+	if _item_shop_modal != null:
+		_item_shop_modal.visible = false
+	if _identity_card_hud != null:
+		_identity_card_hud.visible = false
+	if _sim_polisi_modal != null:
+		_sim_polisi_modal.visible = false
+	if _clothing_shop_modal != null:
+		_clothing_shop_modal.visible = false
+	if _bus_terminal_modal != null:
+		_bus_terminal_modal.visible = false
+	if _sweeper_depot_modal != null:
+		_sweeper_depot_modal.visible = false
+
+func _on_android_back() -> void:
+	if settings_panel.visible:
+		settings_panel.visible = false
+		pause_modal.visible = true
+	elif _smartphone_ui != null and _smartphone_ui.visible:
+		_smartphone_ui.close_phone()
+	elif (_identity_card_hud != null and _identity_card_hud.visible) or (_sim_polisi_modal != null and _sim_polisi_modal.visible) or (_gun_shop_modal != null and _gun_shop_modal.visible) or (_ktp_modal != null and _ktp_modal.visible) or (_item_shop_modal != null and _item_shop_modal.visible) or (_clothing_shop_modal != null and _clothing_shop_modal.visible) or (_bus_terminal_modal != null and _bus_terminal_modal.visible) or (_sweeper_depot_modal != null and _sweeper_depot_modal.visible):
+		_close_overlays()
+	elif world_map_overlay.visible:
+		world_map_overlay.close_map()
+	elif inventory_wheel.visible:
+		inventory_wheel.close_wheel()
+	elif roleplay_panel.visible or pause_modal.visible or info_popup.visible:
+		_close_overlays()
+	else:
+		_open_pause()
+
+func _build_combat_and_phone_ui() -> void:
+	# 1. Smartphone Overlay (strictly hidden until launched via Inventory -> HP Nusantara Smart)
+	_smartphone_ui = NusantaraSmartphoneUI.new()
+	_smartphone_ui.open_bank_requested.connect(func() -> void:
+		_close_overlays()
+		dim_overlay.visible = true
+		roleplay_panel.open_panel(1)
+	)
+	_smartphone_ui.open_jobs_requested.connect(func() -> void:
+		_close_overlays()
+		dim_overlay.visible = true
+		roleplay_panel.open_panel(0)
+	)
+	_smartphone_ui.open_garage_requested.connect(func() -> void:
+		_close_overlays()
+		dim_overlay.visible = true
+		roleplay_panel.open_panel(3)
+	)
+	_smartphone_ui.open_ktp_requested.connect(func() -> void:
+		_close_overlays()
+		dim_overlay.visible = true
+		roleplay_panel.open_panel(5)
+	)
+	_smartphone_ui.open_ktp_card_requested.connect(_open_my_ktp_card)
+	_smartphone_ui.open_sim_card_requested.connect(_open_my_sim_card)
+	_smartphone_ui.open_sim_desk_requested.connect(_open_sim_polisi_modal)
+	_smartphone_ui.open_admin_requested.connect(func() -> void:
+		if GameManager.is_admin_session():
+			_close_overlays()
+			dim_overlay.visible = true
+			roleplay_panel.open_panel(6)
+	)
+	_smartphone_ui.gps_gun_shop_requested.connect(func() -> void:
+		_gps_active = true
+		_gps_target = Vector3(2908.0, 0.0, 32.0)
+		_gps_label = "Toko Senjata Gurun"
+		_gps_poi_id = "toko_senjata_gurun"
+		_show_toast("GPS dipasang ke: Toko Senjata Gurun (Kota Oasis)")
+	)
+	_smartphone_ui.emergency_call_requested.connect(func(service: String) -> void:
+		_show_toast("Menghubungi layanan: " + service)
+	)
+	add_child(_smartphone_ui)
+
+	# 1b. Ruang Ganti Toko Pakaian (hanya terbuka melalui marker OPEN_FITTING_ROOM di dalam butik)
+	var cs_scene := load("res://scenes/ui/character_select_panel.tscn") as PackedScene
+	if cs_scene != null:
+		_wardrobe_panel = cs_scene.instantiate() as NusantaraCharacterSelectPanel
+		_wardrobe_panel.visible = false
+		_wardrobe_panel.closed.connect(func() -> void:
+			_close_overlays()
+			_show_toast("Penampilan disimpan di Ruang Ganti Toko Pakaian!")
+		)
+		add_child(_wardrobe_panel)
+
+	# Tombol cepat LEMARI di HUD disembunyikan: ganti rambut/pakaian wajib di Toko Pakaian
+	_btn_wardrobe = Button.new()
+	_btn_wardrobe.name = "BtnWardrobe"
+	_btn_wardrobe.visible = false
+	_btn_wardrobe.disabled = true
+	$TouchLayer.add_child(_btn_wardrobe)
+
+	# 2. Combat Action Buttons inside ActionCluster (Pukul + Tembak + Reload saat Pistol aktif)
+	var action_cluster := $TouchLayer/ActionCluster
+	_btn_punch = Button.new()
+	_btn_punch.name = "BtnPunch"
+	_btn_punch.text = "PUKUL"
+	_btn_punch.custom_minimum_size = Vector2(92, 54)
+	UIThemeHelper.style_touch_button(_btn_punch, false)
+	_btn_punch.pressed.connect(func() -> void:
+		if _player != null:
+			_player.trigger_punch()
+	)
+	action_cluster.add_child(_btn_punch)
+
+	_btn_shoot = Button.new()
+	_btn_shoot.name = "BtnShoot"
+	_btn_shoot.text = "TEMBAK"
+	_btn_shoot.custom_minimum_size = Vector2(92, 54)
+	_btn_shoot.visible = false
+	UIThemeHelper.style_touch_button(_btn_shoot, true)
+	_btn_shoot.pressed.connect(func() -> void:
+		if _player != null:
+			_player.trigger_shoot()
+	)
+	action_cluster.add_child(_btn_shoot)
+
+	_btn_reload = Button.new()
+	_btn_reload.name = "BtnReload"
+	_btn_reload.text = "RELOAD"
+	_btn_reload.custom_minimum_size = Vector2(92, 42)
+	_btn_reload.visible = false
+	UIThemeHelper.style_touch_button(_btn_reload, false)
+	_btn_reload.pressed.connect(func() -> void:
+		if _player != null:
+			_player.reload_pistol()
+	)
+	action_cluster.add_child(_btn_reload)
+
+	_ammo_badge = Label.new()
+	_ammo_badge.name = "AmmoBadge"
+	_ammo_badge.text = "9mm: 0/0"
+	_ammo_badge.visible = false
+	_ammo_badge.add_theme_font_size_override("font_size", 16)
+	_ammo_badge.add_theme_color_override("font_color", UIThemeHelper.COL_GOLD)
+	_ammo_badge.anchors_preset = Control.PRESET_BOTTOM_RIGHT
+	_ammo_badge.anchor_left = 1.0
+	_ammo_badge.anchor_top = 1.0
+	_ammo_badge.anchor_right = 1.0
+	_ammo_badge.anchor_bottom = 1.0
+	_ammo_badge.offset_left = -190.0
+	_ammo_badge.offset_top = -238.0
+	_ammo_badge.offset_right = -24.0
+	_ammo_badge.offset_bottom = -208.0
+	_ammo_badge.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	$TouchLayer.add_child(_ammo_badge)
+
+	# 3. Illegal Gun Shop Modal (Toko Senjata Gurun)
+	_gun_shop_modal = PanelContainer.new()
+	_gun_shop_modal.name = "GunShopModal"
+	_gun_shop_modal.visible = false
+	_gun_shop_modal.custom_minimum_size = Vector2(460, 380)
+	_gun_shop_modal.anchors_preset = Control.PRESET_CENTER
+	_gun_shop_modal.anchor_left = 0.5
+	_gun_shop_modal.anchor_top = 0.5
+	_gun_shop_modal.anchor_right = 0.5
+	_gun_shop_modal.anchor_bottom = 0.5
+	_gun_shop_modal.offset_left = -230.0
+	_gun_shop_modal.offset_top = -195.0
+	_gun_shop_modal.offset_right = 230.0
+	_gun_shop_modal.offset_bottom = 195.0
+	_gun_shop_modal.add_theme_stylebox_override("panel", UIThemeHelper.make_panel_style(UIThemeHelper.COL_PANEL, Color(0.94, 0.28, 0.20), 18, 2))
+
+	var mv := VBoxContainer.new()
+	mv.add_theme_constant_override("separation", 10)
+	_gun_shop_modal.add_child(mv)
+
+	var title := Label.new()
+	title.text = "TOKO SENJATA GURUN — PASAR GELAP"
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	title.add_theme_font_size_override("font_size", 19)
+	title.add_theme_color_override("font_color", Color(1.0, 0.42, 0.30))
+	mv.add_child(title)
+
+	var sub := Label.new()
+	sub.text = "Penjual: \"Bawa tunai pas, jangan tanya asal barangnya.\""
+	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	sub.add_theme_font_size_override("font_size", 13)
+	sub.add_theme_color_override("font_color", Color(0.84, 0.80, 0.72))
+	mv.add_child(sub)
+
+	for item_v: Dictionary in InventoryManager.GUN_SHOP_ITEMS:
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 8)
+		var info_v := VBoxContainer.new()
+		info_v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		var name_l := Label.new()
+		name_l.text = "%s  (%s)" % [str(item_v["name"]), GameManager.format_rupiah(int(item_v["price"]))]
+		name_l.add_theme_font_size_override("font_size", 15)
+		name_l.add_theme_color_override("font_color", Color(0.96, 0.94, 0.90))
+		info_v.add_child(name_l)
+		var desc_l := Label.new()
+		desc_l.text = str(item_v["desc"])
+		desc_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		desc_l.add_theme_font_size_override("font_size", 12)
+		desc_l.add_theme_color_override("font_color", Color(0.72, 0.76, 0.84))
+		info_v.add_child(desc_l)
+		row.add_child(info_v)
+
+		var buy_btn := Button.new()
+		buy_btn.text = "BELI"
+		buy_btn.custom_minimum_size = Vector2(84, 42)
+		UIThemeHelper.style_button(buy_btn, true)
+		var captured_item := item_v
+		buy_btn.pressed.connect(func() -> void:
+			AudioManager.play_ui_click()
+			_buy_gun_shop_item(captured_item)
+		)
+		row.add_child(buy_btn)
+		mv.add_child(row)
+
+	var close_btn := Button.new()
+	close_btn.text = "TUTUP TOKO"
+	UIThemeHelper.style_button(close_btn, false, true)
+	close_btn.pressed.connect(func() -> void:
+		AudioManager.play_ui_click()
+		_close_overlays()
+	)
+	mv.add_child(close_btn)
+	add_child(_gun_shop_modal)
+
+	# 4. Kartu Identitas Resmi HUD (e-KTP & SIM) + Tombol Akses Cepat KTP/SIM di HUD kiri
+	_identity_card_hud = NusantaraIdentityCardHUD.new()
+	_identity_card_hud.closed.connect(_close_overlays)
+	_identity_card_hud.share_requested.connect(_on_identity_share_requested)
+	add_child(_identity_card_hud)
+
+	_hud_doc_row = HBoxContainer.new()
+	_hud_doc_row.name = "HudDocButtons"
+	_hud_doc_row.add_theme_constant_override("separation", 6)
+	_hud_doc_row.position = Vector2(clock_badge.position.x, minimap_box.position.y + minimap_box.size.y + 52.0)
+
+	_btn_hud_ktp = Button.new()
+	_btn_hud_ktp.name = "BtnHudKTP"
+	_btn_hud_ktp.text = "KTP"
+	_btn_hud_ktp.custom_minimum_size = Vector2(68, 34)
+	_btn_hud_ktp.add_theme_font_size_override("font_size", 13)
+	UIThemeHelper.style_touch_button(_btn_hud_ktp, false)
+	_btn_hud_ktp.pressed.connect(func() -> void:
+		AudioManager.play_ui_click()
+		_open_my_ktp_card()
+	)
+	_hud_doc_row.add_child(_btn_hud_ktp)
+
+	_btn_hud_sim = Button.new()
+	_btn_hud_sim.name = "BtnHudSIM"
+	_btn_hud_sim.text = "SIM"
+	_btn_hud_sim.custom_minimum_size = Vector2(68, 34)
+	_btn_hud_sim.add_theme_font_size_override("font_size", 13)
+	UIThemeHelper.style_touch_button(_btn_hud_sim, true)
+	_btn_hud_sim.pressed.connect(func() -> void:
+		AudioManager.play_ui_click()
+		_open_my_sim_card()
+	)
+	_hud_doc_row.add_child(_btn_hud_sim)
+
+	$TouchLayer.add_child(_hud_doc_row)
+	_refresh_doc_hud_buttons()
+	_sync_doc_hud_row_pos.call_deferred()
+
+	# 5. Kartu Countdown Side Job Bus 30 detik (tampil di atas tengah saat bertugas bus)
+	_build_bus_countdown_card()
+	if not RoleplayManager.bus_job_state.is_empty():
+		_on_bus_job_updated(RoleplayManager.bus_job_state)
+
+	# 6. Kartu Status Side Job Sweeper (tanpa halte & tanpa hitung mundur)
+	_build_sweeper_status_card()
+	if not RoleplayManager.sweeper_job_state.is_empty():
+		_on_sweeper_job_updated(RoleplayManager.sweeper_job_state)
+
+func _on_weapon_state_changed(equipped_id: String, mag_ammo: int, reserve_ammo: int) -> void:
+	var has_pistol := (equipped_id == "pistol_9mm")
+	if _btn_shoot != null:
+		_btn_shoot.visible = has_pistol
+	if _btn_reload != null:
+		_btn_reload.visible = has_pistol
+	if _ammo_badge != null:
+		_ammo_badge.visible = has_pistol
+		_ammo_badge.text = "9mm: %d / %d" % [mag_ammo, reserve_ammo]
+
+func _open_gun_shop_modal() -> void:
+	_close_overlays()
+	dim_overlay.visible = true
+	if _gun_shop_modal != null:
+		_gun_shop_modal.visible = true
+
+func _buy_gun_shop_item(item_def: Dictionary) -> void:
+	var price := int(item_def["price"])
+	var item_id := str(item_def["id"])
+	var qty := int(item_def.get("qty", 1))
+	var bonus_ammo := int(item_def.get("bonus_ammo", 0))
+	if not _debit_cash(price):
+		_show_toast("Uang tunai kurang! Butuh " + GameManager.format_rupiah(price))
+		return
+	InventoryManager.add_item(item_id, qty)
+	if bonus_ammo > 0:
+		InventoryManager.add_item("ammo_9mm", bonus_ammo)
+	if item_id == "pistol_9mm":
+		InventoryManager.equip_item("pistol_9mm")
+		if _player != null:
+			_player.reload_pistol()
+	_show_toast("Berhasil membeli: %s!" % str(item_def["name"]))
+
+# ===================== MODAL KTP BALAIKOTA & TOKO ITEM =====================
+
+func _open_ktp_modal() -> void:
+	_close_overlays()
+	if _ktp_modal == null:
+		_build_ktp_modal()
+	if RoleplayManager.has_ktp():
+		_open_my_ktp_card()
+		return
+	_ktp_feedback_lbl.text = ""
+	dim_overlay.visible = true
+	_ktp_modal.visible = true
+
+func _build_ktp_modal() -> void:
+	_ktp_modal = PanelContainer.new()
+	_ktp_modal.name = "KtpBalaikotaModal"
+	_ktp_modal.visible = false
+	_ktp_modal.custom_minimum_size = Vector2(480, 400)
+	_ktp_modal.anchors_preset = Control.PRESET_CENTER
+	_ktp_modal.anchor_left = 0.5
+	_ktp_modal.anchor_top = 0.5
+	_ktp_modal.anchor_right = 0.5
+	_ktp_modal.anchor_bottom = 0.5
+	_ktp_modal.offset_left = -240.0
+	_ktp_modal.offset_top = -200.0
+	_ktp_modal.offset_right = 240.0
+	_ktp_modal.offset_bottom = 200.0
+	_ktp_modal.add_theme_stylebox_override("panel", UIThemeHelper.make_panel_style(UIThemeHelper.COL_PANEL, UIThemeHelper.COL_GOLD, 18, 2))
+
+	var mv := VBoxContainer.new()
+	mv.add_theme_constant_override("separation", 10)
+	_ktp_modal.add_child(mv)
+
+	var t := Label.new()
+	t.text = "BALAIKOTA — PEMBUATAN KTP WARGA BARU"
+	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	t.add_theme_font_size_override("font_size", 18)
+	t.add_theme_color_override("font_color", UIThemeHelper.COL_GOLD)
+	mv.add_child(t)
+
+	var sub := Label.new()
+	sub.text = "Isi biodata warga untuk menerbitkan NIK & KTP aktif (Biaya: Rp 25.000)."
+	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	sub.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	sub.add_theme_font_size_override("font_size", 13)
+	sub.add_theme_color_override("font_color", UIThemeHelper.COL_TEXT_MUTED)
+	mv.add_child(sub)
+
+	_ktp_birth_place_in = LineEdit.new()
+	_ktp_birth_place_in.placeholder_text = "Tempat Lahir (mis: Jakarta)"
+	UIThemeHelper.style_input(_ktp_birth_place_in)
+	mv.add_child(_ktp_birth_place_in)
+
+	_ktp_birth_date_in = LineEdit.new()
+	_ktp_birth_date_in.placeholder_text = "Tanggal Lahir (mis: 17-08-2000)"
+	UIThemeHelper.style_input(_ktp_birth_date_in)
+	mv.add_child(_ktp_birth_date_in)
+
+	_ktp_address_in = LineEdit.new()
+	_ktp_address_in.placeholder_text = "Alamat Domisili (mis: Jl. Merdeka No. 12)"
+	UIThemeHelper.style_input(_ktp_address_in)
+	mv.add_child(_ktp_address_in)
+
+	_ktp_feedback_lbl = Label.new()
+	_ktp_feedback_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_ktp_feedback_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_ktp_feedback_lbl.add_theme_font_size_override("font_size", 13)
+	mv.add_child(_ktp_feedback_lbl)
+
+	var submit_btn := Button.new()
+	submit_btn.text = "TERBITKAN KTP (Rp 25.000)"
+	submit_btn.custom_minimum_size = Vector2(0, 48)
+	UIThemeHelper.style_button(submit_btn, true)
+	submit_btn.pressed.connect(func() -> void:
+		AudioManager.play_ui_click()
+		var res := RoleplayManager.issue_ktp(_ktp_birth_place_in.text, _ktp_birth_date_in.text, _ktp_address_in.text)
+		if bool(res["ok"]):
+			_refresh_doc_hud_buttons()
+			_open_my_ktp_card()
+			_show_toast("KTP Resmi Terbit! NIK: " + str(res.get("nik", "")))
+		else:
+			_ktp_feedback_lbl.add_theme_color_override("font_color", UIThemeHelper.COL_DANGER)
+			_ktp_feedback_lbl.text = str(res["error"])
+	)
+	mv.add_child(submit_btn)
+
+	var close_btn := Button.new()
+	close_btn.text = "TUTUP"
+	UIThemeHelper.style_button(close_btn, false)
+	close_btn.pressed.connect(func() -> void:
+		AudioManager.play_ui_click()
+		_close_overlays()
+	)
+	mv.add_child(close_btn)
+	add_child(_ktp_modal)
+
+func _open_item_shop_modal(shop_title: String = "TOKO ITEM NUSANTARA") -> void:
+	_close_overlays()
+	if _item_shop_modal == null:
+		_build_item_shop_modal()
+	var title_node := _item_shop_modal.find_child("ShopTitleLabel", true, false) as Label
+	if title_node != null:
+		title_node.text = shop_title.to_upper()
+	_refresh_profile_bar()
+	_shop_feedback_lbl.text = ""
+	dim_overlay.visible = true
+	_item_shop_modal.visible = true
+
+func _build_item_shop_modal() -> void:
+	_item_shop_modal = PanelContainer.new()
+	_item_shop_modal.name = "ItemShopModal"
+	_item_shop_modal.visible = false
+	_item_shop_modal.custom_minimum_size = Vector2(540, 440)
+	_item_shop_modal.anchors_preset = Control.PRESET_CENTER
+	_item_shop_modal.anchor_left = 0.5
+	_item_shop_modal.anchor_top = 0.5
+	_item_shop_modal.anchor_right = 0.5
+	_item_shop_modal.anchor_bottom = 0.5
+	_item_shop_modal.offset_left = -270.0
+	_item_shop_modal.offset_top = -220.0
+	_item_shop_modal.offset_right = 270.0
+	_item_shop_modal.offset_bottom = 220.0
+	_item_shop_modal.add_theme_stylebox_override("panel", UIThemeHelper.make_panel_style(UIThemeHelper.COL_PANEL, UIThemeHelper.COL_EMERALD, 18, 2))
+
+	var mv := VBoxContainer.new()
+	mv.add_theme_constant_override("separation", 8)
+	_item_shop_modal.add_child(mv)
+
+	var t := Label.new()
+	t.name = "ShopTitleLabel"
+	t.text = "TOKO ITEM NUSANTARA"
+	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	t.add_theme_font_size_override("font_size", 19)
+	t.add_theme_color_override("font_color", UIThemeHelper.COL_EMERALD)
+	mv.add_child(t)
+
+	_shop_cash_lbl = Label.new()
+	_shop_cash_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_shop_cash_lbl.add_theme_font_size_override("font_size", 14)
+	_shop_cash_lbl.add_theme_color_override("font_color", UIThemeHelper.COL_GOLD)
+	mv.add_child(_shop_cash_lbl)
+
+	var scroll := ScrollContainer.new()
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	mv.add_child(scroll)
+
+	var list_v := VBoxContainer.new()
+	list_v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	list_v.add_theme_constant_override("separation", 8)
+	scroll.add_child(list_v)
+
+	for item_id: String in ["water", "nasi_padang", "jerrycan", "cigarette", "toolkit", "bandage", "medkit", "armor_vest"]:
+		var item_data: Dictionary = {}
+		for s: Dictionary in InventoryManager.SHOP_ITEMS:
+			if str(s["id"]) == item_id:
+				item_data = s
+				break
+		if item_data.is_empty():
+			continue
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 8)
+		var info_v := VBoxContainer.new()
+		info_v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		var nl := Label.new()
+		nl.text = "%s (%s)" % [str(item_data["name"]), GameManager.format_rupiah(int(item_data["price"]))]
+		nl.add_theme_font_size_override("font_size", 15)
+		nl.add_theme_color_override("font_color", UIThemeHelper.COL_TEXT_PRIMARY)
+		info_v.add_child(nl)
+		var dl := Label.new()
+		dl.text = str(item_data["desc"])
+		dl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		dl.add_theme_font_size_override("font_size", 12)
+		dl.add_theme_color_override("font_color", UIThemeHelper.COL_TEXT_MUTED)
+		info_v.add_child(dl)
+		row.add_child(info_v)
+
+		var captured_id := item_id
+		var captured_name := str(item_data["name"])
+		var b_buy := Button.new()
+		b_buy.text = "BELI"
+		b_buy.custom_minimum_size = Vector2(92, 42)
+		UIThemeHelper.style_button(b_buy, true)
+		b_buy.pressed.connect(func() -> void:
+			AudioManager.play_ui_click()
+			var res := RoleplayManager.buy_shop_item(captured_id)
+			if bool(res["ok"]):
+				_shop_feedback_lbl.add_theme_color_override("font_color", UIThemeHelper.COL_EMERALD)
+				_shop_feedback_lbl.text = "Berhasil membeli 1x %s!" % captured_name
+				_refresh_profile_bar()
+			else:
+				_shop_feedback_lbl.add_theme_color_override("font_color", UIThemeHelper.COL_DANGER)
+				_shop_feedback_lbl.text = str(res["error"])
+		)
+		row.add_child(b_buy)
+		list_v.add_child(row)
+
+	_shop_feedback_lbl = Label.new()
+	_shop_feedback_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_shop_feedback_lbl.add_theme_font_size_override("font_size", 13)
+	mv.add_child(_shop_feedback_lbl)
+
+	var close_btn := Button.new()
+	close_btn.text = "TUTUP TOKO"
+	UIThemeHelper.style_button(close_btn, false, true)
+	close_btn.pressed.connect(func() -> void:
+		AudioManager.play_ui_click()
+		_close_overlays()
+	)
+	mv.add_child(close_btn)
+	add_child(_item_shop_modal)
+
+# ===================== MODAL TOKO PAKAIAN & AKSESORIS =====================
+
+const CLOTHING_CATEGORIES: Array = [
+	{"id": "rambut", "label": "RAMBUT"},
+	{"id": "baju", "label": "BAJU"},
+	{"id": "celana", "label": "CELANA"},
+	{"id": "sepatu", "label": "SEPATU"},
+	{"id": "kacamata", "label": "KACAMATA"},
+	{"id": "topi", "label": "TOPI"},
+	{"id": "tas", "label": "TAS"},
+]
+
+func _open_clothing_shop_modal() -> void:
+	_close_overlays()
+	if _clothing_shop_modal == null:
+		_build_clothing_shop_modal()
+	_clothing_shop_cat = "rambut"
+	_clothing_shop_feedback_lbl.text = ""
+	_refresh_profile_bar()
+	_refresh_clothing_shop_modal()
+	dim_overlay.visible = true
+	_clothing_shop_modal.visible = true
+
+func _build_clothing_shop_modal() -> void:
+	_clothing_shop_modal = PanelContainer.new()
+	_clothing_shop_modal.name = "ClothingShopModal"
+	_clothing_shop_modal.visible = false
+	_clothing_shop_modal.custom_minimum_size = Vector2(920, 560)
+	_clothing_shop_modal.anchors_preset = Control.PRESET_CENTER
+	_clothing_shop_modal.anchor_left = 0.5
+	_clothing_shop_modal.anchor_top = 0.5
+	_clothing_shop_modal.anchor_right = 0.5
+	_clothing_shop_modal.anchor_bottom = 0.5
+	_clothing_shop_modal.offset_left = -460.0
+	_clothing_shop_modal.offset_top = -280.0
+	_clothing_shop_modal.offset_right = 460.0
+	_clothing_shop_modal.offset_bottom = 280.0
+	_clothing_shop_modal.add_theme_stylebox_override("panel", UIThemeHelper.make_panel_style(UIThemeHelper.COL_PANEL, UIThemeHelper.COL_GOLD, 18, 2))
+
+	var mv := VBoxContainer.new()
+	mv.add_theme_constant_override("separation", 10)
+	_clothing_shop_modal.add_child(mv)
+
+	var hdr := HBoxContainer.new()
+	hdr.add_theme_constant_override("separation", 12)
+	var title := Label.new()
+	title.text = "TOKO PAKAIAN & AKSESORIS NUSANTARA"
+	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	title.add_theme_font_size_override("font_size", 20)
+	title.add_theme_color_override("font_color", UIThemeHelper.COL_GOLD)
+	hdr.add_child(title)
+
+	_clothing_shop_cash_lbl = Label.new()
+	_clothing_shop_cash_lbl.add_theme_font_size_override("font_size", 13)
+	_clothing_shop_cash_lbl.add_theme_color_override("font_color", UIThemeHelper.COL_EMERALD)
+	hdr.add_child(_clothing_shop_cash_lbl)
+
+	var btn_close := Button.new()
+	btn_close.text = "TUTUP"
+	btn_close.custom_minimum_size = Vector2(96, 40)
+	UIThemeHelper.style_button(btn_close, false, true)
+	btn_close.pressed.connect(func() -> void:
+		AudioManager.play_ui_click()
+		_close_overlays()
+	)
+	hdr.add_child(btn_close)
+	mv.add_child(hdr)
+
+	var split := HBoxContainer.new()
+	split.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	split.add_theme_constant_override("separation", 14)
+	mv.add_child(split)
+
+	# Kiri: Katalog Menurun
+	var left_panel := PanelContainer.new()
+	left_panel.custom_minimum_size = Vector2(210, 0)
+	left_panel.add_theme_stylebox_override("panel", UIThemeHelper.make_panel_style(Color(0.06, 0.08, 0.13, 0.90), UIThemeHelper.COL_BORDER, 12, 1))
+	var left_m := MarginContainer.new()
+	left_m.add_theme_constant_override("margin_left", 10)
+	left_m.add_theme_constant_override("margin_right", 10)
+	left_m.add_theme_constant_override("margin_top", 10)
+	left_m.add_theme_constant_override("margin_bottom", 10)
+	left_panel.add_child(left_m)
+	var left_v := VBoxContainer.new()
+	left_v.add_theme_constant_override("separation", 8)
+	left_m.add_child(left_v)
+
+	var cat_hdr := Label.new()
+	cat_hdr.text = "KATALOG TOKO"
+	cat_hdr.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	cat_hdr.add_theme_font_size_override("font_size", 14)
+	cat_hdr.add_theme_color_override("font_color", UIThemeHelper.COL_GOLD)
+	left_v.add_child(cat_hdr)
+
+	var left_scroll := ScrollContainer.new()
+	left_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	left_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	left_v.add_child(left_scroll)
+
+	_clothing_shop_cats_box = VBoxContainer.new()
+	_clothing_shop_cats_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_clothing_shop_cats_box.add_theme_constant_override("separation", 6)
+	left_scroll.add_child(_clothing_shop_cats_box)
+	split.add_child(left_panel)
+
+	# Kanan: Tabel Barang & Harga
+	var right_panel := PanelContainer.new()
+	right_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	right_panel.add_theme_stylebox_override("panel", UIThemeHelper.make_panel_style(Color(0.06, 0.08, 0.13, 0.90), UIThemeHelper.COL_BORDER, 12, 1))
+	var right_m := MarginContainer.new()
+	right_m.add_theme_constant_override("margin_left", 12)
+	right_m.add_theme_constant_override("margin_right", 12)
+	right_m.add_theme_constant_override("margin_top", 10)
+	right_m.add_theme_constant_override("margin_bottom", 10)
+	right_panel.add_child(right_m)
+	var right_v := VBoxContainer.new()
+	right_v.add_theme_constant_override("separation", 8)
+	right_m.add_child(right_v)
+
+	_clothing_shop_right_title = Label.new()
+	_clothing_shop_right_title.text = "DAFTAR KOLEKSI"
+	_clothing_shop_right_title.add_theme_font_size_override("font_size", 15)
+	_clothing_shop_right_title.add_theme_color_override("font_color", UIThemeHelper.COL_EMERALD)
+	right_v.add_child(_clothing_shop_right_title)
+
+	var tbl_hdr_panel := PanelContainer.new()
+	tbl_hdr_panel.add_theme_stylebox_override("panel", UIThemeHelper.make_panel_style(Color(0.11, 0.15, 0.23, 0.95), UIThemeHelper.COL_BORDER, 8, 1))
+	var tbl_hdr := HBoxContainer.new()
+	tbl_hdr.add_theme_constant_override("separation", 8)
+	var hi := Label.new()
+	hi.text = "ITEM / MODEL"
+	hi.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	hi.add_theme_font_size_override("font_size", 13)
+	hi.add_theme_color_override("font_color", UIThemeHelper.COL_GOLD)
+	var hk := Label.new()
+	hk.text = "JENIS"
+	hk.custom_minimum_size = Vector2(88, 0)
+	hk.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	hk.add_theme_font_size_override("font_size", 13)
+	hk.add_theme_color_override("font_color", UIThemeHelper.COL_GOLD)
+	var hp := Label.new()
+	hp.text = "HARGA"
+	hp.custom_minimum_size = Vector2(110, 0)
+	hp.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	hp.add_theme_font_size_override("font_size", 13)
+	hp.add_theme_color_override("font_color", UIThemeHelper.COL_GOLD)
+	var ha := Label.new()
+	ha.text = "AKSI"
+	ha.custom_minimum_size = Vector2(116, 0)
+	ha.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	ha.add_theme_font_size_override("font_size", 13)
+	ha.add_theme_color_override("font_color", UIThemeHelper.COL_GOLD)
+	tbl_hdr.add_child(hi)
+	tbl_hdr.add_child(hk)
+	tbl_hdr.add_child(hp)
+	tbl_hdr.add_child(ha)
+	tbl_hdr_panel.add_child(tbl_hdr)
+	right_v.add_child(tbl_hdr_panel)
+
+	var r_scroll := ScrollContainer.new()
+	r_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	r_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	right_v.add_child(r_scroll)
+
+	_clothing_shop_rows_box = VBoxContainer.new()
+	_clothing_shop_rows_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_clothing_shop_rows_box.add_theme_constant_override("separation", 6)
+	r_scroll.add_child(_clothing_shop_rows_box)
+	split.add_child(right_panel)
+
+	_clothing_shop_feedback_lbl = Label.new()
+	_clothing_shop_feedback_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_clothing_shop_feedback_lbl.add_theme_font_size_override("font_size", 13)
+	mv.add_child(_clothing_shop_feedback_lbl)
+
+	add_child(_clothing_shop_modal)
+
+func _refresh_clothing_shop_modal() -> void:
+	if _clothing_shop_cats_box == null or _clothing_shop_rows_box == null:
+		return
+	for c: Node in _clothing_shop_cats_box.get_children():
+		c.queue_free()
+	for cat_d: Dictionary in CLOTHING_CATEGORIES:
+		var cid := str(cat_d["id"])
+		var b := Button.new()
+		b.text = str(cat_d["label"])
+		b.custom_minimum_size = Vector2(0, 44)
+		b.add_theme_font_size_override("font_size", 14)
+		UIThemeHelper.style_button(b, cid == _clothing_shop_cat)
+		b.pressed.connect(func() -> void:
+			AudioManager.play_ui_click()
+			_clothing_shop_cat = cid
+			_clothing_shop_feedback_lbl.text = ""
+			_refresh_clothing_shop_modal()
+		)
+		_clothing_shop_cats_box.add_child(b)
+
+	for c: Node in _clothing_shop_rows_box.get_children():
+		c.queue_free()
+	var cur_gender := GameManager.current_profile.gender if GameManager.current_profile != null else "Pria"
+	_clothing_shop_right_title.text = "KOLEKSI %s (%s) — BELI & LANGSUNG PAKAI" % [_clothing_shop_cat.to_upper(), cur_gender.to_upper()]
+
+	match _clothing_shop_cat:
+		"rambut":
+			var hair_items := WardrobeCatalog.get_hair_styles_for_gender(cur_gender)
+			_append_shop_wardrobe_rows("hair_style", "Model", hair_items, false)
+			_append_shop_wardrobe_rows("hair_color", "Warna", WardrobeCatalog.HAIR_COLORS, true)
+		"baju":
+			_append_shop_wardrobe_rows("shirt_style", "Model", WardrobeCatalog.SHIRT_STYLES, false)
+			_append_shop_wardrobe_rows("shirt_color", "Warna", WardrobeCatalog.SHIRT_COLORS, true)
+		"celana":
+			_append_shop_wardrobe_rows("pants_style", "Model", WardrobeCatalog.PANTS_STYLES, false)
+			_append_shop_wardrobe_rows("pants_color", "Warna", WardrobeCatalog.PANTS_COLORS, true)
+		"sepatu":
+			_append_shop_wardrobe_rows("shoe_style", "Model", WardrobeCatalog.SHOE_STYLES, false)
+			_append_shop_wardrobe_rows("shoe_color", "Warna", WardrobeCatalog.SHOE_COLORS, true)
+		"kacamata":
+			_append_shop_wardrobe_rows("glasses", "Aksesori", WardrobeCatalog.GLASSES_STYLES, false)
+		"topi":
+			_append_shop_wardrobe_rows("hat", "Aksesori", WardrobeCatalog.HAT_STYLES, false)
+		"tas":
+			_append_shop_wardrobe_rows("bag", "Aksesori", WardrobeCatalog.BAG_STYLES, false)
+
+func _get_equipped_wardrobe_index(category: String) -> int:
+	var p := GameManager.current_profile
+	if p == null:
+		return -1
+	match category:
+		"hair_style":
+			return p.hair_style_index
+		"hair_color":
+			return p.hair_color_index
+		"shirt_style":
+			return p.shirt_style_index
+		"shirt_color":
+			return p.shirt_color_index
+		"pants_style":
+			return p.pants_style_index
+		"pants_color":
+			return p.pants_color_index
+		"shoe_style":
+			return p.shoe_style_index
+		"shoe_color":
+			return p.shoe_color_index
+		"glasses":
+			return p.glasses_index
+		"hat":
+			return p.hat_index
+		"bag":
+			return p.bag_index
+		_:
+			return -1
+
+func _append_shop_wardrobe_rows(category: String, kind_label: String, items: Array, is_color: bool) -> void:
+	var equipped_idx := _get_equipped_wardrobe_index(category)
+	for i in range(items.size()):
+		var entry: Dictionary = items[i]
+		var owned := RoleplayManager.owns_wardrobe_item(category, i)
+		var is_equipped := owned and (i == equipped_idx)
+		var price := WardrobeCatalog.get_price(category, i)
+		var row_panel := PanelContainer.new()
+		row_panel.add_theme_stylebox_override("panel", UIThemeHelper.make_panel_style(
+			Color(0.11, 0.16, 0.24, 0.92) if is_equipped else Color(0.09, 0.13, 0.19, 0.88),
+			UIThemeHelper.COL_GOLD if is_equipped else (UIThemeHelper.COL_EMERALD if owned else Color(1, 1, 1, 0.12)),
+			8,
+			2 if is_equipped else 1
+		))
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 8)
+
+		var name_box := HBoxContainer.new()
+		name_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		name_box.add_theme_constant_override("separation", 8)
+		if is_color:
+			var sw := ColorRect.new()
+			sw.color = entry.get("color", Color.WHITE)
+			sw.custom_minimum_size = Vector2(22, 22)
+			sw.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+			name_box.add_child(sw)
+		var nm := Label.new()
+		nm.text = str(entry.get("name", "?"))
+		nm.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		nm.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		nm.add_theme_font_size_override("font_size", 14)
+		nm.add_theme_color_override("font_color", UIThemeHelper.COL_GOLD if is_equipped else UIThemeHelper.COL_TEXT_PRIMARY)
+		name_box.add_child(nm)
+		row.add_child(name_box)
+
+		var kd := Label.new()
+		kd.text = kind_label
+		kd.custom_minimum_size = Vector2(88, 0)
+		kd.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		kd.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		kd.add_theme_font_size_override("font_size", 12)
+		kd.add_theme_color_override("font_color", UIThemeHelper.COL_TEXT_MUTED)
+		row.add_child(kd)
+
+		var pr := Label.new()
+		pr.text = "DIMILIKI" if owned else ("GRATIS" if price <= 0 else GameManager.format_rupiah(price))
+		pr.custom_minimum_size = Vector2(110, 0)
+		pr.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		pr.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		pr.add_theme_font_size_override("font_size", 13)
+		pr.add_theme_color_override("font_color", UIThemeHelper.COL_EMERALD if (owned or price <= 0) else UIThemeHelper.COL_GOLD)
+		row.add_child(pr)
+
+		var btn := Button.new()
+		btn.custom_minimum_size = Vector2(124, 36)
+		btn.add_theme_font_size_override("font_size", 12)
+		var cap_cat := category
+		var cap_idx := i
+		var cap_name := str(entry.get("name", "Item"))
+		if is_equipped:
+			btn.text = "DIPAKAI"
+			btn.disabled = true
+			UIThemeHelper.style_button(btn, true)
+		elif owned:
+			btn.text = "PAKAI"
+			UIThemeHelper.style_button(btn, false)
+			btn.pressed.connect(func() -> void:
+				AudioManager.play_ui_click()
+				var res := RoleplayManager.equip_owned_wardrobe_item(cap_cat, cap_idx, true)
+				if bool(res.get("ok", false)):
+					_clothing_shop_feedback_lbl.add_theme_color_override("font_color", UIThemeHelper.COL_EMERALD)
+					_clothing_shop_feedback_lbl.text = "Memakai '%s'!" % cap_name
+					_refresh_clothing_shop_modal()
+				else:
+					_clothing_shop_feedback_lbl.add_theme_color_override("font_color", UIThemeHelper.COL_DANGER)
+					_clothing_shop_feedback_lbl.text = str(res.get("error", "Gagal memakai item."))
+			)
+		else:
+			btn.text = "BELI & PAKAI"
+			UIThemeHelper.style_button(btn, true)
+			btn.pressed.connect(func() -> void:
+				AudioManager.play_ui_click()
+				var res := RoleplayManager.buy_wardrobe_item(cap_cat, cap_idx, true)
+				if bool(res.get("ok", false)):
+					_clothing_shop_feedback_lbl.add_theme_color_override("font_color", UIThemeHelper.COL_EMERALD)
+					_clothing_shop_feedback_lbl.text = "Berhasil membeli & memakai '%s'! Bisa diganti ulang di Ruang Ganti." % cap_name
+					_refresh_profile_bar()
+					_refresh_clothing_shop_modal()
+				else:
+					_clothing_shop_feedback_lbl.add_theme_color_override("font_color", UIThemeHelper.COL_DANGER)
+					_clothing_shop_feedback_lbl.text = str(res.get("error", "Gagal membeli."))
+			)
+		row.add_child(btn)
+		row_panel.add_child(row)
+		_clothing_shop_rows_box.add_child(row_panel)
+
+# ===================== HANDLER PERINTAH ADMIN =====================
+
+func _on_admin_command_requested(cmd: String, payload: Dictionary) -> void:
+	if not GameManager.is_admin_session():
+		_show_toast("Akses ditolak. Hanya Admin.")
+		return
+	match cmd:
+		"HEAL_FULL":
+			if _player != null:
+				_player.heal_health(100.0)
+				_player.add_armor(100.0)
+				_player.refill_oxygen_full()
+			_show_toast("[ADMIN] HP, Armor, & O2 dipulihkan 100%.")
+		"REPAIR_REFUEL_NEAREST":
+			var v := _find_nearest_vehicle(20.0)
+			if v != null:
+				v.repair_vehicle()
+				v.refuel_full()
+				_show_toast("[ADMIN] Kendaraan terdekat diperbaiki & BBM 100%!")
+			else:
+				_show_toast("[ADMIN] Tidak ada kendaraan dalam radius 20m.")
+		"SET_WEATHER":
+			if _env_ctrl != null:
+				_env_ctrl.set_weather(int(payload.get("weather", 0)))
+				_show_toast("[ADMIN] Cuaca diperbarui.")
+		"SET_TIME":
+			if _env_ctrl != null:
+				_env_ctrl.set_time_hour(float(payload.get("hour", 9.5)))
+				_show_toast("[ADMIN] Waktu dunia diperbarui.")
+		"TELEPORT_REGION":
+			if _open_world != null:
+				var label_r := _open_world.teleport_to_region(str(payload.get("region", "city")))
+				_show_toast("[ADMIN] Teleport ke " + label_r)
+		"TELEPORT_POS":
+			var pos_v: Variant = payload.get("pos", Vector3.ZERO)
+			var yaw_d: float = float(payload.get("yaw", 0.0))
+			var lbl_p: String = str(payload.get("label", "Tujuan"))
+			if _player != null and pos_v is Vector3:
+				if _player.has_method("teleport_to"):
+					_player.teleport_to(pos_v as Vector3, deg_to_rad(yaw_d))
+				else:
+					_player.global_position = pos_v as Vector3
+				_show_toast("[ADMIN] Teleport ke " + lbl_p)
+
+# ===================== HUD KARTU KTP / SIM & LOKET SIM POLRES =====================
+
+func _sync_doc_hud_row_pos() -> void:
+	if _hud_doc_row != null and clock_badge != null:
+		clock_badge.position.y = minimap_box.position.y + minimap_box.size.y + 6.0
+		_hud_doc_row.position = Vector2(clock_badge.position.x, clock_badge.position.y + clock_badge.size.y + 6.0)
+
+func _refresh_doc_hud_buttons() -> void:
+	if _hud_doc_row == null:
+		return
+	var show_sim := RoleplayManager.has_sim()
+	if _btn_hud_ktp != null:
+		_btn_hud_ktp.visible = false
+	if _btn_hud_sim != null:
+		_btn_hud_sim.visible = show_sim
+	_hud_doc_row.visible = show_sim
+	_sync_doc_hud_row_pos()
+
+func _open_my_ktp_card() -> void:
+	var data := RoleplayManager.build_ktp_card_data()
+	if data.is_empty():
+		_show_toast("Anda belum memiliki KTP. Buat KTP di Balaikota Nusantara!")
+		return
+	_close_overlays()
+	dim_overlay.visible = true
+	if _identity_card_hud != null:
+		_identity_card_hud.show_ktp(data)
+
+func _open_my_sim_card() -> void:
+	var data := RoleplayManager.build_sim_card_data()
+	if data.is_empty():
+		_show_toast("Anda belum memiliki SIM. Ajukan SIM di Kantor Polisi!")
+		return
+	_close_overlays()
+	dim_overlay.visible = true
+	if _identity_card_hud != null:
+		_identity_card_hud.show_sim(data)
+
+func _open_shared_document_card(entry: Dictionary) -> void:
+	var kind := str(entry.get("doc_kind", "ktp"))
+	var vis := str(entry.get("visibility", "ALL"))
+	var sender := str(entry.get("sender_name", "Warga"))
+	var data: Dictionary = entry.get("doc_data", {}) as Dictionary
+	if vis == "POLICE_ONLY" and not RoleplayManager.is_police_officer():
+		_show_toast("Akses ditolak. SIM hanya dapat dilihat oleh Anggota Polisi!")
+		return
+	_close_overlays()
+	dim_overlay.visible = true
+	if _identity_card_hud != null:
+		if kind == "sim":
+			_identity_card_hud.show_sim(data, sender)
+		else:
+			_identity_card_hud.show_ktp(data, sender)
+
+func _on_identity_share_requested(doc_kind: String) -> void:
+	if doc_kind == "ktp":
+		var res := RoleplayManager.share_ktp_to_all()
+		if bool(res["ok"]):
+			_identity_card_hud.set_feedback("KTP Anda berhasil ditunjukkan kepada SEMUA warga!", true)
+			_show_toast("KTP dibagikan kepada semua warga kota.")
+		else:
+			_identity_card_hud.set_feedback(str(res["error"]), false)
+	elif doc_kind == "sim":
+		var res := RoleplayManager.share_sim_to_police()
+		if bool(res["ok"]):
+			_identity_card_hud.set_feedback("SIM berhasil ditunjukkan KHUSUS kepada Anggota Polisi.", true)
+			_show_toast("SIM hanya dibagikan kepada Anggota Polisi.")
+		else:
+			_identity_card_hud.set_feedback(str(res["error"]), false)
+
+func _on_document_shared(doc_kind: String, doc_data: Dictionary, visibility: String, sender_name: String) -> void:
+	if visibility == "POLICE_ONLY" and not RoleplayManager.is_police_officer():
+		return
+	if doc_kind == "ktp":
+		chat_log.append_text("[color=#5ad2f5][e-KTP][/color] %s menunjukkan KTP (NIK: %s • %s) ke semua warga. [Tab STAT/KTP untuk lihat kartu]\n" % [
+			sender_name,
+			str(doc_data.get("nik", "-")),
+			str(doc_data.get("job", "Warga Sipil")),
+		])
+		_show_toast("%s menunjukkan e-KTP kepada semua warga." % sender_name)
+	else:
+		chat_log.append_text("[color=#f6c445][SIM • KHUSUS POLISI][/color] %s menunjukkan %s (No: %s). [Tab STAT/KTP untuk lihat kartu]\n" % [
+			sender_name,
+			str(doc_data.get("sim_types", "SIM")),
+			str(doc_data.get("sim_number", "-")),
+		])
+		_show_toast("%s memperlihatkan SIM kepada Anda (Polisi)." % sender_name)
+
+func _open_sim_polisi_modal() -> void:
+	_close_overlays()
+	if _sim_polisi_modal == null:
+		_build_sim_polisi_modal()
+	if _sim_modal_feedback != null:
+		_sim_modal_feedback.text = ""
+	_refresh_sim_polisi_modal()
+	dim_overlay.visible = true
+	_sim_polisi_modal.visible = true
+
+func _build_sim_polisi_modal() -> void:
+	_sim_polisi_modal = PanelContainer.new()
+	_sim_polisi_modal.name = "SimPolisiModal"
+	_sim_polisi_modal.visible = false
+	_sim_polisi_modal.custom_minimum_size = Vector2(600, 460)
+	_sim_polisi_modal.anchors_preset = Control.PRESET_CENTER
+	_sim_polisi_modal.anchor_left = 0.5
+	_sim_polisi_modal.anchor_top = 0.5
+	_sim_polisi_modal.anchor_right = 0.5
+	_sim_polisi_modal.anchor_bottom = 0.5
+	_sim_polisi_modal.offset_left = -300.0
+	_sim_polisi_modal.offset_top = -230.0
+	_sim_polisi_modal.offset_right = 300.0
+	_sim_polisi_modal.offset_bottom = 230.0
+	_sim_polisi_modal.add_theme_stylebox_override("panel", UIThemeHelper.make_panel_style(UIThemeHelper.COL_PANEL, Color(0.28, 0.72, 0.98), 18, 2))
+
+	var mv := VBoxContainer.new()
+	mv.add_theme_constant_override("separation", 8)
+	_sim_polisi_modal.add_child(mv)
+
+	var title := Label.new()
+	title.text = "LOKET SIM SATLANTAS — KANTOR POLISI"
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	title.add_theme_font_size_override("font_size", 19)
+	title.add_theme_color_override("font_color", UIThemeHelper.COL_GOLD)
+	mv.add_child(title)
+
+	var scroll := ScrollContainer.new()
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	mv.add_child(scroll)
+
+	_sim_modal_content = VBoxContainer.new()
+	_sim_modal_content.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_sim_modal_content.add_theme_constant_override("separation", 8)
+	scroll.add_child(_sim_modal_content)
+
+	_sim_modal_feedback = Label.new()
+	_sim_modal_feedback.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_sim_modal_feedback.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_sim_modal_feedback.add_theme_font_size_override("font_size", 13)
+	mv.add_child(_sim_modal_feedback)
+
+	var close_btn := Button.new()
+	close_btn.text = "TUTUP"
+	UIThemeHelper.style_button(close_btn, false, true)
+	close_btn.pressed.connect(func() -> void:
+		AudioManager.play_ui_click()
+		_close_overlays()
+	)
+	mv.add_child(close_btn)
+	add_child(_sim_polisi_modal)
+
+func _refresh_sim_polisi_modal() -> void:
+	if _sim_modal_content == null:
+		return
+	for c: Node in _sim_modal_content.get_children():
+		c.queue_free()
+
+	var p := GameManager.current_profile
+	var is_pol := RoleplayManager.is_police_officer()
+
+	# Bagian 1: Layanan SIM untuk Warga
+	var sec1 := Label.new()
+	sec1.text = "STATUS SIM ANDA"
+	sec1.add_theme_font_size_override("font_size", 15)
+	sec1.add_theme_color_override("font_color", UIThemeHelper.COL_EMERALD)
+	_sim_modal_content.add_child(sec1)
+
+	if p == null or not p.has_ktp:
+		var warn := Label.new()
+		warn.text = "Anda belum memiliki KTP. Wajib membuat KTP di Balaikota Nusantara sebelum mengajukan SIM."
+		warn.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		warn.add_theme_font_size_override("font_size", 13)
+		warn.add_theme_color_override("font_color", UIThemeHelper.COL_DANGER)
+		_sim_modal_content.add_child(warn)
+	elif p.has_sim:
+		var info := Label.new()
+		info.text = "SIM Aktif: %s (%s)\nBerlaku s/d: %s • Penerbit: %s" % [p.sim_number, p.sim_types, p.sim_expires_at, p.sim_issued_by]
+		info.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		info.add_theme_font_size_override("font_size", 13)
+		info.add_theme_color_override("font_color", UIThemeHelper.COL_TEXT_PRIMARY)
+		_sim_modal_content.add_child(info)
+		var btn_view_sim := Button.new()
+		btn_view_sim.text = "LIHAT KARTU SIM SAYA"
+		btn_view_sim.custom_minimum_size = Vector2(0, 42)
+		UIThemeHelper.style_button(btn_view_sim, true)
+		btn_view_sim.pressed.connect(func() -> void:
+			AudioManager.play_ui_click()
+			_open_my_sim_card()
+		)
+		_sim_modal_content.add_child(btn_view_sim)
+	else:
+		var type_row := HBoxContainer.new()
+		type_row.add_theme_constant_override("separation", 6)
+		for idx: int in range(RoleplayManager.SIM_TYPES.size()):
+			var lbl_t := RoleplayManager.SIM_TYPES[idx]
+			var bt := Button.new()
+			bt.text = lbl_t.split(" (")[0]
+			bt.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			bt.custom_minimum_size = Vector2(0, 38)
+			UIThemeHelper.style_button(bt, idx == _sim_selected_type_idx)
+			var cap_i := idx
+			bt.pressed.connect(func() -> void:
+				AudioManager.play_ui_click()
+				_sim_selected_type_idx = cap_i
+				_refresh_sim_polisi_modal()
+			)
+			type_row.add_child(bt)
+		_sim_modal_content.add_child(type_row)
+
+		var req_btn := Button.new()
+		req_btn.text = "MENUNGGU PENERBITAN POLISI (%s)" % p.sim_pending_types if p.sim_pending else ("AJUKAN " + RoleplayManager.SIM_TYPES[_sim_selected_type_idx])
+		req_btn.custom_minimum_size = Vector2(0, 44)
+		req_btn.disabled = p.sim_pending
+		UIThemeHelper.style_button(req_btn, not p.sim_pending)
+		req_btn.pressed.connect(func() -> void:
+			AudioManager.play_ui_click()
+			var r := RoleplayManager.request_sim(RoleplayManager.SIM_TYPES[_sim_selected_type_idx])
+			_sim_modal_feedback.add_theme_color_override("font_color", UIThemeHelper.COL_EMERALD if bool(r["ok"]) else UIThemeHelper.COL_DANGER)
+			_sim_modal_feedback.text = "Pengajuan SIM terkirim! Tunggu Anggota Polisi menerbitkan SIM di loket ini." if bool(r["ok"]) else str(r["error"])
+			_refresh_sim_polisi_modal()
+		)
+		_sim_modal_content.add_child(req_btn)
+
+	# Bagian 2: Panel Penerbitan SIM — STRICT hanya untuk Anggota Polisi!
+	var sec2 := Label.new()
+	sec2.text = "PANEL PENERBITAN SIM (KHUSUS ANGGOTA POLISI)"
+	sec2.add_theme_font_size_override("font_size", 15)
+	sec2.add_theme_color_override("font_color", UIThemeHelper.COL_GOLD)
+	_sim_modal_content.add_child(sec2)
+
+	if not is_pol:
+		var lock_lbl := Label.new()
+		lock_lbl.text = "Terkunci: Hanya Anggota Polisi yang dapat menerbitkan atau mencabut SIM warga."
+		lock_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		lock_lbl.add_theme_font_size_override("font_size", 13)
+		lock_lbl.add_theme_color_override("font_color", UIThemeHelper.COL_TEXT_MUTED)
+		_sim_modal_content.add_child(lock_lbl)
+		return
+
+	var records := GameManager.get_local_citizen_records()
+	for rec: Dictionary in records:
+		var card := PanelContainer.new()
+		card.add_theme_stylebox_override("panel", UIThemeHelper.make_panel_style(UIThemeHelper.COL_CARD, UIThemeHelper.COL_BORDER, 10, 1))
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 8)
+		card.add_child(row)
+
+		var info_v := VBoxContainer.new()
+		info_v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		var uname := str(rec["username"])
+		var cname := str(rec["character_name"])
+		var has_k := bool(rec["has_ktp"])
+		var has_s := bool(rec["has_sim"])
+		var pend_s := bool(rec["sim_pending"])
+		var pend_t := str(rec["sim_pending_types"])
+
+		var nm := Label.new()
+		nm.text = "%s (%s)%s" % [cname, uname, " [ANDA]" if bool(rec["is_current"]) else ""]
+		nm.add_theme_font_size_override("font_size", 14)
+		nm.add_theme_color_override("font_color", UIThemeHelper.COL_TEXT_PRIMARY)
+		info_v.add_child(nm)
+
+		var st := Label.new()
+		if not has_k:
+			st.text = "Belum punya KTP (Tidak dapat diterbitkan SIM)"
+			st.add_theme_color_override("font_color", UIThemeHelper.COL_DANGER)
+		elif has_s:
+			st.text = "SIM AKTIF: %s (%s)" % [str(rec["sim_number"]), str(rec["sim_types"])]
+			st.add_theme_color_override("font_color", UIThemeHelper.COL_EMERALD)
+		elif pend_s:
+			st.text = "MENGAJUKAN: %s" % pend_t
+			st.add_theme_color_override("font_color", UIThemeHelper.COL_GOLD)
+		else:
+			st.text = "KTP Aktif • Belum punya SIM"
+			st.add_theme_color_override("font_color", UIThemeHelper.COL_TEXT_MUTED)
+		st.add_theme_font_size_override("font_size", 12)
+		info_v.add_child(st)
+		row.add_child(info_v)
+
+		var act_btn := Button.new()
+		act_btn.custom_minimum_size = Vector2(132, 40)
+		var captured_u := uname
+		var issue_type := pend_t if (pend_s and not pend_t.is_empty()) else RoleplayManager.SIM_TYPES[_sim_selected_type_idx]
+		if has_s:
+			act_btn.text = "CABUT SIM"
+			UIThemeHelper.style_button(act_btn, false, true)
+			act_btn.pressed.connect(func() -> void:
+				AudioManager.play_ui_click()
+				var rr := RoleplayManager.police_revoke_sim_for_username(captured_u)
+				_sim_modal_feedback.add_theme_color_override("font_color", UIThemeHelper.COL_EMERALD if bool(rr["ok"]) else UIThemeHelper.COL_DANGER)
+				_sim_modal_feedback.text = "SIM milik %s telah dicabut." % cname if bool(rr["ok"]) else str(rr["error"])
+				_refresh_doc_hud_buttons()
+				_refresh_sim_polisi_modal()
+			)
+		else:
+			act_btn.text = "TERBITKAN SIM"
+			act_btn.disabled = not has_k
+			UIThemeHelper.style_button(act_btn, has_k)
+			act_btn.pressed.connect(func() -> void:
+				AudioManager.play_ui_click()
+				var ri := RoleplayManager.police_issue_sim_to_username(captured_u, issue_type)
+				_sim_modal_feedback.add_theme_color_override("font_color", UIThemeHelper.COL_EMERALD if bool(ri["ok"]) else UIThemeHelper.COL_DANGER)
+				_sim_modal_feedback.text = "SIM %s diterbitkan untuk %s!" % [str(ri.get("sim_number", "")), cname] if bool(ri["ok"]) else str(ri["error"])
+				_refresh_doc_hud_buttons()
+				_refresh_sim_polisi_modal()
+			)
+		row.add_child(act_btn)
+		_sim_modal_content.add_child(card)
+
+# ===================== TERMINAL BUS: PILIHAN RUTE & COUNTDOWN 30 DETIK =====================
+
+func _build_bus_countdown_card() -> void:
+	_bus_countdown_card = PanelContainer.new()
+	_bus_countdown_card.name = "BusCountdownCard"
+	_bus_countdown_card.visible = false
+	_bus_countdown_card.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_bus_countdown_card.anchors_preset = Control.PRESET_TOP_WIDE
+	_bus_countdown_card.anchor_left = 0.5
+	_bus_countdown_card.anchor_right = 0.5
+	_bus_countdown_card.anchor_top = 0.0
+	_bus_countdown_card.anchor_bottom = 0.0
+	_bus_countdown_card.offset_left = -210.0
+	_bus_countdown_card.offset_right = 210.0
+	_bus_countdown_card.offset_top = 112.0
+	_bus_countdown_card.offset_bottom = 222.0
+	var sb := UIThemeHelper.make_panel_style(Color(0.04, 0.07, 0.12, 0.92), Color(0.98, 0.78, 0.16), 14, 2)
+	sb.content_margin_left = 12
+	sb.content_margin_right = 12
+	sb.content_margin_top = 8
+	sb.content_margin_bottom = 8
+	_bus_countdown_card.add_theme_stylebox_override("panel", sb)
+
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 3)
+	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_bus_countdown_card.add_child(v)
+
+	var top_row := HBoxContainer.new()
+	top_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_bus_cd_title_lbl = Label.new()
+	_bus_cd_title_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_bus_cd_title_lbl.add_theme_font_size_override("font_size", 13)
+	_bus_cd_title_lbl.add_theme_color_override("font_color", UIThemeHelper.COL_GOLD)
+	top_row.add_child(_bus_cd_title_lbl)
+
+	_bus_cd_timer_lbl = Label.new()
+	_bus_cd_timer_lbl.add_theme_font_size_override("font_size", 16)
+	_bus_cd_timer_lbl.add_theme_color_override("font_color", Color.WHITE)
+	top_row.add_child(_bus_cd_timer_lbl)
+	v.add_child(top_row)
+
+	_bus_cd_stop_lbl = Label.new()
+	_bus_cd_stop_lbl.add_theme_font_size_override("font_size", 14)
+	_bus_cd_stop_lbl.add_theme_color_override("font_color", Color(0.95, 0.98, 1.0))
+	v.add_child(_bus_cd_stop_lbl)
+
+	_bus_cd_bar = ProgressBar.new()
+	_bus_cd_bar.min_value = 0.0
+	_bus_cd_bar.max_value = NusantaraMapData.BUS_STOP_DURATION_SEC
+	_bus_cd_bar.value = NusantaraMapData.BUS_STOP_DURATION_SEC
+	_bus_cd_bar.show_percentage = false
+	_bus_cd_bar.custom_minimum_size = Vector2(0, 10)
+	_bus_cd_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	v.add_child(_bus_cd_bar)
+
+	_bus_cd_hint_lbl = Label.new()
+	_bus_cd_hint_lbl.add_theme_font_size_override("font_size", 11)
+	_bus_cd_hint_lbl.add_theme_color_override("font_color", Color(0.76, 0.84, 0.92))
+	_bus_cd_hint_lbl.text = "Keluar bus = gagal & bus kembali ke terminal"
+	v.add_child(_bus_cd_hint_lbl)
+
+	add_child(_bus_countdown_card)
+
+func _on_bus_job_updated(state: Dictionary) -> void:
+	if _bus_countdown_card == null:
+		return
+	if state.is_empty():
+		_bus_countdown_card.visible = false
+		return
+
+	var status := str(state.get("status", ""))
+	var r_short := str(state.get("short_name", "Rute Bus"))
+	var r_col_v: Variant = state.get("color", Color(0.98, 0.78, 0.16))
+	var r_col: Color = r_col_v as Color if r_col_v is Color else Color(0.98, 0.78, 0.16)
+	var border_col := r_col
+
+	if _sweeper_status_card != null:
+		_sweeper_status_card.visible = false
+	_bus_countdown_card.visible = true
+	if status == "pending_pickup":
+		var bay_n := int(state.get("bay", 1))
+		_bus_cd_title_lbl.text = "%s • PENUGASAN BUS" % r_short.to_upper()
+		_bus_cd_title_lbl.add_theme_color_override("font_color", r_col)
+		_bus_cd_timer_lbl.text = "HALTE %d" % bay_n
+		_bus_cd_stop_lbl.text = str(state.get("current_label", "Ambil bus di Parkiran Khusus"))
+		_bus_cd_bar.visible = false
+		_bus_cd_hint_lbl.text = "Naiki salah satu dari 3 bus yang parkir di Halte Terminal %d" % bay_n
+		_bus_cd_hint_lbl.add_theme_color_override("font_color", Color(0.76, 0.86, 0.95))
+	else:
+		var stop_idx := int(state.get("stop_index", 0)) + 1
+		var total_s := int(state.get("total_stops", 7))
+		var cd := float(state.get("countdown", NusantaraMapData.BUS_STOP_DURATION_SEC))
+		var waiting := bool(state.get("waiting_at_stop", false))
+		var warned := bool(state.get("left_zone_warning", false))
+		var stop_lbl := str(state.get("current_label", "Halte Tujuan"))
+
+		_bus_cd_title_lbl.text = "%s • HALTE %d/%d" % [r_short.to_upper(), stop_idx, total_s]
+		_bus_cd_stop_lbl.text = stop_lbl
+		_bus_cd_bar.visible = true
+		_bus_cd_bar.value = clampf(cd, 0.0, NusantaraMapData.BUS_STOP_DURATION_SEC)
+		_bus_cd_timer_lbl.text = "%02d dtk" % ceili(cd)
+
+		if warned:
+			border_col = UIThemeHelper.COL_DANGER
+			_bus_cd_title_lbl.add_theme_color_override("font_color", UIThemeHelper.COL_DANGER)
+			_bus_cd_hint_lbl.text = "KEMBALI KE ZONA HALTE! Berhenti sampai hitungan selesai."
+			_bus_cd_hint_lbl.add_theme_color_override("font_color", UIThemeHelper.COL_DANGER)
+		elif waiting:
+			border_col = UIThemeHelper.COL_EMERALD
+			_bus_cd_title_lbl.add_theme_color_override("font_color", UIThemeHelper.COL_EMERALD)
+			_bus_cd_hint_lbl.text = "BERHENTI DI HALTE — Tunggu penumpang naik/turun..."
+			_bus_cd_hint_lbl.add_theme_color_override("font_color", UIThemeHelper.COL_EMERALD)
+		else:
+			_bus_cd_title_lbl.add_theme_color_override("font_color", r_col)
+			_bus_cd_hint_lbl.text = "Berhenti 30 dtk di halte  •  Keluar bus = GAGAL & bus kembali"
+			_bus_cd_hint_lbl.add_theme_color_override("font_color", Color(0.76, 0.84, 0.92))
+
+	var sb := UIThemeHelper.make_panel_style(Color(0.04, 0.07, 0.12, 0.92), border_col, 14, 2)
+	sb.content_margin_left = 12
+	sb.content_margin_right = 12
+	sb.content_margin_top = 8
+	sb.content_margin_bottom = 8
+	_bus_countdown_card.add_theme_stylebox_override("panel", sb)
+
+func _on_bus_job_failed(reason: String) -> void:
+	if _bus_countdown_card != null:
+		_bus_countdown_card.visible = false
+	_show_toast("Side Job Bus Gagal!")
+	_close_overlays()
+	dim_overlay.visible = true
+	info_title_lbl.text = "SIDE JOB BUS GAGAL"
+	info_body_lbl.text = reason if not reason.is_empty() else "Anda keluar dari bus sebelum rute selesai. Bus telah dikembalikan ke terminal."
+	info_popup.visible = true
+
+func _open_bus_terminal_modal() -> void:
+	_close_overlays()
+	if _bus_terminal_modal == null:
+		_build_bus_terminal_modal()
+	if _bus_modal_feedback != null:
+		_bus_modal_feedback.text = ""
+	_refresh_bus_terminal_modal()
+	dim_overlay.visible = true
+	_bus_terminal_modal.visible = true
+
+func _build_bus_terminal_modal() -> void:
+	_bus_terminal_modal = PanelContainer.new()
+	_bus_terminal_modal.name = "BusTerminalModal"
+	_bus_terminal_modal.visible = false
+	_bus_terminal_modal.custom_minimum_size = Vector2(620, 470)
+	_bus_terminal_modal.anchors_preset = Control.PRESET_CENTER
+	_bus_terminal_modal.anchor_left = 0.5
+	_bus_terminal_modal.anchor_top = 0.5
+	_bus_terminal_modal.anchor_right = 0.5
+	_bus_terminal_modal.anchor_bottom = 0.5
+	_bus_terminal_modal.offset_left = -310.0
+	_bus_terminal_modal.offset_top = -235.0
+	_bus_terminal_modal.offset_right = 310.0
+	_bus_terminal_modal.offset_bottom = 235.0
+	_bus_terminal_modal.add_theme_stylebox_override("panel", UIThemeHelper.make_panel_style(UIThemeHelper.COL_PANEL, Color(0.98, 0.78, 0.16), 18, 2))
+
+	var mv := VBoxContainer.new()
+	mv.add_theme_constant_override("separation", 8)
+	_bus_terminal_modal.add_child(mv)
+
+	var title := Label.new()
+	title.text = "TERMINAL BUS UTAMA NUSANTARA — PILIH RUTE"
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	title.add_theme_font_size_override("font_size", 19)
+	title.add_theme_color_override("font_color", UIThemeHelper.COL_GOLD)
+	mv.add_child(title)
+
+	var sub := Label.new()
+	sub.text = "Ambil bus di Parkiran Khusus Terminal (3 halte, 3 bus/halte). Setiap halte berhenti 30 dtk. Keluar bus = gagal!"
+	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	sub.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	sub.add_theme_font_size_override("font_size", 12)
+	sub.add_theme_color_override("font_color", Color(0.80, 0.86, 0.94))
+	mv.add_child(sub)
+
+	var scroll := ScrollContainer.new()
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	mv.add_child(scroll)
+
+	_bus_modal_content = VBoxContainer.new()
+	_bus_modal_content.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_bus_modal_content.add_theme_constant_override("separation", 8)
+	scroll.add_child(_bus_modal_content)
+
+	_bus_modal_feedback = Label.new()
+	_bus_modal_feedback.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_bus_modal_feedback.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_bus_modal_feedback.add_theme_font_size_override("font_size", 13)
+	mv.add_child(_bus_modal_feedback)
+
+	var close_btn := Button.new()
+	close_btn.text = "TUTUP"
+	UIThemeHelper.style_button(close_btn, false, true)
+	close_btn.pressed.connect(func() -> void:
+		AudioManager.play_ui_click()
+		_close_overlays()
+	)
+	mv.add_child(close_btn)
+	add_child(_bus_terminal_modal)
+
+func _refresh_bus_terminal_modal() -> void:
+	if _bus_modal_content == null:
+		return
+	for c: Node in _bus_modal_content.get_children():
+		c.queue_free()
+
+	var chk: Dictionary = RoleplayManager.can_take_job("bus")
+	var can_take := bool(chk.get("ok", false))
+	if not can_take:
+		var warn := Label.new()
+		warn.text = str(chk.get("error", "Belum dapat mengambil side job bus."))
+		warn.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		warn.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		warn.add_theme_font_size_override("font_size", 13)
+		warn.add_theme_color_override("font_color", UIThemeHelper.COL_DANGER)
+		_bus_modal_content.add_child(warn)
+
+	for r_data: Dictionary in NusantaraMapData.BUS_ROUTES:
+		var rid := str(r_data["id"])
+		var bay_n := int(r_data["bay"])
+		var r_col: Color = r_data["color"] as Color
+		var stops_arr: Array = r_data["stops"] as Array
+		var reward := int(r_data["reward"])
+
+		var card := PanelContainer.new()
+		card.add_theme_stylebox_override("panel", UIThemeHelper.make_panel_style(UIThemeHelper.COL_CARD, r_col, 12, 2))
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 10)
+		card.add_child(row)
+
+		var info_v := VBoxContainer.new()
+		info_v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		info_v.add_theme_constant_override("separation", 2)
+
+		var nm := Label.new()
+		nm.text = "%s  (Halte Terminal %d)" % [str(r_data["name"]), bay_n]
+		nm.add_theme_font_size_override("font_size", 15)
+		nm.add_theme_color_override("font_color", r_col)
+		info_v.add_child(nm)
+
+		var stop_names: Array[String] = []
+		for s_item: Variant in stops_arr:
+			stop_names.append(str((s_item as Dictionary)["label"]).replace("Halte ", ""))
+		var desc := Label.new()
+		desc.text = "%d Halte + kembali ke Terminal %d  •  Upah: %s\nJalur: %s" % [stops_arr.size(), bay_n, GameManager.format_rupiah(reward), " → ".join(stop_names)]
+		desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		desc.add_theme_font_size_override("font_size", 11)
+		desc.add_theme_color_override("font_color", UIThemeHelper.COL_TEXT_MUTED)
+		info_v.add_child(desc)
+		row.add_child(info_v)
+
+		var pick_btn := Button.new()
+		pick_btn.text = "PILIH RUTE"
+		pick_btn.custom_minimum_size = Vector2(118, 46)
+		pick_btn.disabled = not can_take
+		UIThemeHelper.style_button(pick_btn, can_take)
+		var cap_rid := rid
+		var cap_bay_pos: Vector3 = r_data["bay_center"] as Vector3
+		var cap_bay := bay_n
+		pick_btn.pressed.connect(func() -> void:
+			AudioManager.play_ui_click()
+			var res: Dictionary = RoleplayManager.prepare_bus_route_pickup(cap_rid)
+			if bool(res.get("ok", false)):
+				_gps_active = true
+				_gps_target = cap_bay_pos
+				_gps_label = "Halte Terminal %d" % cap_bay
+				_gps_poi_id = "terminal_bus"
+				_close_overlays()
+				_show_toast("Ambil salah satu bus di Parkiran Halte Terminal %d!" % cap_bay)
+			else:
+				_bus_modal_feedback.add_theme_color_override("font_color", UIThemeHelper.COL_DANGER)
+				_bus_modal_feedback.text = str(res.get("error", "Gagal memilih rute bus."))
+		)
+		row.add_child(pick_btn)
+		_bus_modal_content.add_child(card)
+
+# ===================== DEPO SWEEPER: PILIHAN RUTE (TANPA HALTE & TANPA TIMER) =====================
+
+func _build_sweeper_status_card() -> void:
+	_sweeper_status_card = PanelContainer.new()
+	_sweeper_status_card.name = "SweeperStatusCard"
+	_sweeper_status_card.visible = false
+	_sweeper_status_card.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_sweeper_status_card.anchors_preset = Control.PRESET_TOP_WIDE
+	_sweeper_status_card.anchor_left = 0.5
+	_sweeper_status_card.anchor_right = 0.5
+	_sweeper_status_card.anchor_top = 0.0
+	_sweeper_status_card.anchor_bottom = 0.0
+	_sweeper_status_card.offset_left = -210.0
+	_sweeper_status_card.offset_right = 210.0
+	_sweeper_status_card.offset_top = 112.0
+	_sweeper_status_card.offset_bottom = 214.0
+	var sb := UIThemeHelper.make_panel_style(Color(0.04, 0.09, 0.08, 0.92), Color(0.14, 0.88, 0.56), 14, 2)
+	sb.content_margin_left = 12
+	sb.content_margin_right = 12
+	sb.content_margin_top = 8
+	sb.content_margin_bottom = 8
+	_sweeper_status_card.add_theme_stylebox_override("panel", sb)
+
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 3)
+	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_sweeper_status_card.add_child(v)
+
+	var top_row := HBoxContainer.new()
+	top_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_sweeper_st_title_lbl = Label.new()
+	_sweeper_st_title_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_sweeper_st_title_lbl.add_theme_font_size_override("font_size", 13)
+	_sweeper_st_title_lbl.add_theme_color_override("font_color", UIThemeHelper.COL_EMERALD)
+	top_row.add_child(_sweeper_st_title_lbl)
+
+	_sweeper_st_badge_lbl = Label.new()
+	_sweeper_st_badge_lbl.add_theme_font_size_override("font_size", 14)
+	_sweeper_st_badge_lbl.add_theme_color_override("font_color", Color.WHITE)
+	top_row.add_child(_sweeper_st_badge_lbl)
+	v.add_child(top_row)
+
+	_sweeper_st_point_lbl = Label.new()
+	_sweeper_st_point_lbl.add_theme_font_size_override("font_size", 14)
+	_sweeper_st_point_lbl.add_theme_color_override("font_color", Color(0.95, 0.99, 0.97))
+	v.add_child(_sweeper_st_point_lbl)
+
+	_sweeper_st_bar = ProgressBar.new()
+	_sweeper_st_bar.min_value = 0.0
+	_sweeper_st_bar.max_value = 1.0
+	_sweeper_st_bar.value = 0.0
+	_sweeper_st_bar.show_percentage = false
+	_sweeper_st_bar.custom_minimum_size = Vector2(0, 8)
+	_sweeper_st_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	v.add_child(_sweeper_st_bar)
+
+	_sweeper_st_hint_lbl = Label.new()
+	_sweeper_st_hint_lbl.add_theme_font_size_override("font_size", 11)
+	_sweeper_st_hint_lbl.add_theme_color_override("font_color", Color(0.76, 0.88, 0.84))
+	_sweeper_st_hint_lbl.text = "Langsung lewati titik jalan (tanpa tunggu) • Keluar = gagal"
+	v.add_child(_sweeper_st_hint_lbl)
+
+	add_child(_sweeper_status_card)
+
+func _on_sweeper_job_updated(state: Dictionary) -> void:
+	if _sweeper_status_card == null:
+		return
+	if state.is_empty():
+		_sweeper_status_card.visible = false
+		return
+
+	var status := str(state.get("status", ""))
+	var r_short := str(state.get("short_name", "Rute Sweeper"))
+	var r_col_v: Variant = state.get("color", Color(0.14, 0.88, 0.56))
+	var r_col: Color = r_col_v as Color if r_col_v is Color else Color(0.14, 0.88, 0.56)
+
+	if _bus_countdown_card != null:
+		_bus_countdown_card.visible = false
+	_sweeper_status_card.visible = true
+	if status == "pending_pickup":
+		var bay_n := int(state.get("bay", 1))
+		_sweeper_st_title_lbl.text = "%s • PENUGASAN SWEEPER" % r_short.to_upper()
+		_sweeper_st_title_lbl.add_theme_color_override("font_color", r_col)
+		_sweeper_st_badge_lbl.text = "JALUR %d" % bay_n
+		_sweeper_st_point_lbl.text = str(state.get("current_label", "Ambil Sweeper di Parkiran Khusus"))
+		_sweeper_st_bar.visible = false
+		_sweeper_st_hint_lbl.text = "Naiki salah satu dari 3 kendaraan Sweeper di Parkiran Jalur %d" % bay_n
+	else:
+		var stop_idx := int(state.get("stop_index", 0))
+		var total_s := maxi(1, int(state.get("total_stops", 7)))
+		var point_lbl := str(state.get("current_label", "Titik Jalan"))
+		_sweeper_st_title_lbl.text = "%s • TITIK %d/%d" % [r_short.to_upper(), stop_idx + 1, total_s]
+		_sweeper_st_title_lbl.add_theme_color_override("font_color", r_col)
+		_sweeper_st_badge_lbl.text = "SELESAI %d/%d" % [stop_idx, total_s]
+		_sweeper_st_point_lbl.text = point_lbl
+		_sweeper_st_bar.visible = true
+		_sweeper_st_bar.max_value = float(total_s)
+		_sweeper_st_bar.value = float(stop_idx)
+		_sweeper_st_hint_lbl.text = "Langsung lewati titik jalan (tanpa halte/timer) • Keluar = GAGAL"
+
+	var sb := UIThemeHelper.make_panel_style(Color(0.04, 0.09, 0.08, 0.92), r_col, 14, 2)
+	sb.content_margin_left = 12
+	sb.content_margin_right = 12
+	sb.content_margin_top = 8
+	sb.content_margin_bottom = 8
+	_sweeper_status_card.add_theme_stylebox_override("panel", sb)
+
+func _on_sweeper_job_failed(reason: String) -> void:
+	if _sweeper_status_card != null:
+		_sweeper_status_card.visible = false
+	_show_toast("Side Job Sweeper Gagal!")
+	_close_overlays()
+	dim_overlay.visible = true
+	info_title_lbl.text = "SIDE JOB SWEEPER GAGAL"
+	info_body_lbl.text = reason if not reason.is_empty() else "Anda keluar dari kendaraan Sweeper sebelum rute selesai. Kendaraan telah dikembalikan ke depo."
+	info_popup.visible = true
+
+func _open_sweeper_depot_modal() -> void:
+	_close_overlays()
+	if _sweeper_depot_modal == null:
+		_build_sweeper_depot_modal()
+	if _sweeper_modal_feedback != null:
+		_sweeper_modal_feedback.text = ""
+	_refresh_sweeper_depot_modal()
+	dim_overlay.visible = true
+	_sweeper_depot_modal.visible = true
+
+func _build_sweeper_depot_modal() -> void:
+	_sweeper_depot_modal = PanelContainer.new()
+	_sweeper_depot_modal.name = "SweeperDepotModal"
+	_sweeper_depot_modal.visible = false
+	_sweeper_depot_modal.custom_minimum_size = Vector2(620, 470)
+	_sweeper_depot_modal.anchors_preset = Control.PRESET_CENTER
+	_sweeper_depot_modal.anchor_left = 0.5
+	_sweeper_depot_modal.anchor_top = 0.5
+	_sweeper_depot_modal.anchor_right = 0.5
+	_sweeper_depot_modal.anchor_bottom = 0.5
+	_sweeper_depot_modal.offset_left = -310.0
+	_sweeper_depot_modal.offset_top = -235.0
+	_sweeper_depot_modal.offset_right = 310.0
+	_sweeper_depot_modal.offset_bottom = 235.0
+	_sweeper_depot_modal.add_theme_stylebox_override("panel", UIThemeHelper.make_panel_style(UIThemeHelper.COL_PANEL, Color(0.14, 0.88, 0.56), 18, 2))
+
+	var mv := VBoxContainer.new()
+	mv.add_theme_constant_override("separation", 8)
+	_sweeper_depot_modal.add_child(mv)
+
+	var title := Label.new()
+	title.text = "DEPO SWEEPER UTAMA NUSANTARA — PILIH RUTE"
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	title.add_theme_font_size_override("font_size", 19)
+	title.add_theme_color_override("font_color", UIThemeHelper.COL_EMERALD)
+	mv.add_child(title)
+
+	var sub := Label.new()
+	sub.text = "Ambil kendaraan di Parkiran Khusus Sweeper (3 jalur, 3 unit/jalur). Tanpa halte & tanpa hitung mundur — keluar kendaraan = gagal!"
+	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	sub.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	sub.add_theme_font_size_override("font_size", 12)
+	sub.add_theme_color_override("font_color", Color(0.80, 0.90, 0.86))
+	mv.add_child(sub)
+
+	var scroll := ScrollContainer.new()
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	mv.add_child(scroll)
+
+	_sweeper_modal_content = VBoxContainer.new()
+	_sweeper_modal_content.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_sweeper_modal_content.add_theme_constant_override("separation", 8)
+	scroll.add_child(_sweeper_modal_content)
+
+	_sweeper_modal_feedback = Label.new()
+	_sweeper_modal_feedback.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_sweeper_modal_feedback.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_sweeper_modal_feedback.add_theme_font_size_override("font_size", 13)
+	mv.add_child(_sweeper_modal_feedback)
+
+	var close_btn := Button.new()
+	close_btn.text = "TUTUP"
+	UIThemeHelper.style_button(close_btn, false, true)
+	close_btn.pressed.connect(func() -> void:
+		AudioManager.play_ui_click()
+		_close_overlays()
+	)
+	mv.add_child(close_btn)
+	add_child(_sweeper_depot_modal)
+
+func _refresh_sweeper_depot_modal() -> void:
+	if _sweeper_modal_content == null:
+		return
+	for c: Node in _sweeper_modal_content.get_children():
+		c.queue_free()
+
+	var chk: Dictionary = RoleplayManager.can_take_job("sweeper")
+	var can_take := bool(chk.get("ok", false))
+	if not can_take:
+		var warn := Label.new()
+		warn.text = str(chk.get("error", "Belum dapat mengambil side job sweeper."))
+		warn.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		warn.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		warn.add_theme_font_size_override("font_size", 13)
+		warn.add_theme_color_override("font_color", UIThemeHelper.COL_DANGER)
+		_sweeper_modal_content.add_child(warn)
+
+	for r_data: Dictionary in NusantaraMapData.SWEEPER_ROUTES:
+		var rid := str(r_data["id"])
+		var bay_n := int(r_data["bay"])
+		var r_col: Color = r_data["color"] as Color
+		var stops_arr: Array = r_data["stops"] as Array
+		var reward := int(r_data["reward"])
+
+		var card := PanelContainer.new()
+		card.add_theme_stylebox_override("panel", UIThemeHelper.make_panel_style(UIThemeHelper.COL_CARD, r_col, 12, 2))
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 10)
+		card.add_child(row)
+
+		var info_v := VBoxContainer.new()
+		info_v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		info_v.add_theme_constant_override("separation", 2)
+
+		var nm := Label.new()
+		nm.text = "%s  (Jalur Parkir %d)" % [str(r_data["name"]), bay_n]
+		nm.add_theme_font_size_override("font_size", 15)
+		nm.add_theme_color_override("font_color", r_col)
+		info_v.add_child(nm)
+
+		var stop_names: Array[String] = []
+		for s_item: Variant in stops_arr:
+			stop_names.append(str((s_item as Dictionary)["label"]).replace("Jl. ", ""))
+		var desc := Label.new()
+		desc.text = "%d Titik Jalan + kembali ke Depo %d  •  Upah: %s\nJalur: %s" % [stops_arr.size(), bay_n, GameManager.format_rupiah(reward), " → ".join(stop_names)]
+		desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		desc.add_theme_font_size_override("font_size", 11)
+		desc.add_theme_color_override("font_color", UIThemeHelper.COL_TEXT_MUTED)
+		info_v.add_child(desc)
+		row.add_child(info_v)
+
+		var pick_btn := Button.new()
+		pick_btn.text = "PILIH RUTE"
+		pick_btn.custom_minimum_size = Vector2(118, 46)
+		pick_btn.disabled = not can_take
+		UIThemeHelper.style_button(pick_btn, can_take)
+		var cap_rid := rid
+		var cap_bay_pos: Vector3 = r_data["bay_center"] as Vector3
+		var cap_bay := bay_n
+		pick_btn.pressed.connect(func() -> void:
+			AudioManager.play_ui_click()
+			var res: Dictionary = RoleplayManager.prepare_sweeper_route_pickup(cap_rid)
+			if bool(res.get("ok", false)):
+				_gps_active = true
+				_gps_target = cap_bay_pos
+				_gps_label = "Parkiran Sweeper %d" % cap_bay
+				_gps_poi_id = "depo_sweeper"
+				_close_overlays()
+				_show_toast("Ambil salah satu Sweeper di Parkiran Jalur %d!" % cap_bay)
+			else:
+				_sweeper_modal_feedback.add_theme_color_override("font_color", UIThemeHelper.COL_DANGER)
+				_sweeper_modal_feedback.text = str(res.get("error", "Gagal memilih rute sweeper."))
+		)
+		row.add_child(pick_btn)
+		_sweeper_modal_content.add_child(card)
+
+
+

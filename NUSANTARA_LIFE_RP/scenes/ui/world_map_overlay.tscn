@@ -1,0 +1,277 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/ui/world_map_overlay.gd" id="1_map_ov"]
+
+[node name="WorldMapOverlay" type="Control"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+script = ExtResource("1_map_ov")
+
+[node name="Backdrop" type="ColorRect" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+color = Color(0.02, 0.03, 0.06, 0.88)
+
+[node name="FramePanel" type="PanelContainer" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = 18.0
+offset_top = 16.0
+offset_right = -18.0
+offset_bottom = -16.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="Margin" type="MarginContainer" parent="FramePanel"]
+layout_mode = 2
+theme_override_constants/margin_left = 14
+theme_override_constants/margin_top = 12
+theme_override_constants/margin_right = 14
+theme_override_constants/margin_bottom = 12
+
+[node name="RootVBox" type="VBoxContainer" parent="FramePanel/Margin"]
+layout_mode = 2
+theme_override_constants/separation = 10
+
+[node name="HeaderRow" type="HBoxContainer" parent="FramePanel/Margin/RootVBox"]
+layout_mode = 2
+theme_override_constants/separation = 12
+
+[node name="TitleCol" type="VBoxContainer" parent="FramePanel/Margin/RootVBox/HeaderRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+
+[node name="TitleLabel" type="Label" parent="FramePanel/Margin/RootVBox/HeaderRow/TitleCol"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.960784, 0.619608, 0.0431373, 1)
+theme_override_font_sizes/font_size = 22
+text = "PETA KOTA NUSANTARA — 5 DISTRIK, BIOMA & TRANSIT"
+
+[node name="GpsStatusLabel" type="Label" parent="FramePanel/Margin/RootVBox/HeaderRow/TitleCol"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.74, 0.8, 0.88, 1)
+theme_override_font_sizes/font_size = 13
+text = "Geser 1 jari untuk lihat kota, cubit 2 jari untuk zoom, ketuk titik untuk GPS"
+
+[node name="BtnClearTopGps" type="Button" parent="FramePanel/Margin/RootVBox/HeaderRow"]
+visible = false
+custom_minimum_size = Vector2(132, 44)
+layout_mode = 2
+theme_override_font_sizes/font_size = 14
+text = "HAPUS GPS"
+
+[node name="BtnClose" type="Button" parent="FramePanel/Margin/RootVBox/HeaderRow"]
+custom_minimum_size = Vector2(118, 44)
+layout_mode = 2
+theme_override_font_sizes/font_size = 15
+text = "TUTUP"
+
+[node name="BodyHBox" type="HBoxContainer" parent="FramePanel/Margin/RootVBox"]
+layout_mode = 2
+size_flags_vertical = 3
+theme_override_constants/separation = 12
+
+[node name="MapPanel" type="PanelContainer" parent="FramePanel/Margin/RootVBox/BodyHBox"]
+clip_contents = true
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+
+[node name="MapCanvas" type="Control" parent="FramePanel/Margin/RootVBox/BodyHBox/MapPanel"]
+clip_contents = true
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+
+[node name="LegendOverlay" type="MarginContainer" parent="FramePanel/Margin/RootVBox/BodyHBox/MapPanel"]
+layout_mode = 2
+size_flags_horizontal = 0
+size_flags_vertical = 8
+mouse_filter = 2
+theme_override_constants/margin_left = 10
+theme_override_constants/margin_bottom = 10
+
+[node name="LegendCard" type="PanelContainer" parent="FramePanel/Margin/RootVBox/BodyHBox/MapPanel/LegendOverlay"]
+layout_mode = 2
+mouse_filter = 2
+
+[node name="LegendMargin" type="MarginContainer" parent="FramePanel/Margin/RootVBox/BodyHBox/MapPanel/LegendOverlay/LegendCard"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/margin_left = 9
+theme_override_constants/margin_top = 6
+theme_override_constants/margin_right = 9
+theme_override_constants/margin_bottom = 6
+
+[node name="LegendLabel" type="Label" parent="FramePanel/Margin/RootVBox/BodyHBox/MapPanel/LegendOverlay/LegendCard/LegendMargin"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.90, 0.94, 0.99, 0.95)
+theme_override_font_sizes/font_size = 11
+text = "Anda: Emas  •  GPS: Cyan  •  Misi: Hijau  •  Warga: Biru
+Rute Bus: R1 Emas (6) • R2 Biru (8) • R3 Oranye (10)
+Rute Sweeper: S1/S2/S3 Hijau (6/8/10 Titik • Tanpa Halte/Timer)
+TB: Terminal Bus  SW: Depo Sweeper  H: Halte (24)  ID: Balaikota/KTP
++: RS  P: Polres  $: Bank  F: SPBU  J: Taksi/Job  W: Bengkel
+TM: Taman Kota  DL: Dealer  PK: Pakaian  PR: Properti  TP: Kurir
+S: Toko  WP: Warung Pantai  M: Mall  G: Hotel  R: Resto  RS: Resort  DS: Desa  GP: Gunung  SG: Senjata"
+
+[node name="MapControls" type="HBoxContainer" parent="FramePanel/Margin/RootVBox/BodyHBox/MapPanel"]
+layout_mode = 2
+size_flags_horizontal = 8
+size_flags_vertical = 8
+theme_override_constants/separation = 8
+
+[node name="BtnZoomIn" type="Button" parent="FramePanel/Margin/RootVBox/BodyHBox/MapPanel/MapControls"]
+custom_minimum_size = Vector2(48, 44)
+layout_mode = 2
+theme_override_font_sizes/font_size = 20
+text = "+"
+
+[node name="BtnZoomOut" type="Button" parent="FramePanel/Margin/RootVBox/BodyHBox/MapPanel/MapControls"]
+custom_minimum_size = Vector2(48, 44)
+layout_mode = 2
+theme_override_font_sizes/font_size = 20
+text = "−"
+
+[node name="BtnFocusPlayer" type="Button" parent="FramePanel/Margin/RootVBox/BodyHBox/MapPanel/MapControls"]
+custom_minimum_size = Vector2(138, 44)
+layout_mode = 2
+theme_override_font_sizes/font_size = 13
+text = "FOKUS PEMAIN"
+
+[node name="BtnFitCity" type="Button" parent="FramePanel/Margin/RootVBox/BodyHBox/MapPanel/MapControls"]
+custom_minimum_size = Vector2(116, 44)
+layout_mode = 2
+theme_override_font_sizes/font_size = 13
+text = "LIHAT KOTA"
+
+[node name="SidebarPanel" type="PanelContainer" parent="FramePanel/Margin/RootVBox/BodyHBox"]
+custom_minimum_size = Vector2(368, 0)
+layout_mode = 2
+size_flags_vertical = 3
+
+[node name="SideMargin" type="MarginContainer" parent="FramePanel/Margin/RootVBox/BodyHBox/SidebarPanel"]
+layout_mode = 2
+theme_override_constants/margin_left = 10
+theme_override_constants/margin_top = 10
+theme_override_constants/margin_right = 10
+theme_override_constants/margin_bottom = 10
+
+[node name="SideVBox" type="VBoxContainer" parent="FramePanel/Margin/RootVBox/BodyHBox/SidebarPanel/SideMargin"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="FilterRow" type="HBoxContainer" parent="FramePanel/Margin/RootVBox/BodyHBox/SidebarPanel/SideMargin/SideVBox"]
+layout_mode = 2
+theme_override_constants/separation = 6
+
+[node name="BtnFilterAll" type="Button" parent="FramePanel/Margin/RootVBox/BodyHBox/SidebarPanel/SideMargin/SideVBox/FilterRow"]
+custom_minimum_size = Vector2(0, 42)
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_font_sizes/font_size = 12
+text = "SEMUA"
+
+[node name="BtnFilterService" type="Button" parent="FramePanel/Margin/RootVBox/BodyHBox/SidebarPanel/SideMargin/SideVBox/FilterRow"]
+custom_minimum_size = Vector2(0, 42)
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_font_sizes/font_size = 12
+text = "LAYANAN"
+
+[node name="BtnFilterJob" type="Button" parent="FramePanel/Margin/RootVBox/BodyHBox/SidebarPanel/SideMargin/SideVBox/FilterRow"]
+custom_minimum_size = Vector2(0, 42)
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_font_sizes/font_size = 12
+text = "KERJA"
+
+[node name="BtnFilterBus" type="Button" parent="FramePanel/Margin/RootVBox/BodyHBox/SidebarPanel/SideMargin/SideVBox/FilterRow"]
+custom_minimum_size = Vector2(0, 42)
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_font_sizes/font_size = 12
+text = "BUS"
+
+[node name="BtnFilterCity" type="Button" parent="FramePanel/Margin/RootVBox/BodyHBox/SidebarPanel/SideMargin/SideVBox/FilterRow"]
+custom_minimum_size = Vector2(0, 42)
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_font_sizes/font_size = 12
+text = "KOTA"
+
+[node name="PoiScroll" type="ScrollContainer" parent="FramePanel/Margin/RootVBox/BodyHBox/SidebarPanel/SideMargin/SideVBox"]
+layout_mode = 2
+size_flags_vertical = 3
+
+[node name="PoiListVBox" type="VBoxContainer" parent="FramePanel/Margin/RootVBox/BodyHBox/SidebarPanel/SideMargin/SideVBox/PoiScroll"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 6
+
+[node name="DetailCard" type="PanelContainer" parent="FramePanel/Margin/RootVBox/BodyHBox/SidebarPanel/SideMargin/SideVBox"]
+layout_mode = 2
+
+[node name="DetailMargin" type="MarginContainer" parent="FramePanel/Margin/RootVBox/BodyHBox/SidebarPanel/SideMargin/SideVBox/DetailCard"]
+layout_mode = 2
+theme_override_constants/margin_left = 10
+theme_override_constants/margin_top = 8
+theme_override_constants/margin_right = 10
+theme_override_constants/margin_bottom = 8
+
+[node name="DetailVBox" type="VBoxContainer" parent="FramePanel/Margin/RootVBox/BodyHBox/SidebarPanel/SideMargin/SideVBox/DetailCard/DetailMargin"]
+layout_mode = 2
+theme_override_constants/separation = 4
+
+[node name="DetailTitle" type="Label" parent="FramePanel/Margin/RootVBox/BodyHBox/SidebarPanel/SideMargin/SideVBox/DetailCard/DetailMargin/DetailVBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.960784, 0.619608, 0.0431373, 1)
+theme_override_font_sizes/font_size = 15
+text = "RUMAH SAKIT NUSANTARA"
+
+[node name="DetailMeta" type="Label" parent="FramePanel/Margin/RootVBox/BodyHBox/SidebarPanel/SideMargin/SideVBox/DetailCard/DetailMargin/DetailVBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.68, 0.84, 0.96, 1)
+theme_override_font_sizes/font_size = 12
+text = "DOWNTOWN TIMUR • 42 meter"
+
+[node name="DetailDesc" type="Label" parent="FramePanel/Margin/RootVBox/BodyHBox/SidebarPanel/SideMargin/SideVBox/DetailCard/DetailMargin/DetailVBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.86, 0.9, 0.95, 1)
+theme_override_font_sizes/font_size = 12
+text = "Keterangan lokasi..."
+autowrap_mode = 3
+
+[node name="DetailHint" type="Label" parent="FramePanel/Margin/RootVBox/BodyHBox/SidebarPanel/SideMargin/SideVBox/DetailCard/DetailMargin/DetailVBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.14, 0.86, 0.60, 1)
+theme_override_font_sizes/font_size = 12
+text = "Info layanan / upah pekerjaan"
+autowrap_mode = 3
+
+[node name="DetailBtns" type="HBoxContainer" parent="FramePanel/Margin/RootVBox/BodyHBox/SidebarPanel/SideMargin/SideVBox/DetailCard/DetailMargin/DetailVBox"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="BtnFocusPoi" type="Button" parent="FramePanel/Margin/RootVBox/BodyHBox/SidebarPanel/SideMargin/SideVBox/DetailCard/DetailMargin/DetailVBox/DetailBtns"]
+custom_minimum_size = Vector2(110, 42)
+layout_mode = 2
+theme_override_font_sizes/font_size = 13
+text = "FOKUS PETA"
+
+[node name="BtnToggleGps" type="Button" parent="FramePanel/Margin/RootVBox/BodyHBox/SidebarPanel/SideMargin/SideVBox/DetailCard/DetailMargin/DetailVBox/DetailBtns"]
+custom_minimum_size = Vector2(0, 42)
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_font_sizes/font_size = 13
+text = "PASANG GPS KE SINI"

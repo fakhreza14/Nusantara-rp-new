@@ -1,0 +1,121 @@
+name: Build Godot Native (Android APK & Windows EXE)
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main, master ]
+    paths:
+      - "NUSANTARA_LIFE_RP/**"
+      - ".github/workflows/build-godot-native.yml"
+
+env:
+  GODOT_VERSION: "4.3"
+  GODOT_RELEASE: "4.3-stable"
+  PROJECT_DIR: "NUSANTARA_LIFE_RP"
+
+jobs:
+  build-android:
+    name: Build Android APK (Native)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Configure preinstalled Android SDK & components
+        run: |
+          SDK_DIR="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          echo "ANDROID_HOME=${SDK_DIR}" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=${SDK_DIR}" >> "$GITHUB_ENV"
+          SDKMGR="$(command -v sdkmanager || echo "${SDK_DIR}/cmdline-tools/latest/bin/sdkmanager")"
+          echo "Using sdkmanager: ${SDKMGR}"
+          (set +o pipefail; yes | "${SDKMGR}" --licenses >/dev/null 2>&1 || true)
+          (set +o pipefail; yes | "${SDKMGR}" "platform-tools" "platforms;android-34" "build-tools;34.0.0")
+          test -d "${SDK_DIR}/platforms/android-34"
+          test -d "${SDK_DIR}/build-tools/34.0.0"
+          ls -la "${SDK_DIR}/platforms" "${SDK_DIR}/build-tools"
+
+      - name: Download Godot 4.3 & Export Templates
+        run: |
+          wget -q https://github.com/godotengine/godot/releases/download/${GODOT_RELEASE}/Godot_v${GODOT_RELEASE}_linux.x86_64.zip
+          unzip -q Godot_v${GODOT_RELEASE}_linux.x86_64.zip
+          mv Godot_v${GODOT_RELEASE}_linux.x86_64 /usr/local/bin/godot
+          chmod +x /usr/local/bin/godot
+
+          wget -q https://github.com/godotengine/godot/releases/download/${GODOT_RELEASE}/Godot_v${GODOT_RELEASE}_export_templates.tpz
+          mkdir -p ~/.local/share/godot/export_templates/${GODOT_VERSION}.stable
+          unzip -q Godot_v${GODOT_RELEASE}_export_templates.tpz
+          mv templates/* ~/.local/share/godot/export_templates/${GODOT_VERSION}.stable/
+          rm -rf templates Godot_v${GODOT_RELEASE}_*.zip Godot_v${GODOT_RELEASE}_*.tpz
+
+      - name: Generate debug keystore & configure Godot Android settings
+        run: |
+          mkdir -p ~/.android ~/.config/godot
+          if [ ! -f ~/.android/debug.keystore ]; then
+            keytool -keyalg RSA -genkeypair -alias androiddebugkey -keypass android \
+              -keystore ~/.android/debug.keystore -storepass android \
+              -dname "CN=Android Debug,O=Android,C=US" -validity 9999 -keysize 2048
+          fi
+          cat <<EOF > ~/.config/godot/editor_settings-4.3.tres
+          [gd_resource type="EditorSettings" format=3]
+
+          [resource]
+          export/android/java_sdk_path = "${JAVA_HOME}"
+          export/android/android_sdk_path = "${ANDROID_HOME}"
+          export/android/debug_keystore = "${HOME}/.android/debug.keystore"
+          export/android/debug_keystore_user = "androiddebugkey"
+          export/android/debug_keystore_pass = "android"
+          EOF
+
+      - name: Import assets & export Android APK
+        run: |
+          mkdir -p ${PROJECT_DIR}/builds
+          godot --headless --path ${PROJECT_DIR} --import --quit
+          godot --headless --path ${PROJECT_DIR} --export-debug "Android" builds/NusantaraLifeRP_v2.apk
+          ls -lh ${PROJECT_DIR}/builds/
+
+      - name: Upload Android APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: NusantaraLifeRP-Android-APK
+          path: NUSANTARA_LIFE_RP/builds/NusantaraLifeRP_v2.apk
+          retention-days: 30
+
+  build-windows:
+    name: Build Windows EXE (Native)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Download Godot 4.3 & Export Templates
+        run: |
+          wget -q https://github.com/godotengine/godot/releases/download/${GODOT_RELEASE}/Godot_v${GODOT_RELEASE}_linux.x86_64.zip
+          unzip -q Godot_v${GODOT_RELEASE}_linux.x86_64.zip
+          mv Godot_v${GODOT_RELEASE}_linux.x86_64 /usr/local/bin/godot
+          chmod +x /usr/local/bin/godot
+
+          wget -q https://github.com/godotengine/godot/releases/download/${GODOT_RELEASE}/Godot_v${GODOT_RELEASE}_export_templates.tpz
+          mkdir -p ~/.local/share/godot/export_templates/${GODOT_VERSION}.stable
+          unzip -q Godot_v${GODOT_RELEASE}_export_templates.tpz
+          mv templates/* ~/.local/share/godot/export_templates/${GODOT_VERSION}.stable/
+          rm -rf templates Godot_v${GODOT_RELEASE}_*.zip Godot_v${GODOT_RELEASE}_*.tpz
+
+      - name: Import assets & export Windows EXE
+        run: |
+          mkdir -p ${PROJECT_DIR}/builds
+          godot --headless --path ${PROJECT_DIR} --import --quit
+          godot --headless --path ${PROJECT_DIR} --export-release "Windows Desktop" builds/NusantaraLifeRP_v2.exe
+          ls -lh ${PROJECT_DIR}/builds/
+
+      - name: Upload Windows EXE artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: NusantaraLifeRP-Windows-EXE
+          path: NUSANTARA_LIFE_RP/builds/NusantaraLifeRP_v2.exe
+          retention-days: 30

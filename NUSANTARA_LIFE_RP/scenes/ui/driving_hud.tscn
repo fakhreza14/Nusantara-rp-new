@@ -1,0 +1,236 @@
+[gd_scene load_steps=5 format=3]
+
+[ext_resource type="Script" path="res://scripts/ui/driving_hud.gd" id="1_drv"]
+[ext_resource type="Script" path="res://scripts/ui/touch_pedal_button.gd" id="2_pad"]
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_rpm_bg"]
+bg_color = Color(0.08, 0.11, 0.17, 1)
+corner_radius_top_left = 4
+corner_radius_top_right = 4
+corner_radius_bottom_right = 4
+corner_radius_bottom_left = 4
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_rpm_fill"]
+bg_color = Color(0.960784, 0.619608, 0.0431373, 1)
+corner_radius_top_left = 4
+corner_radius_top_right = 4
+corner_radius_bottom_right = 4
+corner_radius_bottom_left = 4
+
+[node name="DrivingHUD" type="Control"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+script = ExtResource("1_drv")
+
+[node name="DriveCameraSwipeZone" type="Control" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_top = 110.0
+offset_bottom = -280.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="SteerLeftBtn" type="PanelContainer" parent="."]
+custom_minimum_size = Vector2(178, 162)
+layout_mode = 1
+anchors_preset = 2
+anchor_top = 1.0
+anchor_bottom = 1.0
+offset_left = 34.0
+offset_top = -200.0
+offset_right = 212.0
+offset_bottom = -38.0
+grow_vertical = 0
+script = ExtResource("2_pad")
+label_text = "◀ KIRI"
+accent_color = Color(0.24, 0.64, 0.96, 1)
+
+[node name="SteerRightBtn" type="PanelContainer" parent="."]
+custom_minimum_size = Vector2(178, 162)
+layout_mode = 1
+anchors_preset = 2
+anchor_top = 1.0
+anchor_bottom = 1.0
+offset_left = 228.0
+offset_top = -200.0
+offset_right = 406.0
+offset_bottom = -38.0
+grow_vertical = 0
+script = ExtResource("2_pad")
+label_text = "KANAN ▶"
+accent_color = Color(0.24, 0.64, 0.96, 1)
+
+[node name="BrakeBtn" type="PanelContainer" parent="."]
+custom_minimum_size = Vector2(172, 168)
+layout_mode = 1
+anchors_preset = 3
+anchor_left = 1.0
+anchor_top = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = -406.0
+offset_top = -206.0
+offset_right = -234.0
+offset_bottom = -38.0
+grow_horizontal = 0
+grow_vertical = 0
+script = ExtResource("2_pad")
+label_text = "REM /\nMUNDUR"
+accent_color = Color(0.88, 0.24, 0.28, 1)
+
+[node name="GasBtn" type="PanelContainer" parent="."]
+custom_minimum_size = Vector2(180, 218)
+layout_mode = 1
+anchors_preset = 3
+anchor_left = 1.0
+anchor_top = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = -214.0
+offset_top = -256.0
+offset_right = -34.0
+offset_bottom = -38.0
+grow_horizontal = 0
+grow_vertical = 0
+script = ExtResource("2_pad")
+label_text = "GAS"
+accent_color = Color(0.06, 0.73, 0.51, 1)
+
+[node name="SpeedoPanel" type="PanelContainer" parent="."]
+custom_minimum_size = Vector2(320, 146)
+layout_mode = 1
+anchors_preset = 7
+anchor_left = 0.5
+anchor_top = 1.0
+anchor_right = 0.5
+anchor_bottom = 1.0
+offset_left = -160.0
+offset_top = -178.0
+offset_right = 160.0
+offset_bottom = -32.0
+grow_horizontal = 2
+grow_vertical = 0
+
+[node name="VBox" type="VBoxContainer" parent="SpeedoPanel"]
+layout_mode = 2
+theme_override_constants/separation = 6
+
+[node name="VehicleNameLabel" type="Label" parent="SpeedoPanel/VBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.75, 0.8, 0.88, 1)
+theme_override_font_sizes/font_size = 15
+text = "Sedan Garuda S1"
+horizontal_alignment = 1
+
+[node name="MetricsRow" type="HBoxContainer" parent="SpeedoPanel/VBox"]
+layout_mode = 2
+theme_override_constants/separation = 14
+alignment = 1
+
+[node name="SpeedLabel" type="Label" parent="SpeedoPanel/VBox/MetricsRow"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.96, 0.97, 0.99, 1)
+theme_override_font_sizes/font_size = 30
+text = "0 KM/H"
+
+[node name="GearLabel" type="Label" parent="SpeedoPanel/VBox/MetricsRow"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.960784, 0.619608, 0.0431373, 1)
+theme_override_font_sizes/font_size = 30
+text = "N"
+
+[node name="RpmBar" type="ProgressBar" parent="SpeedoPanel/VBox"]
+custom_minimum_size = Vector2(0, 11)
+layout_mode = 2
+theme_override_styles/background = SubResource("StyleBoxFlat_rpm_bg")
+theme_override_styles/fill = SubResource("StyleBoxFlat_rpm_fill")
+value = 15.0
+show_percentage = false
+
+[node name="VehConditionLabel" type="Label" parent="SpeedoPanel/VBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.55, 0.88, 0.72, 1)
+theme_override_font_sizes/font_size = 13
+text = "Kondisi Mesin: 100%"
+horizontal_alignment = 1
+
+[node name="TopActions" type="HBoxContainer" parent="."]
+layout_mode = 1
+anchors_preset = 1
+anchor_left = 1.0
+anchor_right = 1.0
+offset_left = -590.0
+offset_top = 108.0
+offset_right = -24.0
+offset_bottom = 176.0
+grow_horizontal = 0
+theme_override_constants/separation = 10
+alignment = 2
+
+[node name="BtnLights" type="Button" parent="TopActions"]
+custom_minimum_size = Vector2(132, 62)
+layout_mode = 2
+theme_override_font_sizes/font_size = 17
+text = "LAMPU"
+
+[node name="BtnCamera" type="Button" parent="TopActions"]
+custom_minimum_size = Vector2(196, 62)
+layout_mode = 2
+theme_override_font_sizes/font_size = 17
+text = "KAMERA LUAR"
+
+[node name="BtnExitVehicle" type="Button" parent="TopActions"]
+custom_minimum_size = Vector2(182, 62)
+layout_mode = 2
+theme_override_font_sizes/font_size = 18
+text = "KELUAR"
+
+[node name="SubActions" type="HBoxContainer" parent="."]
+layout_mode = 1
+anchors_preset = 1
+anchor_left = 1.0
+anchor_right = 1.0
+offset_left = -640.0
+offset_top = 186.0
+offset_right = -24.0
+offset_bottom = 250.0
+grow_horizontal = 0
+theme_override_constants/separation = 8
+alignment = 2
+
+[node name="BtnTurnLeft" type="Button" parent="SubActions"]
+custom_minimum_size = Vector2(114, 62)
+layout_mode = 2
+theme_override_font_sizes/font_size = 15
+text = "◀ SEIN"
+
+[node name="BtnHazard" type="Button" parent="SubActions"]
+custom_minimum_size = Vector2(110, 62)
+layout_mode = 2
+theme_override_font_sizes/font_size = 15
+text = "▲ HZD"
+
+[node name="BtnTurnRight" type="Button" parent="SubActions"]
+custom_minimum_size = Vector2(114, 62)
+layout_mode = 2
+theme_override_font_sizes/font_size = 15
+text = "SEIN ▶"
+
+[node name="BtnDoors" type="Button" parent="SubActions"]
+custom_minimum_size = Vector2(112, 62)
+layout_mode = 2
+theme_override_font_sizes/font_size = 15
+text = "PINTU"
+
+[node name="BtnTrunk" type="Button" parent="SubActions"]
+custom_minimum_size = Vector2(118, 62)
+layout_mode = 2
+theme_override_font_sizes/font_size = 15
+text = "BAGASI"

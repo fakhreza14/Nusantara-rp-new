@@ -149,7 +149,6 @@ func set_mic_enabled(enabled: bool) -> void:
 	if not _mic_player.playing:
 		_mic_player.play()
 	emit_signal("mic_state_changed", true, false)
-	emit_signal("voice_feedback", "Mic AKTIF (%s)" % get_range_label())
 
 func is_peer_speaking(peer_id: int) -> bool:
 	if not _peer_streams.has(peer_id):

@@ -26,7 +26,7 @@ extends CanvasLayer
 @onready var district_time_lbl: Label = $TopBar/HBox/DistrictTimeLabel
 @onready var cash_lbl: Label = $TopBar/HBox/CashLabel
 @onready var fps_lbl: Label = $TopBar/HBox/FpsLabel
-@onready var btn_mic: Button = $TopBar/HBox/BtnMic
+@onready var btn_mic: NusantaraTouchPadButton = $TouchLayer/BtnMicPTT
 @onready var btn_chat: Button = $TopBar/HBox/BtnChat
 @onready var btn_inventory: Button = $TopBar/HBox/BtnInventory
 @onready var btn_roleplay: Button = $TopBar/HBox/BtnRoleplay
@@ -338,9 +338,8 @@ func _connect_controls() -> void:
 	btn_swim_up.hold_changed.connect(func(_h: bool) -> void: _sync_water_vertical())
 	btn_dive_down.hold_changed.connect(func(_h: bool) -> void: _sync_water_vertical())
 
-	btn_mic.pressed.connect(func() -> void:
-		AudioManager.play_ui_click()
-		VoiceChatManager.toggle_mic()
+	btn_mic.hold_changed.connect(func(is_held: bool) -> void:
+		VoiceChatManager.set_mic_enabled(is_held)
 	)
 	VoiceChatManager.mic_state_changed.connect(_on_voice_mic_state_changed)
 	VoiceChatManager.mic_level_changed.connect(_on_voice_mic_level_changed)
@@ -521,34 +520,23 @@ func _refresh_voice_range_ui() -> void:
 		_voice_range_btn.text = "%s (%dm)" % [lbl, int(dist)]
 
 func _refresh_mic_button(is_enabled: bool, is_speaking: bool) -> void:
-	if btn_mic == null:
-		return
 	if not is_enabled:
-		btn_mic.text = "MIC OFF"
-		btn_mic.add_theme_color_override("font_color", Color(0.96, 0.62, 0.62, 1))
-		btn_mic.add_theme_stylebox_override("normal", UIThemeHelper.make_panel_style(Color(0.11, 0.13, 0.18, 0.92), Color(0.82, 0.28, 0.28, 0.85), 10, 1))
-		btn_mic.add_theme_stylebox_override("hover", UIThemeHelper.make_panel_style(Color(0.16, 0.18, 0.24, 0.95), Color(0.95, 0.36, 0.36, 1.0), 10, 1))
-		btn_mic.add_theme_stylebox_override("pressed", UIThemeHelper.make_panel_style(Color(0.22, 0.12, 0.14, 0.98), Color(0.95, 0.36, 0.36, 1.0), 10, 2))
+		if btn_mic != null:
+			btn_mic.set_label("MIC\nTAHAN")
 		if _voice_status_lbl != null:
-			_voice_status_lbl.text = "VOICE: OFF"
+			_voice_status_lbl.text = "VOICE: TAHAN"
 			_voice_status_lbl.add_theme_color_override("font_color", Color(0.75, 0.80, 0.88, 1))
 		if _voice_level_bar != null:
 			_voice_level_bar.value = 0.0
 	elif is_speaking:
-		btn_mic.text = "BICARA"
-		btn_mic.add_theme_color_override("font_color", Color(0.03, 0.12, 0.08, 1))
-		btn_mic.add_theme_stylebox_override("normal", UIThemeHelper.make_panel_style(Color(0.16, 0.88, 0.56, 0.98), Color(0.65, 1.0, 0.84, 1.0), 10, 2))
-		btn_mic.add_theme_stylebox_override("hover", UIThemeHelper.make_panel_style(Color(0.22, 0.94, 0.62, 1.0), Color(0.75, 1.0, 0.88, 1.0), 10, 2))
-		btn_mic.add_theme_stylebox_override("pressed", UIThemeHelper.make_panel_style(Color(0.10, 0.72, 0.44, 1.0), Color(0.75, 1.0, 0.88, 1.0), 10, 2))
+		if btn_mic != null:
+			btn_mic.set_label("BICARA")
 		if _voice_status_lbl != null:
 			_voice_status_lbl.text = "BICARA"
 			_voice_status_lbl.add_theme_color_override("font_color", Color(0.24, 0.96, 0.62, 1))
 	else:
-		btn_mic.text = "MIC ON"
-		btn_mic.add_theme_color_override("font_color", Color(0.32, 0.96, 0.68, 1))
-		btn_mic.add_theme_stylebox_override("normal", UIThemeHelper.make_panel_style(Color(0.07, 0.19, 0.15, 0.94), UIThemeHelper.COL_EMERALD, 10, 2))
-		btn_mic.add_theme_stylebox_override("hover", UIThemeHelper.make_panel_style(Color(0.10, 0.25, 0.20, 0.98), Color(0.24, 0.92, 0.64, 1.0), 10, 2))
-		btn_mic.add_theme_stylebox_override("pressed", UIThemeHelper.make_panel_style(Color(0.06, 0.28, 0.21, 1.0), Color(0.24, 0.92, 0.64, 1.0), 10, 2))
+		if btn_mic != null:
+			btn_mic.set_label("MIC\nAKTIF")
 		if _voice_status_lbl != null:
 			_voice_status_lbl.text = "VOICE: AKTIF"
 			_voice_status_lbl.add_theme_color_override("font_color", UIThemeHelper.COL_EMERALD)
@@ -569,6 +557,14 @@ func _on_job_rejected(reason: String) -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventKey:
 		var ke := event as InputEventKey
+		if ke.keycode == KEY_V and not ke.echo:
+			if ke.pressed:
+				if not chat_input.has_focus():
+					VoiceChatManager.set_mic_enabled(true)
+					get_viewport().set_input_as_handled()
+			else:
+				VoiceChatManager.set_mic_enabled(false)
+			return
 		if ke.pressed and not ke.echo:
 			if chat_input.has_focus():
 				return
@@ -586,9 +582,6 @@ func _unhandled_input(event: InputEvent) -> void:
 				get_viewport().set_input_as_handled()
 			elif ke.keycode == KEY_R and _player != null:
 				_player.reload_pistol()
-				get_viewport().set_input_as_handled()
-			elif ke.keycode == KEY_V:
-				VoiceChatManager.toggle_mic()
 				get_viewport().set_input_as_handled()
 
 func _on_minimap_box_input(event: InputEvent) -> void:

@@ -134,6 +134,25 @@ layout_mode = 2
 theme_override_font_sizes/font_size = 20
 text = "JONGKOK"
 
+[node name="BtnMicPTT" type="PanelContainer" parent="TouchLayer"]
+layout_mode = 1
+anchors_preset = 3
+anchor_left = 1.0
+anchor_top = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = -394.0
+offset_top = -396.0
+offset_right = -222.0
+offset_bottom = -304.0
+grow_horizontal = 0
+grow_vertical = 0
+script = ExtResource("5_pad")
+label_text = "MIC
+TAHAN"
+accent_color = Color(0.06, 0.78, 0.52, 1)
+font_size = 18
+
 [node name="WaterControls" type="HBoxContainer" parent="TouchLayer"]
 visible = false
 layout_mode = 1
@@ -143,9 +162,9 @@ anchor_top = 1.0
 anchor_right = 1.0
 anchor_bottom = 1.0
 offset_left = -402.0
-offset_top = -410.0
+offset_top = -514.0
 offset_right = -32.0
-offset_bottom = -304.0
+offset_bottom = -408.0
 grow_horizontal = 0
 grow_vertical = 0
 theme_override_constants/separation = 14
@@ -214,12 +233,6 @@ layout_mode = 2
 theme_override_colors/font_color = Color(0.64, 0.7, 0.8, 1)
 theme_override_font_sizes/font_size = 17
 text = "60 FPS"
-
-[node name="BtnMic" type="Button" parent="TopBar/HBox"]
-custom_minimum_size = Vector2(106, 52)
-layout_mode = 2
-theme_override_font_sizes/font_size = 15
-text = "MIC OFF"
 
 [node name="BtnChat" type="Button" parent="TopBar/HBox"]
 custom_minimum_size = Vector2(96, 52)

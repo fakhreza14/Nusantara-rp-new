@@ -12,7 +12,7 @@ extends Control
 	set(v):
 		icon_color = v
 		queue_redraw()
-@export var icon_scale: float = 0.56:
+@export var icon_scale: float = 0.66:
 	set(v):
 		icon_scale = v
 		queue_redraw()
@@ -25,7 +25,7 @@ func _draw() -> void:
 	draw_icon(self, icon_kind, size * 0.5, s, icon_color)
 
 ## Pasang badge ikon ke Button standar (hapus teks lama, jadikan tombol ikon bersih)
-static func apply_to_button(btn: Button, kind: String, col: Color = Color(0.96, 0.98, 1.0, 0.96), scale_ratio: float = 0.56, circular: bool = true, accent: Color = Color(0.96, 0.62, 0.04, 1.0), active: bool = false) -> HudIconDrawer:
+static func apply_to_button(btn: Button, kind: String, col: Color = Color(0.96, 0.98, 1.0, 0.96), scale_ratio: float = 0.66, circular: bool = true, accent: Color = Color(0.96, 0.62, 0.04, 1.0), active: bool = false) -> HudIconDrawer:
 	if btn == null:
 		return null
 	btn.text = ""

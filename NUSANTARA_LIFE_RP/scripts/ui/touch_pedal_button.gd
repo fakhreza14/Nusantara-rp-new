@@ -32,11 +32,11 @@ class _RangeDotsOverlay extends Control:
 	func _draw() -> void:
 		if count <= 0:
 			return
-		var total_w := float(count - 1) * 11.0
-		var y := size.y - 13.0
+		var total_w := float(count - 1) * 14.0
+		var y := size.y - 16.0
 		var start_x := size.x * 0.5 - total_w * 0.5
 		for i in range(count):
-			draw_circle(Vector2(start_x + float(i) * 11.0, y), 3.6, active_col)
+			draw_circle(Vector2(start_x + float(i) * 14.0, y), 4.6, active_col)
 
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_STOP
@@ -54,7 +54,7 @@ func _ready() -> void:
 	var ico := HudIconDrawer.new()
 	ico.name = "PadIcon"
 	ico.icon_kind = icon_kind
-	ico.icon_scale = 0.54
+	ico.icon_scale = 0.64
 	ico.set_anchors_preset(Control.PRESET_FULL_RECT)
 	ico.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_icon_node = ico

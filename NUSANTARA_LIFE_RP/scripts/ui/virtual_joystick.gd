@@ -7,7 +7,7 @@ extends Control
 
 signal joystick_moved(output: Vector2)
 
-@export var max_radius: float = 98.0
+@export var max_radius: float = 128.0
 @export var deadzone: float = 0.12
 
 var _finger_index: int = -1
@@ -145,9 +145,9 @@ func _draw() -> void:
 
 	# Knob tengah modern berlapis
 	var knob_pos := draw_center + _knob_offset
-	var kr := 42.0 if active else 36.0
+	var kr := 54.0 if active else 48.0
 	draw_circle(knob_pos + Vector2(0, 3), kr, Color(0.0, 0.0, 0.0, 0.28))
 	draw_circle(knob_pos, kr, Color(0.14, 0.52, 0.88, 0.72) if active else Color(0.94, 0.97, 1.0, 0.24))
 	draw_circle(knob_pos, kr * 0.68, Color(0.96, 0.98, 1.0, 0.88) if active else Color(0.94, 0.97, 1.0, 0.36))
-	draw_arc(knob_pos, kr, 0.0, TAU, 36, Color(1.0, 1.0, 1.0, 0.85 if active else 0.42), 2.2, true)
-	draw_circle(knob_pos, 7.0 if active else 5.5, Color(accent.r, accent.g, accent.b, 0.95) if active else Color(0.08, 0.12, 0.20, 0.42))
+	draw_arc(knob_pos, kr, 0.0, TAU, 36, Color(1.0, 1.0, 1.0, 0.85 if active else 0.42), 2.4, true)
+	draw_circle(knob_pos, 9.0 if active else 7.0, Color(accent.r, accent.g, accent.b, 0.95) if active else Color(0.08, 0.12, 0.20, 0.42))

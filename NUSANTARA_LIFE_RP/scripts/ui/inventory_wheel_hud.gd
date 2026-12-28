@@ -496,7 +496,7 @@ func _refresh_all() -> void:
 	_rebuild_status_chips()
 	_refresh_action_strip()
 
-func _create_item_slot(item_id: String, qty: int, source: String, slot_num: int = -1, min_sz: Vector2 = Vector2(0, 118)) -> Button:
+func _create_item_slot(item_id: String, qty: int, source: String, slot_num: int = -1, min_sz: Vector2 = Vector2(0, 148)) -> Button:
 	var is_empty := item_id.is_empty() or qty <= 0
 	var is_sel := (not is_empty) and (_selected_id == item_id) and (_selected_source == source)
 	var is_eq := (not is_empty) and (source != "drop") and (InventoryManager.equipped_item_id == item_id)
@@ -512,25 +512,25 @@ func _create_item_slot(item_id: String, qty: int, source: String, slot_num: int 
 	var bg: Color = GLASS_SLOT_EMPTY if is_empty else (GLASS_SLOT_SEL if is_sel else GLASS_SLOT)
 	var bdr: Color = BORDER_EMPTY if is_empty else (SKY_GLOW if is_sel else (EMERALD if is_eq else BORDER_SUBTLE))
 	var bw: int = 3 if is_sel else (2 if is_eq else 1)
-	btn.add_theme_stylebox_override("normal", _make_glass_style(bg, bdr, 8, bw, 4))
-	btn.add_theme_stylebox_override("hover", _make_glass_style(bg.lightened(0.08), SKY_GLOW if not is_empty else BORDER_SUBTLE, 8, bw, 4))
-	btn.add_theme_stylebox_override("pressed", _make_glass_style(GLASS_SLOT_SEL, SKY_GLOW, 8, 3, 4))
+	btn.add_theme_stylebox_override("normal", _make_glass_style(bg, bdr, 10, bw, 4))
+	btn.add_theme_stylebox_override("hover", _make_glass_style(bg.lightened(0.08), SKY_GLOW if not is_empty else BORDER_SUBTLE, 10, bw, 4))
+	btn.add_theme_stylebox_override("pressed", _make_glass_style(GLASS_SLOT_SEL, SKY_GLOW, 10, 3, 4))
 
 	if is_empty:
 		if slot_num > 0:
-			var lock_ico := _VectorIcon.new("lock", Color(0.50, 0.60, 0.72, 0.40))
+			var lock_ico := _VectorIcon.new("lock", Color(0.50, 0.60, 0.72, 0.42))
 			lock_ico.set_anchors_preset(Control.PRESET_CENTER)
-			lock_ico.offset_left = -16
-			lock_ico.offset_top = -16
-			lock_ico.offset_right = 16
-			lock_ico.offset_bottom = 16
+			lock_ico.offset_left = -20
+			lock_ico.offset_top = -20
+			lock_ico.offset_right = 20
+			lock_ico.offset_bottom = 20
 			btn.add_child(lock_ico)
 
 			var num_lbl := Label.new()
 			num_lbl.text = str(slot_num)
-			num_lbl.position = Vector2(7, 3)
+			num_lbl.position = Vector2(8, 4)
 			num_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-			num_lbl.add_theme_font_size_override("font_size", 14)
+			num_lbl.add_theme_font_size_override("font_size", 17)
 			num_lbl.add_theme_color_override("font_color", Color(0.68, 0.78, 0.90, 0.72))
 			btn.add_child(num_lbl)
 		return btn
@@ -539,27 +539,35 @@ func _create_item_slot(item_id: String, qty: int, source: String, slot_num: int 
 	var tex := InventoryManager.get_item_texture(item_id)
 	var item_w := InventoryManager.get_item_weight(item_id) * float(qty)
 
-	# Foto item di tengah slot
-	var icon_rect := TextureRect.new()
-	icon_rect.set_anchors_preset(Control.PRESET_FULL_RECT)
-	icon_rect.offset_left = 6
-	icon_rect.offset_top = 20
-	icon_rect.offset_right = -6
-	icon_rect.offset_bottom = -24
-	icon_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	icon_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	icon_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	# Foto item di tengah slot (besar & jelas)
 	if tex != null:
+		var icon_rect := TextureRect.new()
+		icon_rect.set_anchors_preset(Control.PRESET_FULL_RECT)
+		icon_rect.offset_left = 8
+		icon_rect.offset_top = 24
+		icon_rect.offset_right = -8
+		icon_rect.offset_bottom = -28
+		icon_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		icon_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		icon_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		icon_rect.texture = tex
-	btn.add_child(icon_rect)
+		btn.add_child(icon_rect)
+	else:
+		var fb_ico := _VectorIcon.new("box", Color(0.84, 0.92, 1.0, 0.85))
+		fb_ico.set_anchors_preset(Control.PRESET_CENTER)
+		fb_ico.offset_left = -28
+		fb_ico.offset_top = -28
+		fb_ico.offset_right = 28
+		fb_ico.offset_bottom = 28
+		btn.add_child(fb_ico)
 
 	# Top-left: bobot / nomor fast slot
 	var tl_lbl := Label.new()
 	tl_lbl.set_anchors_preset(Control.PRESET_TOP_LEFT)
-	tl_lbl.offset_left = 6
-	tl_lbl.offset_top = 3
+	tl_lbl.offset_left = 7
+	tl_lbl.offset_top = 4
 	tl_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	tl_lbl.add_theme_font_size_override("font_size", 12)
+	tl_lbl.add_theme_font_size_override("font_size", 15)
 	if slot_num > 0:
 		tl_lbl.text = str(slot_num)
 		tl_lbl.add_theme_color_override("font_color", SKY_GLOW)
@@ -571,12 +579,12 @@ func _create_item_slot(item_id: String, qty: int, source: String, slot_num: int 
 	# Top-right: jumlah stack
 	var tr_lbl := Label.new()
 	tr_lbl.set_anchors_preset(Control.PRESET_TOP_RIGHT)
-	tr_lbl.offset_left = -46
-	tr_lbl.offset_right = -6
-	tr_lbl.offset_top = 3
+	tr_lbl.offset_left = -56
+	tr_lbl.offset_right = -7
+	tr_lbl.offset_top = 4
 	tr_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	tr_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	tr_lbl.add_theme_font_size_override("font_size", 13)
+	tr_lbl.add_theme_font_size_override("font_size", 16)
 	tr_lbl.text = "%dx" % qty
 	tr_lbl.add_theme_color_override("font_color", Color(0.96, 0.99, 1.0, 0.96))
 	btn.add_child(tr_lbl)
@@ -584,14 +592,14 @@ func _create_item_slot(item_id: String, qty: int, source: String, slot_num: int 
 	# Bottom strip: nama item singkat
 	var bot_lbl := Label.new()
 	bot_lbl.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
-	bot_lbl.offset_left = 4
-	bot_lbl.offset_right = -4
-	bot_lbl.offset_top = -23
-	bot_lbl.offset_bottom = -3
+	bot_lbl.offset_left = 5
+	bot_lbl.offset_right = -5
+	bot_lbl.offset_top = -27
+	bot_lbl.offset_bottom = -4
 	bot_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	bot_lbl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	bot_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	bot_lbl.add_theme_font_size_override("font_size", 13)
+	bot_lbl.add_theme_font_size_override("font_size", 16)
 	bot_lbl.text = str(def.get("short", item_id))
 	bot_lbl.add_theme_color_override("font_color", Color(0.95, 0.98, 1.0, 0.96))
 	btn.add_child(bot_lbl)
@@ -641,7 +649,7 @@ func _rebuild_fast_slots() -> void:
 		var qty: int = 0
 		if not fid.is_empty():
 			qty = InventoryManager.get_item_qty(fid)
-		var slot := _create_item_slot(fid, qty, "fast", i + 1, Vector2(0, 96))
+		var slot := _create_item_slot(fid, qty, "fast", i + 1, Vector2(0, 112))
 		fast_slots_row.add_child(slot)
 
 func _rebuild_inv_grid() -> void:
@@ -657,14 +665,14 @@ func _rebuild_inv_grid() -> void:
 			var hay := (str(def.get("name", "")) + " " + str(def.get("short", "")) + " " + id_s).to_lower()
 			if hay.contains(_inv_filter):
 				filtered.append(id_s)
-	var total_cells := maxi(MIN_GRID_SLOTS, int(ceil(float(filtered.size()) / 5.0)) * 5)
+	var total_cells := maxi(16, int(ceil(float(filtered.size()) / 4.0)) * 4)
 	for i in range(total_cells):
 		if i < filtered.size():
 			var id_s := filtered[i]
 			var q := InventoryManager.get_item_qty(id_s)
-			inv_grid.add_child(_create_item_slot(id_s, q, "inv", -1, Vector2(0, 118)))
+			inv_grid.add_child(_create_item_slot(id_s, q, "inv", -1, Vector2(0, 148)))
 		else:
-			inv_grid.add_child(_create_item_slot("", 0, "inv", -1, Vector2(0, 118)))
+			inv_grid.add_child(_create_item_slot("", 0, "inv", -1, Vector2(0, 148)))
 
 func _rebuild_pockets_row() -> void:
 	for c: Node in pockets_row.get_children():
@@ -676,7 +684,7 @@ func _rebuild_pockets_row() -> void:
 		if not pid.is_empty():
 			qty = InventoryManager.get_item_qty(pid)
 		var show_id: String = pid if qty > 0 else ""
-		var slot := _create_item_slot(show_id, qty, "inv", -1, Vector2(0, 88))
+		var slot := _create_item_slot(show_id, qty, "inv", -1, Vector2(0, 102))
 		pockets_row.add_child(slot)
 
 func _rebuild_drop_grid() -> void:
@@ -696,45 +704,45 @@ func _rebuild_drop_grid() -> void:
 		drop_hint_lbl.text = "Kosong — pilih item di tas lalu tekan BUANG."
 	else:
 		drop_hint_lbl.text = "%d jenis item di tanah — tap lalu tekan AMBIL." % filtered.size()
-	var total_cells := maxi(MIN_GRID_SLOTS, int(ceil(float(filtered.size()) / 5.0)) * 5)
+	var total_cells := maxi(16, int(ceil(float(filtered.size()) / 4.0)) * 4)
 	for i in range(total_cells):
 		if i < filtered.size():
 			var id_s := filtered[i]
 			var q := InventoryManager.get_drop_qty(id_s)
-			drop_grid.add_child(_create_item_slot(id_s, q, "drop", -1, Vector2(0, 118)))
+			drop_grid.add_child(_create_item_slot(id_s, q, "drop", -1, Vector2(0, 148)))
 		else:
-			drop_grid.add_child(_create_item_slot("", 0, "drop", -1, Vector2(0, 118)))
+			drop_grid.add_child(_create_item_slot("", 0, "drop", -1, Vector2(0, 148)))
 
 func _create_clothes_slot(slot_key: String, icon_kind: String, top_tag: String, value_txt: String, active: bool) -> Button:
 	var btn := Button.new()
-	btn.custom_minimum_size = Vector2(96, 96)
+	btn.custom_minimum_size = Vector2(118, 118)
 	btn.focus_mode = Control.FOCUS_NONE
 	btn.action_mode = BaseButton.ACTION_MODE_BUTTON_RELEASE
 	btn.text = ""
 	var bg: Color = Color(0.06, 0.14, 0.24, 0.82) if active else Color(0.04, 0.07, 0.12, 0.68)
 	var bdr: Color = SKY_GLOW if active else BORDER_SUBTLE
-	btn.add_theme_stylebox_override("normal", _make_glass_style(bg, bdr, 10, 2 if active else 1, 4))
-	btn.add_theme_stylebox_override("hover", _make_glass_style(bg.lightened(0.10), SKY_GLOW, 10, 2, 4))
-	btn.add_theme_stylebox_override("pressed", _make_glass_style(GLASS_SLOT_SEL, SKY_GLOW, 10, 3, 4))
+	btn.add_theme_stylebox_override("normal", _make_glass_style(bg, bdr, 12, 2 if active else 1, 5))
+	btn.add_theme_stylebox_override("hover", _make_glass_style(bg.lightened(0.10), SKY_GLOW, 12, 2, 5))
+	btn.add_theme_stylebox_override("pressed", _make_glass_style(GLASS_SLOT_SEL, SKY_GLOW, 12, 3, 5))
 
 	var ico := _VectorIcon.new(icon_kind, Color(0.96, 0.98, 1.0, 0.96) if active else Color(0.78, 0.86, 0.94, 0.86))
 	ico.set_anchors_preset(Control.PRESET_CENTER)
-	ico.offset_left = -22
-	ico.offset_top = -28
-	ico.offset_right = 22
-	ico.offset_bottom = 16
+	ico.offset_left = -28
+	ico.offset_top = -36
+	ico.offset_right = 28
+	ico.offset_bottom = 20
 	btn.add_child(ico)
 
 	var sub := Label.new()
 	sub.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
 	sub.offset_left = 4
 	sub.offset_right = -4
-	sub.offset_top = -24
-	sub.offset_bottom = -4
+	sub.offset_top = -28
+	sub.offset_bottom = -5
 	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	sub.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	sub.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	sub.add_theme_font_size_override("font_size", 12)
+	sub.add_theme_font_size_override("font_size", 14)
 	sub.text = top_tag if value_txt.is_empty() else value_txt
 	sub.add_theme_color_override("font_color", Color(0.90, 0.95, 1.0, 0.94))
 	btn.add_child(sub)
@@ -807,9 +815,9 @@ func _rebuild_clothes_rails() -> void:
 
 func _make_status_chip(icon_kind: String, col: Color, pct: float) -> PanelContainer:
 	var chip := PanelContainer.new()
-	chip.custom_minimum_size = Vector2(58, 58)
+	chip.custom_minimum_size = Vector2(72, 72)
 	chip.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	chip.add_theme_stylebox_override("panel", _make_glass_style(Color(0.04, 0.07, 0.12, 0.76), BORDER_SUBTLE, 9, 1, 5))
+	chip.add_theme_stylebox_override("panel", _make_glass_style(Color(0.04, 0.07, 0.12, 0.76), BORDER_SUBTLE, 11, 1, 6))
 
 	var v := VBoxContainer.new()
 	v.mouse_filter = Control.MOUSE_FILTER_IGNORE

@@ -343,10 +343,17 @@ func get_item_texture(item_id: String) -> Texture2D:
 		return _texture_cache[item_id] as Texture2D
 	var path := get_item_photo_path(item_id)
 	var tex: Texture2D = null
-	if not path.is_empty() and ResourceLoader.exists(path):
-		var res: Resource = load(path)
-		if res is Texture2D:
-			tex = res as Texture2D
+	if not path.is_empty():
+		if ResourceLoader.exists(path):
+			var res: Resource = load(path)
+			if res is Texture2D:
+				tex = res as Texture2D
+		if tex == null and FileAccess.file_exists(path):
+			var raw := FileAccess.get_file_as_bytes(path)
+			if raw.size() > 0:
+				var img := Image.new()
+				if img.load_png_from_buffer(raw) == OK:
+					tex = ImageTexture.create_from_image(img)
 	_texture_cache[item_id] = tex
 	return tex
 
@@ -511,6 +518,25 @@ func consume_item(item_id: String) -> bool:
 	emit_signal("inventory_changed")
 	return true
 
+const ALL_STARTER_ITEMS := {
+	"water": 2,
+	"nasi_padang": 2,
+	"bandage": 3,
+	"medkit": 1,
+	"armor_vest": 1,
+	"float_vest": 1,
+	"cigarette": 2,
+	"jerrycan": 1,
+	"toolkit": 1,
+	"flashlight": 1,
+	"wrench_rp": 1,
+	"pistol_9mm": 1,
+	"ammo_9mm": 15,
+	"smartphone": 1,
+	"citizen_card": 1,
+	"unarmed": 1,
+}
+
 func save_inventory() -> void:
 	var uname := GameManager.current_profile.username if GameManager.current_profile != null else "default"
 	var cfg := ConfigFile.new()
@@ -518,6 +544,7 @@ func save_inventory() -> void:
 	cfg.set_value("inv", uname, items)
 	cfg.set_value("equip", uname, equipped_item_id)
 	cfg.set_value("fast_slots", uname, fast_slots)
+	cfg.set_value("seeded_all_v1", uname, true)
 	cfg.save(SAVE_PATH)
 
 func load_inventory() -> void:
@@ -527,24 +554,37 @@ func load_inventory() -> void:
 		var loaded: Variant = cfg.get_value("inv", uname, {})
 		if loaded is Dictionary:
 			items = (loaded as Dictionary).duplicate()
+			var already_seeded := bool(cfg.get_value("seeded_all_v1", uname, false))
+			if not already_seeded:
+				_seed_all_items()
 			_ensure_starter_basics()
 			equipped_item_id = str(cfg.get_value("equip", uname, "unarmed"))
 			if not ITEM_DEFS.has(equipped_item_id):
 				equipped_item_id = "unarmed"
-			var loaded_fast: Variant = cfg.get_value("fast_slots", uname, ["smartphone", "water", "bandage", "flashlight", ""])
+			var loaded_fast: Variant = cfg.get_value("fast_slots", uname, ["smartphone", "water", "medkit", "pistol_9mm", "flashlight"])
 			fast_slots = ["", "", "", "", ""]
 			if loaded_fast is Array:
 				var arr := loaded_fast as Array
 				for i in range(mini(FAST_SLOT_COUNT, arr.size())):
 					fast_slots[i] = str(arr[i])
+			if not already_seeded:
+				save_inventory()
 			emit_signal("inventory_changed")
 			emit_signal("equipped_changed", equipped_item_id)
 			return
-	items = {"water": 2, "nasi_padang": 1, "bandage": 2, "flashlight": 1, "smartphone": 1, "citizen_card": 1}
-	fast_slots = ["smartphone", "water", "bandage", "flashlight", ""]
+	items = ALL_STARTER_ITEMS.duplicate()
+	fast_slots = ["smartphone", "water", "medkit", "pistol_9mm", "flashlight"]
 	equipped_item_id = "unarmed"
+	save_inventory()
 	emit_signal("inventory_changed")
 	emit_signal("equipped_changed", equipped_item_id)
+
+func _seed_all_items() -> void:
+	for k in ALL_STARTER_ITEMS.keys():
+		var id_s := str(k)
+		var min_q := int(ALL_STARTER_ITEMS[k])
+		if int(items.get(id_s, 0)) < min_q:
+			items[id_s] = min_q
 
 func _ensure_starter_basics() -> void:
 	for req_id: String in ["smartphone", "citizen_card", "flashlight"]:

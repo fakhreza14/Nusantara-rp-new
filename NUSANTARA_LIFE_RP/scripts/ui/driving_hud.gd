@@ -47,15 +47,15 @@ var _last_hp_bucket: int = -1
 
 func _ready() -> void:
 	speedo_panel.add_theme_stylebox_override("panel", UIThemeHelper.make_panel_style(Color(0.05, 0.07, 0.11, 0.62), UIThemeHelper.COL_GOLD_SOFT, 16, 2))
-	HudIconDrawer.apply_to_button(btn_lights, "lights", Color(1.0, 0.96, 0.78, 0.98), 0.58, false, COL_AMBER, true)
-	HudIconDrawer.apply_to_button(btn_cam, "camera", Color(0.96, 0.98, 1.0, 0.96), 0.58, false, COL_SKY, false)
-	HudIconDrawer.apply_to_button(btn_exit_veh, "exit", Color(1.0, 0.90, 0.90, 0.98), 0.58, false, COL_RED, true)
+	HudIconDrawer.apply_to_button(btn_lights, "lights", Color(1.0, 0.96, 0.78, 0.98), 0.68, false, COL_AMBER, true)
+	HudIconDrawer.apply_to_button(btn_cam, "camera", Color(0.96, 0.98, 1.0, 0.96), 0.68, false, COL_SKY, false)
+	HudIconDrawer.apply_to_button(btn_exit_veh, "exit", Color(1.0, 0.90, 0.90, 0.98), 0.68, false, COL_RED, true)
 
-	HudIconDrawer.apply_to_button(btn_turn_left, "turn_left", Color(0.96, 0.98, 1.0, 0.96), 0.56, false, COL_AMBER, false)
-	HudIconDrawer.apply_to_button(btn_hazard, "hazard", Color(1.0, 0.86, 0.82, 0.98), 0.58, false, COL_RED, false)
-	HudIconDrawer.apply_to_button(btn_turn_right, "turn_right", Color(0.96, 0.98, 1.0, 0.96), 0.56, false, COL_AMBER, false)
-	HudIconDrawer.apply_to_button(btn_doors, "doors", Color(0.96, 0.98, 1.0, 0.96), 0.58, false, COL_EMERALD, false)
-	HudIconDrawer.apply_to_button(btn_trunk, "trunk", Color(0.96, 0.98, 1.0, 0.96), 0.58, false, COL_EMERALD, false)
+	HudIconDrawer.apply_to_button(btn_turn_left, "turn_left", Color(0.96, 0.98, 1.0, 0.96), 0.66, false, COL_AMBER, false)
+	HudIconDrawer.apply_to_button(btn_hazard, "hazard", Color(1.0, 0.86, 0.82, 0.98), 0.68, false, COL_RED, false)
+	HudIconDrawer.apply_to_button(btn_turn_right, "turn_right", Color(0.96, 0.98, 1.0, 0.96), 0.66, false, COL_AMBER, false)
+	HudIconDrawer.apply_to_button(btn_doors, "doors", Color(0.96, 0.98, 1.0, 0.96), 0.68, false, COL_EMERALD, false)
+	HudIconDrawer.apply_to_button(btn_trunk, "trunk", Color(0.96, 0.98, 1.0, 0.96), 0.68, false, COL_EMERALD, false)
 
 	cam_zone.gui_input.connect(_on_cam_zone_input)
 	btn_lights.pressed.connect(func() -> void:
@@ -115,9 +115,9 @@ func _ready() -> void:
 	if sub_actions != null:
 		_btn_refuel_spbu = Button.new()
 		_btn_refuel_spbu.name = "BtnRefuelSPBU"
-		_btn_refuel_spbu.custom_minimum_size = Vector2(66.0, 66.0)
+		_btn_refuel_spbu.custom_minimum_size = Vector2(84.0, 84.0)
 		_btn_refuel_spbu.visible = false
-		HudIconDrawer.apply_to_button(_btn_refuel_spbu, "fuel", Color(0.88, 1.0, 0.92, 0.98), 0.58, false, Color(0.06, 0.78, 0.52, 1.0), true)
+		HudIconDrawer.apply_to_button(_btn_refuel_spbu, "fuel", Color(0.88, 1.0, 0.92, 0.98), 0.68, false, Color(0.06, 0.78, 0.52, 1.0), true)
 		_btn_refuel_spbu.tooltip_text = "Isi BBM (Rp 40.000)"
 		_btn_refuel_spbu.pressed.connect(func() -> void:
 			AudioManager.play_ui_click()

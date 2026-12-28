@@ -104,52 +104,54 @@ anchor_left = 1.0
 anchor_top = 1.0
 anchor_right = 1.0
 anchor_bottom = 1.0
-offset_left = -394.0
-offset_top = -288.0
+offset_left = -282.0
+offset_top = -282.0
 offset_right = -32.0
-offset_bottom = -36.0
+offset_bottom = -32.0
 grow_horizontal = 0
 grow_vertical = 0
-theme_override_constants/h_separation = 16
-theme_override_constants/v_separation = 16
+theme_override_constants/h_separation = 18
+theme_override_constants/v_separation = 18
 columns = 2
 
 [node name="BtnSprint" type="PanelContainer" parent="TouchLayer/ActionCluster"]
-custom_minimum_size = Vector2(172, 118)
+custom_minimum_size = Vector2(116, 116)
 layout_mode = 2
 script = ExtResource("5_pad")
-label_text = "SPRINT"
+label_text = ""
+icon_kind = "sprint"
+circular = true
 accent_color = Color(0.96, 0.62, 0.04, 1)
 font_size = 20
 
 [node name="BtnJump" type="Button" parent="TouchLayer/ActionCluster"]
-custom_minimum_size = Vector2(172, 118)
+custom_minimum_size = Vector2(116, 116)
 layout_mode = 2
-theme_override_font_sizes/font_size = 22
-text = "LOMPAT"
+text = ""
 
 [node name="BtnCrouch" type="Button" parent="TouchLayer/ActionCluster"]
-custom_minimum_size = Vector2(172, 118)
+custom_minimum_size = Vector2(116, 116)
 layout_mode = 2
-theme_override_font_sizes/font_size = 20
-text = "JONGKOK"
+text = ""
 
 [node name="BtnMicPTT" type="PanelContainer" parent="TouchLayer"]
+custom_minimum_size = Vector2(96, 96)
 layout_mode = 1
 anchors_preset = 3
 anchor_left = 1.0
 anchor_top = 1.0
 anchor_right = 1.0
 anchor_bottom = 1.0
-offset_left = -394.0
+offset_left = -272.0
 offset_top = -396.0
-offset_right = -222.0
-offset_bottom = -304.0
+offset_right = -176.0
+offset_bottom = -300.0
 grow_horizontal = 0
 grow_vertical = 0
 script = ExtResource("5_pad")
-label_text = "MIC
-TAHAN"
+label_text = ""
+icon_kind = "mic"
+circular = true
 accent_color = Color(0.06, 0.78, 0.52, 1)
 font_size = 18
 
@@ -161,26 +163,30 @@ anchor_left = 1.0
 anchor_top = 1.0
 anchor_right = 1.0
 anchor_bottom = 1.0
-offset_left = -402.0
-offset_top = -514.0
-offset_right = -32.0
-offset_bottom = -408.0
+offset_left = -268.0
+offset_top = -516.0
+offset_right = -44.0
+offset_bottom = -412.0
 grow_horizontal = 0
 grow_vertical = 0
-theme_override_constants/separation = 14
+theme_override_constants/separation = 16
 
 [node name="BtnSwimUp" type="PanelContainer" parent="TouchLayer/WaterControls"]
-custom_minimum_size = Vector2(178, 106)
+custom_minimum_size = Vector2(104, 104)
 layout_mode = 2
 script = ExtResource("5_pad")
-label_text = "▲ NAIK"
+label_text = ""
+icon_kind = "swim_up"
+circular = true
 accent_color = Color(0.14, 0.78, 0.94, 1)
 
 [node name="BtnDiveDown" type="PanelContainer" parent="TouchLayer/WaterControls"]
-custom_minimum_size = Vector2(178, 106)
+custom_minimum_size = Vector2(104, 104)
 layout_mode = 2
 script = ExtResource("5_pad")
-label_text = "▼ SELAM"
+label_text = ""
+icon_kind = "dive_down"
+circular = true
 accent_color = Color(0.06, 0.45, 0.85, 1)
 
 [node name="DrivingHUD" parent="." instance=ExtResource("4_drv")]
@@ -235,28 +241,24 @@ theme_override_font_sizes/font_size = 17
 text = "60 FPS"
 
 [node name="BtnChat" type="Button" parent="TopBar/HBox"]
-custom_minimum_size = Vector2(96, 52)
+custom_minimum_size = Vector2(58, 58)
 layout_mode = 2
-theme_override_font_sizes/font_size = 16
-text = "CHAT"
+text = ""
 
 [node name="BtnInventory" type="Button" parent="TopBar/HBox"]
-custom_minimum_size = Vector2(104, 52)
+custom_minimum_size = Vector2(58, 58)
 layout_mode = 2
-theme_override_font_sizes/font_size = 16
-text = "TAS"
+text = ""
 
 [node name="BtnRoleplay" type="Button" parent="TopBar/HBox"]
-custom_minimum_size = Vector2(134, 52)
+custom_minimum_size = Vector2(58, 58)
 layout_mode = 2
-theme_override_font_sizes/font_size = 16
-text = "ROLEPLAY"
+text = ""
 
 [node name="BtnPause" type="Button" parent="TopBar/HBox"]
-custom_minimum_size = Vector2(96, 52)
+custom_minimum_size = Vector2(58, 58)
 layout_mode = 2
-theme_override_font_sizes/font_size = 16
-text = "MENU"
+text = ""
 
 [node name="MinimapBox" type="PanelContainer" parent="."]
 offset_left = 24.0

@@ -25,7 +25,7 @@ func _ready() -> void:
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_VISIBILITY_CHANGED and not is_visible_in_tree():
 		_reset_stick()
-	elif what == NOTIFICATION_APPLICATION_FOCUS_OUT:
+	elif what == NOTIFICATION_APPLICATION_FOCUS_OUT or what == NOTIFICATION_APPLICATION_PAUSED:
 		_reset_stick()
 
 func _recalc_rest_origin() -> void:
@@ -48,7 +48,7 @@ func get_output() -> Vector2:
 func _gui_input(event: InputEvent) -> void:
 	if event is InputEventScreenTouch:
 		var st := event as InputEventScreenTouch
-		if st.pressed and _finger_index == -1:
+		if st.pressed and not st.canceled and _finger_index == -1:
 			_finger_index = st.index
 			_origin = _clamp_origin(st.position)
 			_update_stick(st.position)
@@ -56,6 +56,7 @@ func _gui_input(event: InputEvent) -> void:
 	elif event is InputEventMouseButton:
 		var mb := event as InputEventMouseButton
 		if mb.device == -1:
+			accept_event()
 			return
 		if mb.button_index == MOUSE_BUTTON_LEFT and mb.pressed and _finger_index == -1:
 			_mouse_active = true
@@ -69,7 +70,7 @@ func _input(event: InputEvent) -> void:
 	if _finger_index != -1:
 		if event is InputEventScreenTouch:
 			var st := event as InputEventScreenTouch
-			if not st.pressed and st.index == _finger_index:
+			if (not st.pressed or st.canceled) and st.index == _finger_index:
 				_reset_stick()
 		elif event is InputEventScreenDrag:
 			var sd := event as InputEventScreenDrag
@@ -119,17 +120,34 @@ func _reset_stick() -> void:
 func _draw() -> void:
 	var active := (_finger_index != -1 or _mouse_active)
 	var draw_center := _origin if active else _rest_origin
-	var bg_alpha := 0.28 if active else 0.14
-	var ring_alpha := 0.56 if active else 0.26
-	var inner_alpha := 0.16 if active else 0.07
+	var accent := Color(0.24, 0.72, 1.0, 1.0)
+	var bg_alpha := 0.34 if active else 0.16
+	var rim_alpha := 0.80 if active else 0.30
 
-	# Lingkaran dasar semi-transparan mengikuti posisi sentuh saat aktif
-	draw_circle(draw_center, max_radius, Color(0.06, 0.09, 0.15, bg_alpha))
-	draw_arc(draw_center, max_radius, 0.0, TAU, 48, Color(0.96, 0.62, 0.04, ring_alpha), 2.5, true)
-	draw_arc(draw_center, max_radius * 0.52, 0.0, TAU, 36, Color(1.0, 1.0, 1.0, inner_alpha), 1.5, true)
+	# Shadow luar lembut agar kontras di atas aspal/pasir terang
+	draw_circle(draw_center + Vector2(0, 3), max_radius + 3.0, Color(0.0, 0.0, 0.0, 0.22 if active else 0.14))
+	# Lingkaran dasar dark frosted glass
+	draw_circle(draw_center, max_radius, Color(0.04, 0.07, 0.12, bg_alpha))
+	draw_arc(draw_center, max_radius, 0.0, TAU, 56, Color(accent.r, accent.g, accent.b, rim_alpha) if active else Color(1.0, 1.0, 1.0, rim_alpha), 2.8 if active else 2.2, true)
+	draw_arc(draw_center, max_radius * 0.54, 0.0, TAU, 40, Color(1.0, 1.0, 1.0, 0.16 if active else 0.08), 1.6, true)
 
-	# Knob tengah
+	# 4 tanda panah arah mikro (N, S, E, W) menyala sesuai arah dorongan
+	var dirs: Array[Vector2] = [Vector2(0, -1), Vector2(0, 1), Vector2(-1, 0), Vector2(1, 0)]
+	var r_arrow := max_radius * 0.80
+	for d: Vector2 in dirs:
+		var side := Vector2(-d.y, d.x)
+		var align := clampf(_output.dot(d), 0.0, 1.0) if active else 0.0
+		var ac := Color(accent.r, accent.g, accent.b, 0.95) if align > 0.28 else Color(1.0, 1.0, 1.0, 0.34 if active else 0.22)
+		var tip := draw_center + d * (r_arrow + 8.0)
+		var b1 := draw_center + d * (r_arrow - 3.0) + side * 8.0
+		var b2 := draw_center + d * (r_arrow - 3.0) - side * 8.0
+		draw_polyline(PackedVector2Array([b1, tip, b2]), ac, 2.4, true)
+
+	# Knob tengah modern berlapis
 	var knob_pos := draw_center + _knob_offset
-	var knob_col := Color(0.96, 0.62, 0.04, 0.78) if active else Color(0.92, 0.95, 0.99, 0.34)
-	draw_circle(knob_pos, 38.0 if active else 34.0, knob_col)
-	draw_arc(knob_pos, 38.0 if active else 34.0, 0.0, TAU, 32, Color(0.05, 0.07, 0.11, 0.52 if active else 0.32), 2.0, true)
+	var kr := 42.0 if active else 36.0
+	draw_circle(knob_pos + Vector2(0, 3), kr, Color(0.0, 0.0, 0.0, 0.28))
+	draw_circle(knob_pos, kr, Color(0.14, 0.52, 0.88, 0.72) if active else Color(0.94, 0.97, 1.0, 0.24))
+	draw_circle(knob_pos, kr * 0.68, Color(0.96, 0.98, 1.0, 0.88) if active else Color(0.94, 0.97, 1.0, 0.36))
+	draw_arc(knob_pos, kr, 0.0, TAU, 36, Color(1.0, 1.0, 1.0, 0.85 if active else 0.42), 2.2, true)
+	draw_circle(knob_pos, 7.0 if active else 5.5, Color(accent.r, accent.g, accent.b, 0.95) if active else Color(0.08, 0.12, 0.20, 0.42))

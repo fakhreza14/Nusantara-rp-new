@@ -486,7 +486,7 @@ func _on_map_gui_input(event: InputEvent) -> void:
 
 	if event is InputEventScreenTouch:
 		var st := event as InputEventScreenTouch
-		if st.pressed:
+		if st.pressed and not st.canceled:
 			_animating_pan = false
 			_touches[st.index] = st.position
 			if _touches.size() == 1:
@@ -499,19 +499,23 @@ func _on_map_gui_input(event: InputEvent) -> void:
 				var p0: Vector2 = _touches[keys[0]] as Vector2
 				var p1: Vector2 = _touches[keys[1]] as Vector2
 				_pinch_prev_dist = p0.distance_to(p1)
+			map_canvas.accept_event()
 		else:
-			var was_tap := _drag_started_single and _drag_distance_px < 14.0 and _touches.size() <= 1
+			var was_tap := (not st.canceled) and _drag_started_single and _drag_distance_px < 26.0 and _touches.size() <= 1
 			_touches.erase(st.index)
 			_pinch_prev_dist = 0.0
 			if was_tap:
 				_try_tap_poi(st.position)
+			map_canvas.accept_event()
 	elif event is InputEventScreenDrag:
 		var sd := event as InputEventScreenDrag
+		if not _touches.has(sd.index):
+			return
 		_animating_pan = false
 		_touches[sd.index] = sd.position
 		if _touches.size() == 1:
 			_drag_distance_px += sd.relative.length()
-			if _drag_distance_px > 6.0 and _follow_player:
+			if _drag_distance_px > 10.0 and _follow_player:
 				_follow_player = false
 				_refresh_follow_button()
 			_view_center = _clamp_world_center(_view_center - sd.relative / maxf(px_per_m, 0.001))
@@ -525,6 +529,7 @@ func _on_map_gui_input(event: InputEvent) -> void:
 			if _pinch_prev_dist > 10.0 and d_now > 10.0:
 				_apply_zoom(_pinch_prev_dist / d_now, (p0 + p1) * 0.5)
 			_pinch_prev_dist = d_now
+		map_canvas.accept_event()
 	elif event is InputEventMouseButton:
 		var mb := event as InputEventMouseButton
 		if mb.device == -1:
@@ -848,7 +853,9 @@ func _on_map_draw() -> void:
 		player_pt - fwd * 7.0 - right * 7.5,
 	])
 	map_canvas.draw_colored_polygon(pts, Color(0.98, 0.74, 0.14))
-	map_canvas.draw_polyline(pts + PackedVector2Array([pts[0]]), Color(0.05, 0.07, 0.10), 2.0)
+	var closed_pts := pts.duplicate()
+	closed_pts.append(pts[0])
+	map_canvas.draw_polyline(closed_pts, Color(0.05, 0.07, 0.10), 2.0)
 	if font != null:
 		map_canvas.draw_string(font, player_pt + Vector2(-18.0, -14.0), "ANDA", HORIZONTAL_ALIGNMENT_CENTER, 36.0, 11, Color(0.98, 0.84, 0.34))
 		# Kompas Utara (U)

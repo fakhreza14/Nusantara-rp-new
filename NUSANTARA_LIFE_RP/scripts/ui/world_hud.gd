@@ -239,14 +239,16 @@ func _apply_styles() -> void:
 	info_popup.add_theme_stylebox_override("panel", UIThemeHelper.make_panel_style(UIThemeHelper.COL_PANEL, UIThemeHelper.COL_EMERALD, 18, 2))
 
 	UIThemeHelper.style_input(chat_input)
-	UIThemeHelper.style_touch_button(btn_jump, true)
-	UIThemeHelper.style_touch_button(btn_crouch, false)
+	HudIconDrawer.apply_to_button(btn_jump, "jump", Color(0.96, 0.98, 1.0, 0.96), 0.56, true, Color(0.24, 0.72, 1.0, 1.0), false)
+	HudIconDrawer.apply_to_button(btn_crouch, "crouch", Color(0.96, 0.98, 1.0, 0.96), 0.56, true, Color(0.24, 0.72, 1.0, 1.0), false)
 	UIThemeHelper.style_touch_button(btn_interact, true)
 	UIThemeHelper.style_touch_button(quick_inv_badge, false)
-	UIThemeHelper.style_button(btn_chat, false)
-	UIThemeHelper.style_button(btn_inventory, false)
-	UIThemeHelper.style_button(btn_roleplay, true)
-	UIThemeHelper.style_button(btn_pause, false)
+	HudIconDrawer.apply_to_button(btn_chat, "chat", Color(0.96, 0.98, 1.0, 0.96), 0.58, false, Color(0.24, 0.72, 1.0, 1.0), false)
+	HudIconDrawer.apply_to_button(btn_inventory, "bag", Color(0.98, 0.86, 0.42, 0.98), 0.58, false, Color(0.96, 0.62, 0.04, 1.0), false)
+	HudIconDrawer.apply_to_button(btn_roleplay, "roleplay", Color(0.96, 0.98, 1.0, 0.96), 0.58, false, Color(0.06, 0.78, 0.52, 1.0), false)
+	HudIconDrawer.apply_to_button(btn_pause, "menu", Color(0.96, 0.98, 1.0, 0.96), 0.58, false, Color(0.96, 0.62, 0.04, 1.0), false)
+	for mb: BaseButton in [btn_jump, btn_crouch, btn_interact, btn_chat, btn_inventory, btn_roleplay, btn_pause]:
+		MultiTouchButtonHelper.attach(mb)
 	UIThemeHelper.style_button(btn_send_chat, true)
 	UIThemeHelper.style_button(btn_resume, true)
 	UIThemeHelper.style_button(btn_open_settings, false)
@@ -504,6 +506,14 @@ func _on_voice_range_changed(_range_mode: int, _label: String) -> void:
 	_refresh_voice_range_ui()
 
 func _refresh_voice_range_ui() -> void:
+	var mode := VoiceChatManager.range_mode
+	if btn_mic != null:
+		var dots := 2
+		if mode == VoiceChatManager.RangeMode.WHISPER:
+			dots = 1
+		elif mode == VoiceChatManager.RangeMode.SHOUT or mode == VoiceChatManager.RangeMode.RADIO:
+			dots = 3
+		btn_mic.set_range_dots(dots)
 	if _voice_range_btn == null:
 		return
 	var lbl := VoiceChatManager.get_range_label()
@@ -514,23 +524,19 @@ func _refresh_voice_range_ui() -> void:
 		_voice_range_btn.text = "%s (%dm)" % [lbl, int(dist)]
 
 func _refresh_mic_button(is_enabled: bool, is_speaking: bool) -> void:
+	if btn_mic != null:
+		btn_mic.set_icon_active(is_enabled, is_speaking)
 	if not is_enabled:
-		if btn_mic != null:
-			btn_mic.set_label("MIC\nTAHAN")
 		if _voice_status_lbl != null:
 			_voice_status_lbl.text = "VOICE: TAHAN"
 			_voice_status_lbl.add_theme_color_override("font_color", Color(0.75, 0.80, 0.88, 1))
 		if _voice_level_bar != null:
 			_voice_level_bar.value = 0.0
 	elif is_speaking:
-		if btn_mic != null:
-			btn_mic.set_label("BICARA")
 		if _voice_status_lbl != null:
 			_voice_status_lbl.text = "BICARA"
 			_voice_status_lbl.add_theme_color_override("font_color", Color(0.24, 0.96, 0.62, 1))
 	else:
-		if btn_mic != null:
-			btn_mic.set_label("MIC\nAKTIF")
 		if _voice_status_lbl != null:
 			_voice_status_lbl.text = "VOICE: AKTIF"
 			_voice_status_lbl.add_theme_color_override("font_color", UIThemeHelper.COL_EMERALD)
@@ -814,19 +820,27 @@ func _is_any_overlay_open() -> bool:
 		return true
 	return false
 
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_APPLICATION_FOCUS_OUT or what == NOTIFICATION_APPLICATION_PAUSED:
+		_cam_finger_index = -1
+		_cam_mouse_down = false
+
 func _on_camera_zone_input(event: InputEvent) -> void:
 	if _player == null or _is_any_overlay_open():
 		return
 	if event is InputEventScreenTouch:
 		var st := event as InputEventScreenTouch
-		if st.pressed and _cam_finger_index == -1:
+		if st.pressed and not st.canceled and _cam_finger_index == -1:
 			_cam_finger_index = st.index
+			camera_zone.accept_event()
 	elif event is InputEventMouseButton:
 		var mb := event as InputEventMouseButton
 		if mb.device == -1:
+			camera_zone.accept_event()
 			return
-		if mb.button_index == MOUSE_BUTTON_LEFT and mb.pressed:
+		if mb.button_index == MOUSE_BUTTON_LEFT and mb.pressed and _cam_finger_index == -1:
 			_cam_mouse_down = true
+			camera_zone.accept_event()
 
 func _input(event: InputEvent) -> void:
 	if _is_any_overlay_open():
@@ -838,7 +852,7 @@ func _input(event: InputEvent) -> void:
 	if _cam_finger_index != -1:
 		if event is InputEventScreenTouch:
 			var st := event as InputEventScreenTouch
-			if not st.pressed and st.index == _cam_finger_index:
+			if (not st.pressed or st.canceled) and st.index == _cam_finger_index:
 				_cam_finger_index = -1
 		elif event is InputEventScreenDrag:
 			var sd := event as InputEventScreenDrag
@@ -969,7 +983,7 @@ func _refresh_profile_bar() -> void:
 
 func _on_player_state_changed(state_name: String) -> void:
 	state_lbl.text = "Status: " + str(STATE_ID.get(state_name, state_name))
-	UIThemeHelper.style_touch_button(btn_crouch, state_name == "CROUCH")
+	HudIconDrawer.style_glass_button(btn_crouch, true, Color(0.24, 0.72, 1.0, 1.0), state_name == "CROUCH")
 
 func _on_vitals_changed(hp_val: float, armor_val: float, o2_val: float, in_w: bool) -> void:
 	health_bar.value = hp_val
@@ -1305,38 +1319,38 @@ func _build_combat_and_phone_ui() -> void:
 	var action_cluster := $TouchLayer/ActionCluster
 	_btn_punch = Button.new()
 	_btn_punch.name = "BtnPunch"
-	_btn_punch.text = "PUKUL"
-	_btn_punch.custom_minimum_size = Vector2(92, 54)
-	UIThemeHelper.style_touch_button(_btn_punch, false)
+	_btn_punch.custom_minimum_size = Vector2(116, 116)
+	HudIconDrawer.apply_to_button(_btn_punch, "punch", Color(0.98, 0.96, 0.94, 0.96), 0.56, true, Color(0.96, 0.48, 0.16, 1.0), false)
 	_btn_punch.pressed.connect(func() -> void:
 		if _player != null:
 			_player.trigger_punch()
 	)
 	action_cluster.add_child(_btn_punch)
+	MultiTouchButtonHelper.attach(_btn_punch)
 
 	_btn_shoot = Button.new()
 	_btn_shoot.name = "BtnShoot"
-	_btn_shoot.text = "TEMBAK"
-	_btn_shoot.custom_minimum_size = Vector2(92, 54)
+	_btn_shoot.custom_minimum_size = Vector2(116, 116)
 	_btn_shoot.visible = false
-	UIThemeHelper.style_touch_button(_btn_shoot, true)
+	HudIconDrawer.apply_to_button(_btn_shoot, "shoot", Color(1.0, 0.94, 0.94, 0.98), 0.58, true, Color(0.94, 0.28, 0.28, 1.0), true)
 	_btn_shoot.pressed.connect(func() -> void:
 		if _player != null:
 			_player.trigger_shoot()
 	)
 	action_cluster.add_child(_btn_shoot)
+	MultiTouchButtonHelper.attach(_btn_shoot)
 
 	_btn_reload = Button.new()
 	_btn_reload.name = "BtnReload"
-	_btn_reload.text = "RELOAD"
-	_btn_reload.custom_minimum_size = Vector2(92, 42)
+	_btn_reload.custom_minimum_size = Vector2(116, 116)
 	_btn_reload.visible = false
-	UIThemeHelper.style_touch_button(_btn_reload, false)
+	HudIconDrawer.apply_to_button(_btn_reload, "reload", Color(0.96, 0.98, 1.0, 0.96), 0.54, true, Color(0.24, 0.72, 1.0, 1.0), false)
 	_btn_reload.pressed.connect(func() -> void:
 		if _player != null:
 			_player.reload_pistol()
 	)
 	action_cluster.add_child(_btn_reload)
+	MultiTouchButtonHelper.attach(_btn_reload)
 
 	_ammo_badge = Label.new()
 	_ammo_badge.name = "AmmoBadge"
@@ -1349,10 +1363,10 @@ func _build_combat_and_phone_ui() -> void:
 	_ammo_badge.anchor_top = 1.0
 	_ammo_badge.anchor_right = 1.0
 	_ammo_badge.anchor_bottom = 1.0
-	_ammo_badge.offset_left = -190.0
-	_ammo_badge.offset_top = -238.0
-	_ammo_badge.offset_right = -24.0
-	_ammo_badge.offset_bottom = -208.0
+	_ammo_badge.offset_left = -164.0
+	_ammo_badge.offset_top = -454.0
+	_ammo_badge.offset_right = -32.0
+	_ammo_badge.offset_bottom = -424.0
 	_ammo_badge.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	$TouchLayer.add_child(_ammo_badge)
 
@@ -1443,27 +1457,25 @@ func _build_combat_and_phone_ui() -> void:
 
 	_btn_hud_ktp = Button.new()
 	_btn_hud_ktp.name = "BtnHudKTP"
-	_btn_hud_ktp.text = "KTP"
-	_btn_hud_ktp.custom_minimum_size = Vector2(68, 34)
-	_btn_hud_ktp.add_theme_font_size_override("font_size", 13)
-	UIThemeHelper.style_touch_button(_btn_hud_ktp, false)
+	_btn_hud_ktp.custom_minimum_size = Vector2(54, 54)
+	HudIconDrawer.apply_to_button(_btn_hud_ktp, "ktp", Color(0.96, 0.98, 1.0, 0.96), 0.62, false, Color(0.24, 0.72, 1.0, 1.0), false)
 	_btn_hud_ktp.pressed.connect(func() -> void:
 		AudioManager.play_ui_click()
 		_open_my_ktp_card()
 	)
 	_hud_doc_row.add_child(_btn_hud_ktp)
+	MultiTouchButtonHelper.attach(_btn_hud_ktp)
 
 	_btn_hud_sim = Button.new()
 	_btn_hud_sim.name = "BtnHudSIM"
-	_btn_hud_sim.text = "SIM"
-	_btn_hud_sim.custom_minimum_size = Vector2(68, 34)
-	_btn_hud_sim.add_theme_font_size_override("font_size", 13)
-	UIThemeHelper.style_touch_button(_btn_hud_sim, true)
+	_btn_hud_sim.custom_minimum_size = Vector2(54, 54)
+	HudIconDrawer.apply_to_button(_btn_hud_sim, "sim", Color(0.98, 0.90, 0.56, 0.98), 0.62, false, Color(0.96, 0.62, 0.04, 1.0), false)
 	_btn_hud_sim.pressed.connect(func() -> void:
 		AudioManager.play_ui_click()
 		_open_my_sim_card()
 	)
 	_hud_doc_row.add_child(_btn_hud_sim)
+	MultiTouchButtonHelper.attach(_btn_hud_sim)
 
 	$TouchLayer.add_child(_hud_doc_row)
 	_refresh_doc_hud_buttons()
@@ -1485,6 +1497,13 @@ func _on_weapon_state_changed(equipped_id: String, mag_ammo: int, reserve_ammo: 
 		_btn_shoot.visible = has_pistol
 	if _btn_reload != null:
 		_btn_reload.visible = has_pistol
+	var y_shift := -134.0 if has_pistol else 0.0
+	if btn_mic != null:
+		btn_mic.offset_top = -396.0 + y_shift
+		btn_mic.offset_bottom = -300.0 + y_shift
+	if water_controls != null:
+		water_controls.offset_top = -516.0 + y_shift
+		water_controls.offset_bottom = -412.0 + y_shift
 	if _ammo_badge != null:
 		_ammo_badge.visible = has_pistol
 		_ammo_badge.text = "9mm: %d / %d" % [mag_ammo, reserve_ammo]

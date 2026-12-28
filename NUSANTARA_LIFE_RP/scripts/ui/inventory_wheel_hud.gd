@@ -1,11 +1,11 @@
 class_name NusantaraInventoryWheelHUD
 extends Control
 
-## UI Inventory 3-Kolom Gaya FiveM (Translucent Dark Glass):
+## UI Inventory 3-Kolom Gaya FiveM (Translucent Dark Glass, skala 1920x1080 Android):
 ## - Kiri  : YOUR INVENTORY (Fast Slots 1-5, Grid 5 kolom dengan foto item, Pockets)
 ## - Tengah: YOUR CLOTHES (transparan menghadap karakter 3D, rel slot pakaian kiri & kanan + status)
 ## - Kanan : DROP (Grid 5 kolom item di tanah untuk Buang / Ambil)
-## Dilengkapi TouchScrollHelper agar gulir di Android mulus tanpa bug.
+## Diperbaiki agar stabil di Godot 4.3 Android dengan TouchScrollHelper anti salah-telan tap.
 
 signal closed
 signal item_activated(item_id: String)
@@ -13,14 +13,14 @@ signal open_shop_requested
 
 const SKY := Color(0.18, 0.62, 0.96, 1.0)
 const SKY_GLOW := Color(0.32, 0.74, 1.0, 0.95)
-const GLASS_PANEL := Color(0.04, 0.06, 0.10, 0.56)
-const GLASS_SLOT := Color(0.05, 0.08, 0.13, 0.70)
-const GLASS_SLOT_EMPTY := Color(0.04, 0.07, 0.11, 0.44)
-const GLASS_SLOT_SEL := Color(0.09, 0.22, 0.36, 0.88)
-const BORDER_SUBTLE := Color(1.0, 1.0, 1.0, 0.10)
-const BORDER_EMPTY := Color(1.0, 1.0, 1.0, 0.06)
+const GLASS_PANEL := Color(0.04, 0.06, 0.10, 0.60)
+const GLASS_SLOT := Color(0.05, 0.08, 0.13, 0.74)
+const GLASS_SLOT_EMPTY := Color(0.04, 0.07, 0.11, 0.46)
+const GLASS_SLOT_SEL := Color(0.09, 0.22, 0.36, 0.90)
+const BORDER_SUBTLE := Color(1.0, 1.0, 1.0, 0.12)
+const BORDER_EMPTY := Color(1.0, 1.0, 1.0, 0.07)
 const EMERALD := Color(0.18, 0.86, 0.56, 1.0)
-const MIN_GRID_SLOTS := 25
+const MIN_GRID_SLOTS := 20
 
 @onready var left_panel: PanelContainer = $MainMargin/ColumnsHBox/LeftPanel
 @onready var inv_badge: Control = $MainMargin/ColumnsHBox/LeftPanel/LeftVBox/InvHeader/InvBadge
@@ -66,6 +66,7 @@ var _inv_filter: String = ""
 var _drop_filter: String = ""
 var _fast_cursor: int = 0
 var _player_ref: Node = null
+var _refresh_queued: bool = false
 
 class _VectorIcon extends Control:
 	var icon_kind: String = "bag"
@@ -79,7 +80,7 @@ class _VectorIcon extends Control:
 	func _draw() -> void:
 		var s := minf(size.x, size.y)
 		var c := size * 0.5
-		var w := maxf(1.6, s * 0.085)
+		var w := maxf(2.0, s * 0.085)
 		match icon_kind:
 			"bag":
 				draw_rect(Rect2(c.x - s*0.26, c.y - s*0.12, s*0.52, s*0.42), icon_color, true)
@@ -93,7 +94,9 @@ class _VectorIcon extends Control:
 					c + Vector2(-s*0.28, s*0.16),
 					c + Vector2(-s*0.28, -s*0.14),
 				])
-				draw_polyline(pts + PackedVector2Array([pts[0]]), icon_color, w, true)
+				var closed_pts := pts.duplicate()
+				closed_pts.append(pts[0])
+				draw_polyline(closed_pts, icon_color, w, true)
 				draw_line(c + Vector2(-s*0.28, -s*0.14), c + Vector2(0, 0), icon_color, w, true)
 				draw_line(c + Vector2(s*0.28, -s*0.14), c + Vector2(0, 0), icon_color, w, true)
 				draw_line(c + Vector2(0, 0), c + Vector2(0, s*0.32), icon_color, w, true)
@@ -231,8 +234,10 @@ func _ready() -> void:
 	_attach_touch_scrollers()
 	_connect_signals()
 	if InventoryManager != null:
-		InventoryManager.inventory_changed.connect(_on_inventory_changed)
-		InventoryManager.equipped_changed.connect(_on_equipped_changed)
+		if not InventoryManager.inventory_changed.is_connected(_on_inventory_changed):
+			InventoryManager.inventory_changed.connect(_on_inventory_changed)
+		if not InventoryManager.equipped_changed.is_connected(_on_equipped_changed):
+			InventoryManager.equipped_changed.connect(_on_equipped_changed)
 
 func _exit_tree() -> void:
 	if InventoryManager != null:
@@ -241,7 +246,7 @@ func _exit_tree() -> void:
 		if InventoryManager.equipped_changed.is_connected(_on_equipped_changed):
 			InventoryManager.equipped_changed.disconnect(_on_equipped_changed)
 
-func _make_glass_style(bg: Color, border: Color, radius: int = 8, border_w: int = 1, pad: int = 8) -> StyleBoxFlat:
+func _make_glass_style(bg: Color, border: Color, radius: int = 10, border_w: int = 1, pad: int = 10) -> StyleBoxFlat:
 	var sb := StyleBoxFlat.new()
 	sb.bg_color = bg
 	sb.border_color = border
@@ -253,29 +258,30 @@ func _make_glass_style(bg: Color, border: Color, radius: int = 8, border_w: int 
 	sb.content_margin_bottom = pad
 	return sb
 
-func _make_bar_style(bg: Color, radius: int = 2) -> StyleBoxFlat:
+func _make_bar_style(bg: Color, radius: int = 4) -> StyleBoxFlat:
 	var sb := StyleBoxFlat.new()
 	sb.bg_color = bg
 	sb.set_corner_radius_all(radius)
 	return sb
 
 func _style_mini_btn(btn: Button, primary: bool = false, danger: bool = false) -> void:
-	var bg := Color(0.14, 0.50, 0.86, 0.90) if primary else (Color(0.55, 0.16, 0.20, 0.84) if danger else Color(0.08, 0.12, 0.18, 0.86))
-	var bdr := SKY_GLOW if primary else (Color(0.95, 0.36, 0.36, 0.65) if danger else BORDER_SUBTLE)
-	btn.add_theme_stylebox_override("normal", _make_glass_style(bg, bdr, 6, 1, 4))
-	btn.add_theme_stylebox_override("hover", _make_glass_style(bg.lightened(0.12), SKY_GLOW, 6, 1, 4))
-	btn.add_theme_stylebox_override("pressed", _make_glass_style(bg.darkened(0.12), SKY_GLOW, 6, 1, 4))
-	btn.add_theme_stylebox_override("disabled", _make_glass_style(Color(0.05, 0.08, 0.12, 0.45), BORDER_EMPTY, 6, 1, 4))
-	btn.add_theme_color_override("font_color", Color(0.96, 0.98, 1.0))
+	var bg: Color = Color(0.14, 0.50, 0.86, 0.92) if primary else (Color(0.55, 0.16, 0.20, 0.88) if danger else Color(0.08, 0.12, 0.18, 0.88))
+	var bdr: Color = SKY_GLOW if primary else (Color(0.95, 0.36, 0.36, 0.75) if danger else BORDER_SUBTLE)
+	btn.focus_mode = Control.FOCUS_NONE
+	btn.add_theme_stylebox_override("normal", _make_glass_style(bg, bdr, 8, 1, 6))
+	btn.add_theme_stylebox_override("hover", _make_glass_style(bg.lightened(0.12), SKY_GLOW, 8, 2, 6))
+	btn.add_theme_stylebox_override("pressed", _make_glass_style(bg.darkened(0.12), SKY_GLOW, 8, 2, 6))
+	btn.add_theme_stylebox_override("disabled", _make_glass_style(Color(0.05, 0.08, 0.12, 0.48), BORDER_EMPTY, 8, 1, 6))
+	btn.add_theme_color_override("font_color", Color(0.97, 0.99, 1.0))
 	btn.add_theme_color_override("font_disabled_color", Color(0.45, 0.52, 0.60))
 
 func _apply_chrome_styles() -> void:
-	left_panel.add_theme_stylebox_override("panel", _make_glass_style(GLASS_PANEL, BORDER_SUBTLE, 10, 1, 10))
-	right_panel.add_theme_stylebox_override("panel", _make_glass_style(GLASS_PANEL, BORDER_SUBTLE, 10, 1, 10))
-	action_strip.add_theme_stylebox_override("panel", _make_glass_style(Color(0.05, 0.08, 0.14, 0.82), BORDER_SUBTLE, 7, 1, 6))
+	left_panel.add_theme_stylebox_override("panel", _make_glass_style(GLASS_PANEL, BORDER_SUBTLE, 14, 1, 14))
+	right_panel.add_theme_stylebox_override("panel", _make_glass_style(GLASS_PANEL, BORDER_SUBTLE, 14, 1, 14))
+	action_strip.add_theme_stylebox_override("panel", _make_glass_style(Color(0.05, 0.08, 0.14, 0.86), BORDER_SUBTLE, 10, 1, 8))
 
-	var bar_bg := _make_bar_style(Color(1.0, 1.0, 1.0, 0.10), 2)
-	var bar_fill := _make_bar_style(SKY, 2)
+	var bar_bg := _make_bar_style(Color(1.0, 1.0, 1.0, 0.12), 4)
+	var bar_fill := _make_bar_style(SKY, 4)
 	inv_weight_bar.add_theme_stylebox_override("background", bar_bg)
 	inv_weight_bar.add_theme_stylebox_override("fill", bar_fill)
 	inv_weight_bar.max_value = InventoryManager.MAX_WEIGHT_KG
@@ -291,36 +297,48 @@ func _apply_chrome_styles() -> void:
 	_style_mini_btn(btn_transfer, false)
 	_style_mini_btn(btn_shop, false)
 
-	var inp_sb := _make_glass_style(Color(0.04, 0.07, 0.12, 0.90), SKY, 6, 1, 6)
+	var inp_sb := _make_glass_style(Color(0.04, 0.07, 0.12, 0.92), SKY, 8, 1, 8)
 	inv_search_input.add_theme_stylebox_override("normal", inp_sb)
 	inv_search_input.add_theme_stylebox_override("focus", inp_sb)
 	drop_search_input.add_theme_stylebox_override("normal", inp_sb)
 	drop_search_input.add_theme_stylebox_override("focus", inp_sb)
 
-func _build_badge(host: Control, kind: String, bg_col: Color, icon_col: Color, radius: int = 7) -> void:
+func _build_badge(host: Control, kind: String, bg_col: Color, icon_col: Color, radius: int = 10) -> void:
 	for c: Node in host.get_children():
 		c.queue_free()
 	var box := Panel.new()
 	box.set_anchors_preset(Control.PRESET_FULL_RECT)
 	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	box.add_theme_stylebox_override("panel", _make_glass_style(bg_col, Color(1, 1, 1, 0.18), radius, 1, 2))
+	box.add_theme_stylebox_override("panel", _make_glass_style(bg_col, Color(1, 1, 1, 0.20), radius, 1, 4))
 	host.add_child(box)
 	var ico := _VectorIcon.new(kind, icon_col)
 	ico.set_anchors_preset(Control.PRESET_FULL_RECT)
+	ico.offset_left = 4
+	ico.offset_top = 4
+	ico.offset_right = -4
+	ico.offset_bottom = -4
 	host.add_child(ico)
 
 func _mount_header_badges() -> void:
-	_build_badge(inv_badge, "bag", SKY, Color.WHITE, 7)
-	_build_badge(clothes_badge, "shirt", SKY, Color.WHITE, 7)
-	_build_badge(drop_badge, "box", SKY, Color.WHITE, 7)
-	_build_badge(pocket_badge, "pocket", SKY, Color.WHITE, 4)
+	_build_badge(inv_badge, "bag", SKY, Color.WHITE, 10)
+	_build_badge(clothes_badge, "shirt", SKY, Color.WHITE, 10)
+	_build_badge(drop_badge, "box", SKY, Color.WHITE, 10)
+	_build_badge(pocket_badge, "pocket", SKY, Color.WHITE, 6)
 
-	var s_ico1 := _VectorIcon.new("search", Color(0.84, 0.92, 1.0))
+	var s_ico1 := _VectorIcon.new("search", Color(0.88, 0.94, 1.0))
 	s_ico1.set_anchors_preset(Control.PRESET_FULL_RECT)
+	s_ico1.offset_left = 8
+	s_ico1.offset_top = 8
+	s_ico1.offset_right = -8
+	s_ico1.offset_bottom = -8
 	btn_inv_search.add_child(s_ico1)
 
-	var s_ico2 := _VectorIcon.new("search", Color(0.84, 0.92, 1.0))
+	var s_ico2 := _VectorIcon.new("search", Color(0.88, 0.94, 1.0))
 	s_ico2.set_anchors_preset(Control.PRESET_FULL_RECT)
+	s_ico2.offset_left = 8
+	s_ico2.offset_top = 8
+	s_ico2.offset_right = -8
+	s_ico2.offset_bottom = -8
 	btn_drop_search.add_child(s_ico2)
 
 func _attach_touch_scrollers() -> void:
@@ -328,62 +346,88 @@ func _attach_touch_scrollers() -> void:
 	TouchScrollHelper.attach(drop_scroll, false)
 
 func _connect_signals() -> void:
-	btn_close.pressed.connect(func() -> void:
-		AudioManager.play_ui_click()
-		close_wheel()
-	)
-	btn_inv_search.pressed.connect(func() -> void:
-		AudioManager.play_ui_click()
-		inv_search_input.visible = not inv_search_input.visible
-		if inv_search_input.visible:
-			inv_search_input.grab_focus()
-		else:
-			inv_search_input.text = ""
-			_inv_filter = ""
-			_rebuild_inv_grid()
-	)
-	inv_search_input.text_changed.connect(func(t: String) -> void:
-		_inv_filter = t.strip_edges().to_lower()
-		_rebuild_inv_grid()
-	)
-	btn_drop_search.pressed.connect(func() -> void:
-		AudioManager.play_ui_click()
-		drop_search_input.visible = not drop_search_input.visible
-		if drop_search_input.visible:
-			drop_search_input.grab_focus()
-		else:
-			drop_search_input.text = ""
-			_drop_filter = ""
-			_rebuild_drop_grid()
-	)
-	drop_search_input.text_changed.connect(func(t: String) -> void:
-		_drop_filter = t.strip_edges().to_lower()
-		_rebuild_drop_grid()
-	)
+	btn_close.pressed.connect(_on_close_pressed)
+	btn_inv_search.pressed.connect(_on_inv_search_toggle)
+	inv_search_input.text_changed.connect(_on_inv_search_changed)
+	btn_drop_search.pressed.connect(_on_drop_search_toggle)
+	drop_search_input.text_changed.connect(_on_drop_search_changed)
 	btn_use_equip.pressed.connect(_on_use_pressed)
 	btn_fast.pressed.connect(_on_fast_assign_pressed)
 	btn_transfer.pressed.connect(_on_transfer_pressed)
-	btn_shop.pressed.connect(func() -> void:
-		AudioManager.play_ui_click()
-		close_wheel()
-		emit_signal("open_shop_requested")
-	)
+	btn_shop.pressed.connect(_on_shop_pressed)
+	for b: BaseButton in [btn_close, btn_inv_search, btn_drop_search, btn_use_equip, btn_fast, btn_transfer, btn_shop]:
+		MultiTouchButtonHelper.attach(b)
+
+func _on_close_pressed() -> void:
+	AudioManager.play_ui_click()
+	close_wheel()
+
+func _on_inv_search_toggle() -> void:
+	AudioManager.play_ui_click()
+	inv_search_input.visible = not inv_search_input.visible
+	if inv_search_input.visible:
+		inv_search_input.grab_focus()
+	else:
+		inv_search_input.text = ""
+		_inv_filter = ""
+		_rebuild_inv_grid()
+
+func _on_inv_search_changed(t: String) -> void:
+	_inv_filter = t.strip_edges().to_lower()
+	_rebuild_inv_grid()
+
+func _on_drop_search_toggle() -> void:
+	AudioManager.play_ui_click()
+	drop_search_input.visible = not drop_search_input.visible
+	if drop_search_input.visible:
+		drop_search_input.grab_focus()
+	else:
+		drop_search_input.text = ""
+		_drop_filter = ""
+		_rebuild_drop_grid()
+
+func _on_drop_search_changed(t: String) -> void:
+	_drop_filter = t.strip_edges().to_lower()
+	_rebuild_drop_grid()
+
+func _on_shop_pressed() -> void:
+	AudioManager.play_ui_click()
+	close_wheel()
+	emit_signal("open_shop_requested")
 
 func open_wheel() -> void:
 	var tree := get_tree()
 	if tree != null and tree.current_scene != null:
 		_player_ref = tree.current_scene.find_child("PlayerCharacter", true, false)
-	if _selected_id.is_empty():
-		var carried := InventoryManager.get_carried_item_ids()
-		if not carried.is_empty():
-			_selected_id = carried[0]
-			_selected_source = "inv"
+
+	_ensure_valid_selection()
 	_refresh_all()
 	visible = true
 
 func close_wheel() -> void:
 	visible = false
 	emit_signal("closed")
+
+func _ensure_valid_selection() -> void:
+	var has_sel := false
+	if not _selected_id.is_empty():
+		if _selected_source == "drop":
+			has_sel = InventoryManager.get_drop_qty(_selected_id) > 0
+		else:
+			has_sel = InventoryManager.get_item_qty(_selected_id) > 0
+	if not has_sel:
+		var carried := InventoryManager.get_carried_item_ids()
+		if not carried.is_empty():
+			_selected_id = carried[0]
+			_selected_source = "inv"
+		else:
+			var dropped := InventoryManager.get_drop_item_ids()
+			if not dropped.is_empty():
+				_selected_id = dropped[0]
+				_selected_source = "drop"
+			else:
+				_selected_id = ""
+				_selected_source = "inv"
 
 func _unhandled_input(event: InputEvent) -> void:
 	if not visible:
@@ -392,17 +436,41 @@ func _unhandled_input(event: InputEvent) -> void:
 		var k := event as InputEventKey
 		if k.pressed and not k.echo and k.keycode == KEY_ESCAPE:
 			close_wheel()
-			get_viewport().set_input_as_handled()
+			var vp := get_viewport()
+			if vp != null:
+				vp.set_input_as_handled()
 
 func _on_inventory_changed() -> void:
 	if visible:
-		_refresh_all()
+		_queue_refresh()
 
 func _on_equipped_changed(_item_id: String) -> void:
 	if visible:
+		_queue_refresh()
+
+func _queue_refresh() -> void:
+	if _refresh_queued:
+		return
+	_refresh_queued = true
+	call_deferred("_run_queued_refresh")
+
+func _run_queued_refresh() -> void:
+	_refresh_queued = false
+	if visible and is_inside_tree():
 		_refresh_all()
 
+func _read_player_float(prop_name: String, fallback: float) -> float:
+	if _player_ref != null and is_instance_valid(_player_ref) and prop_name in _player_ref:
+		var v: Variant = _player_ref.get(prop_name)
+		if v != null:
+			return float(v)
+	return fallback
+
 func _refresh_all() -> void:
+	if inv_weight_lbl == null or not is_inside_tree():
+		return
+	_ensure_valid_selection()
+
 	var inv_w := InventoryManager.get_total_weight()
 	var drop_w := InventoryManager.get_drop_weight()
 	inv_weight_lbl.text = "%.2f / %.0f KG" % [inv_w, InventoryManager.MAX_WEIGHT_KG]
@@ -411,8 +479,11 @@ func _refresh_all() -> void:
 	drop_weight_bar.value = clampf(drop_w, 0.0, InventoryManager.MAX_WEIGHT_KG)
 
 	var p := GameManager.current_profile
-	var cash_str := GameManager.format_rupiah(p.cash) if p != null else "Rp 0"
-	var bank_str := GameManager.format_rupiah(p.bank_balance) if p != null else "Rp 0"
+	var cash_str: String = "Rp 0"
+	var bank_str: String = "Rp 0"
+	if p != null:
+		cash_str = GameManager.format_rupiah(p.cash)
+		bank_str = GameManager.format_rupiah(p.bank_balance)
 	pocket_cash_lbl.text = cash_str
 	var eq_def := InventoryManager.get_equipped_def()
 	drop_footer.text = "Bank: %s  •  Terpasang: %s" % [bank_str, str(eq_def.get("short", "Tangan"))]
@@ -425,7 +496,7 @@ func _refresh_all() -> void:
 	_rebuild_status_chips()
 	_refresh_action_strip()
 
-func _create_item_slot(item_id: String, qty: int, source: String, slot_num: int = -1, min_sz: Vector2 = Vector2(0, 74)) -> Button:
+func _create_item_slot(item_id: String, qty: int, source: String, slot_num: int = -1, min_sz: Vector2 = Vector2(0, 118)) -> Button:
 	var is_empty := item_id.is_empty() or qty <= 0
 	var is_sel := (not is_empty) and (_selected_id == item_id) and (_selected_source == source)
 	var is_eq := (not is_empty) and (source != "drop") and (InventoryManager.equipped_item_id == item_id)
@@ -434,32 +505,33 @@ func _create_item_slot(item_id: String, qty: int, source: String, slot_num: int 
 	btn.custom_minimum_size = min_sz
 	btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	btn.focus_mode = Control.FOCUS_NONE
+	btn.action_mode = BaseButton.ACTION_MODE_BUTTON_RELEASE
 	btn.text = ""
 	btn.mouse_filter = Control.MOUSE_FILTER_PASS
 
-	var bg := GLASS_SLOT_EMPTY if is_empty else (GLASS_SLOT_SEL if is_sel else GLASS_SLOT)
-	var bdr := BORDER_EMPTY if is_empty else (SKY_GLOW if is_sel else (EMERALD if is_eq else BORDER_SUBTLE))
-	var bw := 2 if is_sel or is_eq else 1
-	btn.add_theme_stylebox_override("normal", _make_glass_style(bg, bdr, 6, bw, 3))
-	btn.add_theme_stylebox_override("hover", _make_glass_style(bg.lightened(0.08), SKY_GLOW if not is_empty else BORDER_SUBTLE, 6, bw, 3))
-	btn.add_theme_stylebox_override("pressed", _make_glass_style(GLASS_SLOT_SEL, SKY_GLOW, 6, 2, 3))
+	var bg: Color = GLASS_SLOT_EMPTY if is_empty else (GLASS_SLOT_SEL if is_sel else GLASS_SLOT)
+	var bdr: Color = BORDER_EMPTY if is_empty else (SKY_GLOW if is_sel else (EMERALD if is_eq else BORDER_SUBTLE))
+	var bw: int = 3 if is_sel else (2 if is_eq else 1)
+	btn.add_theme_stylebox_override("normal", _make_glass_style(bg, bdr, 8, bw, 4))
+	btn.add_theme_stylebox_override("hover", _make_glass_style(bg.lightened(0.08), SKY_GLOW if not is_empty else BORDER_SUBTLE, 8, bw, 4))
+	btn.add_theme_stylebox_override("pressed", _make_glass_style(GLASS_SLOT_SEL, SKY_GLOW, 8, 3, 4))
 
 	if is_empty:
 		if slot_num > 0:
-			var lock_ico := _VectorIcon.new("lock", Color(0.45, 0.54, 0.64, 0.35))
+			var lock_ico := _VectorIcon.new("lock", Color(0.50, 0.60, 0.72, 0.40))
 			lock_ico.set_anchors_preset(Control.PRESET_CENTER)
-			lock_ico.offset_left = -10
-			lock_ico.offset_top = -10
-			lock_ico.offset_right = 10
-			lock_ico.offset_bottom = 10
+			lock_ico.offset_left = -16
+			lock_ico.offset_top = -16
+			lock_ico.offset_right = 16
+			lock_ico.offset_bottom = 16
 			btn.add_child(lock_ico)
 
 			var num_lbl := Label.new()
 			num_lbl.text = str(slot_num)
-			num_lbl.position = Vector2(5, 2)
+			num_lbl.position = Vector2(7, 3)
 			num_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-			num_lbl.add_theme_font_size_override("font_size", 9)
-			num_lbl.add_theme_color_override("font_color", Color(0.62, 0.72, 0.84, 0.65))
+			num_lbl.add_theme_font_size_override("font_size", 14)
+			num_lbl.add_theme_color_override("font_color", Color(0.68, 0.78, 0.90, 0.72))
 			btn.add_child(num_lbl)
 		return btn
 
@@ -471,9 +543,9 @@ func _create_item_slot(item_id: String, qty: int, source: String, slot_num: int 
 	var icon_rect := TextureRect.new()
 	icon_rect.set_anchors_preset(Control.PRESET_FULL_RECT)
 	icon_rect.offset_left = 6
-	icon_rect.offset_top = 12
+	icon_rect.offset_top = 20
 	icon_rect.offset_right = -6
-	icon_rect.offset_bottom = -16
+	icon_rect.offset_bottom = -24
 	icon_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	icon_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	icon_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -484,89 +556,92 @@ func _create_item_slot(item_id: String, qty: int, source: String, slot_num: int 
 	# Top-left: bobot / nomor fast slot
 	var tl_lbl := Label.new()
 	tl_lbl.set_anchors_preset(Control.PRESET_TOP_LEFT)
-	tl_lbl.offset_left = 4
-	tl_lbl.offset_top = 2
+	tl_lbl.offset_left = 6
+	tl_lbl.offset_top = 3
 	tl_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	tl_lbl.add_theme_font_size_override("font_size", 8)
+	tl_lbl.add_theme_font_size_override("font_size", 12)
 	if slot_num > 0:
 		tl_lbl.text = str(slot_num)
 		tl_lbl.add_theme_color_override("font_color", SKY_GLOW)
 	else:
 		tl_lbl.text = ("%.2f" % item_w) if item_w > 0.0 else "FREE"
-		tl_lbl.add_theme_color_override("font_color", Color(0.70, 0.78, 0.88, 0.82))
+		tl_lbl.add_theme_color_override("font_color", Color(0.76, 0.84, 0.94, 0.88))
 	btn.add_child(tl_lbl)
 
 	# Top-right: jumlah stack
 	var tr_lbl := Label.new()
 	tr_lbl.set_anchors_preset(Control.PRESET_TOP_RIGHT)
-	tr_lbl.offset_left = -32
-	tr_lbl.offset_right = -4
-	tr_lbl.offset_top = 2
+	tr_lbl.offset_left = -46
+	tr_lbl.offset_right = -6
+	tr_lbl.offset_top = 3
 	tr_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	tr_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	tr_lbl.add_theme_font_size_override("font_size", 9)
+	tr_lbl.add_theme_font_size_override("font_size", 13)
 	tr_lbl.text = "%dx" % qty
-	tr_lbl.add_theme_color_override("font_color", Color(0.95, 0.98, 1.0, 0.95))
+	tr_lbl.add_theme_color_override("font_color", Color(0.96, 0.99, 1.0, 0.96))
 	btn.add_child(tr_lbl)
 
 	# Bottom strip: nama item singkat
 	var bot_lbl := Label.new()
 	bot_lbl.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
-	bot_lbl.offset_left = 2
-	bot_lbl.offset_right = -2
-	bot_lbl.offset_top = -15
-	bot_lbl.offset_bottom = -2
+	bot_lbl.offset_left = 4
+	bot_lbl.offset_right = -4
+	bot_lbl.offset_top = -23
+	bot_lbl.offset_bottom = -3
 	bot_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	bot_lbl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	bot_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	bot_lbl.add_theme_font_size_override("font_size", 8)
+	bot_lbl.add_theme_font_size_override("font_size", 13)
 	bot_lbl.text = str(def.get("short", item_id))
-	bot_lbl.add_theme_color_override("font_color", Color(0.92, 0.96, 1.0, 0.95))
+	bot_lbl.add_theme_color_override("font_color", Color(0.95, 0.98, 1.0, 0.96))
 	btn.add_child(bot_lbl)
 
 	if is_eq:
 		var dot := ColorRect.new()
 		dot.color = EMERALD
 		dot.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
-		dot.offset_left = 4
-		dot.offset_top = -20
-		dot.offset_right = 9
-		dot.offset_bottom = -15
+		dot.offset_left = 6
+		dot.offset_top = -34
+		dot.offset_right = 15
+		dot.offset_bottom = -25
 		dot.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		btn.add_child(dot)
 
 	var cap_id := item_id
 	var cap_src := source
 	btn.pressed.connect(func() -> void:
-		AudioManager.play_ui_click()
-		if cap_src == "fast":
-			_selected_id = cap_id
-			_selected_source = "inv"
-			_refresh_all()
-			emit_signal("item_activated", cap_id)
-		elif _selected_id == cap_id and _selected_source == cap_src:
-			# Tap dua kali item terpilih: langsung pakai / ambil
-			if cap_src == "drop":
-				InventoryManager.pickup_drop_item(cap_id, 1)
-			else:
-				emit_signal("item_activated", cap_id)
-		else:
-			_selected_id = cap_id
-			_selected_source = cap_src
-			_refresh_action_strip()
-			_rebuild_inv_grid()
-			_rebuild_drop_grid()
-			_rebuild_fast_slots()
+		_on_item_slot_pressed(cap_id, cap_src)
 	)
 	return btn
+
+func _on_item_slot_pressed(item_id: String, source: String) -> void:
+	AudioManager.play_ui_click()
+	if source == "fast":
+		_selected_id = item_id
+		_selected_source = "inv"
+		emit_signal("item_activated", item_id)
+		_queue_refresh()
+	elif _selected_id == item_id and _selected_source == source:
+		# Tap dua kali item terpilih: langsung pakai / ambil
+		if source == "drop":
+			InventoryManager.pickup_drop_item(item_id, 1)
+		else:
+			emit_signal("item_activated", item_id)
+		_queue_refresh()
+	else:
+		_selected_id = item_id
+		_selected_source = source
+		_queue_refresh()
 
 func _rebuild_fast_slots() -> void:
 	for c: Node in fast_slots_row.get_children():
 		c.queue_free()
 	for i in range(InventoryManager.FAST_SLOT_COUNT):
 		var fid := InventoryManager.get_fast_slot(i)
-		var qty := InventoryManager.get_item_qty(fid) if not fid.is_empty() else 0
-		var slot := _create_item_slot(fid, qty, "fast", i + 1, Vector2(0, 62))
+		var qty: int = 0
+		if not fid.is_empty():
+			qty = InventoryManager.get_item_qty(fid)
+		var slot := _create_item_slot(fid, qty, "fast", i + 1, Vector2(0, 96))
 		fast_slots_row.add_child(slot)
 
 func _rebuild_inv_grid() -> void:
@@ -587,9 +662,9 @@ func _rebuild_inv_grid() -> void:
 		if i < filtered.size():
 			var id_s := filtered[i]
 			var q := InventoryManager.get_item_qty(id_s)
-			inv_grid.add_child(_create_item_slot(id_s, q, "inv", -1, Vector2(0, 74)))
+			inv_grid.add_child(_create_item_slot(id_s, q, "inv", -1, Vector2(0, 118)))
 		else:
-			inv_grid.add_child(_create_item_slot("", 0, "inv", -1, Vector2(0, 74)))
+			inv_grid.add_child(_create_item_slot("", 0, "inv", -1, Vector2(0, 118)))
 
 func _rebuild_pockets_row() -> void:
 	for c: Node in pockets_row.get_children():
@@ -597,8 +672,11 @@ func _rebuild_pockets_row() -> void:
 	var pocket_ids: Array[String] = ["citizen_card", "smartphone", "flashlight", "", ""]
 	for i in range(InventoryManager.POCKET_SLOT_COUNT):
 		var pid := pocket_ids[i]
-		var qty := InventoryManager.get_item_qty(pid) if not pid.is_empty() else 0
-		var slot := _create_item_slot(pid if qty > 0 else "", qty, "inv", -1, Vector2(0, 56))
+		var qty: int = 0
+		if not pid.is_empty():
+			qty = InventoryManager.get_item_qty(pid)
+		var show_id: String = pid if qty > 0 else ""
+		var slot := _create_item_slot(show_id, qty, "inv", -1, Vector2(0, 88))
 		pockets_row.add_child(slot)
 
 func _rebuild_drop_grid() -> void:
@@ -623,49 +701,69 @@ func _rebuild_drop_grid() -> void:
 		if i < filtered.size():
 			var id_s := filtered[i]
 			var q := InventoryManager.get_drop_qty(id_s)
-			drop_grid.add_child(_create_item_slot(id_s, q, "drop", -1, Vector2(0, 74)))
+			drop_grid.add_child(_create_item_slot(id_s, q, "drop", -1, Vector2(0, 118)))
 		else:
-			drop_grid.add_child(_create_item_slot("", 0, "drop", -1, Vector2(0, 74)))
+			drop_grid.add_child(_create_item_slot("", 0, "drop", -1, Vector2(0, 118)))
 
-func _create_clothes_slot(icon_kind: String, top_tag: String, value_txt: String, active: bool, on_tap: Callable) -> Button:
+func _create_clothes_slot(slot_key: String, icon_kind: String, top_tag: String, value_txt: String, active: bool) -> Button:
 	var btn := Button.new()
-	btn.custom_minimum_size = Vector2(62, 62)
+	btn.custom_minimum_size = Vector2(96, 96)
 	btn.focus_mode = Control.FOCUS_NONE
+	btn.action_mode = BaseButton.ACTION_MODE_BUTTON_RELEASE
 	btn.text = ""
-	var bg := Color(0.06, 0.14, 0.24, 0.78) if active else Color(0.04, 0.07, 0.12, 0.64)
-	var bdr := SKY_GLOW if active else BORDER_SUBTLE
-	btn.add_theme_stylebox_override("normal", _make_glass_style(bg, bdr, 7, 1, 3))
-	btn.add_theme_stylebox_override("hover", _make_glass_style(bg.lightened(0.10), SKY_GLOW, 7, 1, 3))
-	btn.add_theme_stylebox_override("pressed", _make_glass_style(GLASS_SLOT_SEL, SKY_GLOW, 7, 2, 3))
+	var bg: Color = Color(0.06, 0.14, 0.24, 0.82) if active else Color(0.04, 0.07, 0.12, 0.68)
+	var bdr: Color = SKY_GLOW if active else BORDER_SUBTLE
+	btn.add_theme_stylebox_override("normal", _make_glass_style(bg, bdr, 10, 2 if active else 1, 4))
+	btn.add_theme_stylebox_override("hover", _make_glass_style(bg.lightened(0.10), SKY_GLOW, 10, 2, 4))
+	btn.add_theme_stylebox_override("pressed", _make_glass_style(GLASS_SLOT_SEL, SKY_GLOW, 10, 3, 4))
 
-	var ico := _VectorIcon.new(icon_kind, Color(0.96, 0.98, 1.0, 0.95) if active else Color(0.76, 0.84, 0.92, 0.82))
+	var ico := _VectorIcon.new(icon_kind, Color(0.96, 0.98, 1.0, 0.96) if active else Color(0.78, 0.86, 0.94, 0.86))
 	ico.set_anchors_preset(Control.PRESET_CENTER)
-	ico.offset_left = -13
-	ico.offset_top = -17
-	ico.offset_right = 13
-	ico.offset_bottom = 9
+	ico.offset_left = -22
+	ico.offset_top = -28
+	ico.offset_right = 22
+	ico.offset_bottom = 16
 	btn.add_child(ico)
 
 	var sub := Label.new()
 	sub.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
-	sub.offset_left = 2
-	sub.offset_right = -2
-	sub.offset_top = -15
-	sub.offset_bottom = -2
+	sub.offset_left = 4
+	sub.offset_right = -4
+	sub.offset_top = -24
+	sub.offset_bottom = -4
 	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	sub.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	sub.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	sub.add_theme_font_size_override("font_size", 8)
+	sub.add_theme_font_size_override("font_size", 12)
 	sub.text = top_tag if value_txt.is_empty() else value_txt
-	sub.add_theme_color_override("font_color", Color(0.84, 0.92, 1.0, 0.88))
+	sub.add_theme_color_override("font_color", Color(0.90, 0.95, 1.0, 0.94))
 	btn.add_child(sub)
 
-	if on_tap.is_valid():
-		btn.pressed.connect(func() -> void:
-			AudioManager.play_ui_click()
-			on_tap.call()
-		)
+	var cap_key := slot_key
+	btn.pressed.connect(func() -> void:
+		_on_clothes_slot_tap(cap_key)
+	)
+	MultiTouchButtonHelper.attach(btn)
 	return btn
+
+func _on_clothes_slot_tap(slot_key: String) -> void:
+	AudioManager.play_ui_click()
+	match slot_key:
+		"vest":
+			if InventoryManager.get_item_qty("armor_vest") > 0:
+				emit_signal("item_activated", "armor_vest")
+				_queue_refresh()
+		"wardrobe":
+			close_wheel()
+			emit_signal("open_shop_requested")
+		"ktp":
+			emit_signal("item_activated", "citizen_card")
+		"phone":
+			emit_signal("item_activated", "smartphone")
+		"hand":
+			_selected_id = InventoryManager.equipped_item_id
+			_selected_source = "inv"
+			_refresh_action_strip()
 
 func _rebuild_clothes_rails() -> void:
 	for c: Node in left_rail.get_children():
@@ -674,62 +772,48 @@ func _rebuild_clothes_rails() -> void:
 		c.queue_free()
 
 	var p := GameManager.current_profile
-	var hat_idx := p.hat_index if p != null else 0
-	var shirt_txt := ("Baju #%d" % (p.shirt_style_index + 1)) if p != null else "Baju"
-	var pants_txt := ("Celana #%d" % (p.pants_style_index + 1)) if p != null else "Celana"
-	var shoe_txt := ("Sepatu #%d" % (p.shoe_style_index + 1)) if p != null else "Sepatu"
-	var glasses_idx := p.glasses_index if p != null else 0
-	var bag_idx := p.bag_index if p != null else 0
-	var armor_val := float(_player_ref.armor) if (_player_ref != null and "armor" in _player_ref) else 0.0
-	var has_ktp := RoleplayManager.has_ktp()
-	var total_w := InventoryManager.get_total_weight()
+	var hat_idx: int = p.hat_index if p != null else 0
+	var shirt_txt: String = ("Baju #%d" % (p.shirt_style_index + 1)) if p != null else "Baju"
+	var pants_txt: String = ("Celana #%d" % (p.pants_style_index + 1)) if p != null else "Celana"
+	var shoe_txt: String = ("Sepatu #%d" % (p.shoe_style_index + 1)) if p != null else "Sepatu"
+	var glasses_idx: int = p.glasses_index if p != null else 0
+	var bag_idx: int = p.bag_index if p != null else 0
+	var armor_val: float = _read_player_float("armor", 0.0)
+	var has_ktp: bool = RoleplayManager.has_ktp()
+	var total_w: float = InventoryManager.get_total_weight()
 	var eq_def := InventoryManager.get_equipped_def()
 
-	var left_defs := [
-		{"icon": "hat", "lbl": "Topi", "val": ("Topi #%d" % hat_idx) if hat_idx > 0 else "Kosong", "active": hat_idx > 0, "act": func() -> void: pass},
-		{"icon": "shirt", "lbl": "Baju", "val": shirt_txt, "active": true, "act": func() -> void: pass},
-		{"icon": "vest", "lbl": "Rompi", "val": "%d%%" % roundi(armor_val), "active": armor_val > 1.0, "act": func() -> void:
-			if InventoryManager.get_item_qty("armor_vest") > 0:
-				emit_signal("item_activated", "armor_vest")
-		},
-		{"icon": "pants", "lbl": "Celana", "val": pants_txt, "active": true, "act": func() -> void: pass},
-		{"icon": "shoes", "lbl": "Sepatu", "val": shoe_txt, "active": true, "act": func() -> void: pass},
-		{"icon": "hanger", "lbl": "Lemari", "val": "Toko", "active": false, "act": func() -> void:
-			close_wheel()
-			emit_signal("open_shop_requested")
-		},
+	var left_defs: Array[Dictionary] = [
+		{"key": "hat", "icon": "hat", "lbl": "Topi", "val": ("Topi #%d" % hat_idx) if hat_idx > 0 else "Kosong", "active": hat_idx > 0},
+		{"key": "shirt", "icon": "shirt", "lbl": "Baju", "val": shirt_txt, "active": true},
+		{"key": "vest", "icon": "vest", "lbl": "Rompi", "val": "%d%%" % roundi(armor_val), "active": armor_val > 1.0},
+		{"key": "pants", "icon": "pants", "lbl": "Celana", "val": pants_txt, "active": true},
+		{"key": "shoes", "icon": "shoes", "lbl": "Sepatu", "val": shoe_txt, "active": true},
+		{"key": "wardrobe", "icon": "hanger", "lbl": "Lemari", "val": "Toko", "active": false},
 	]
-	var right_defs := [
-		{"icon": "mask", "lbl": "Masker", "val": "Kosong", "active": false, "act": func() -> void: pass},
-		{"icon": "glasses", "lbl": "Kacamata", "val": ("Kaca #%d" % glasses_idx) if glasses_idx > 0 else "Kosong", "active": glasses_idx > 0, "act": func() -> void: pass},
-		{"icon": "bag", "lbl": "Tas", "val": ("Tas #%d" % bag_idx) if bag_idx > 0 else ("%.1f KG" % total_w), "active": true, "act": func() -> void: pass},
-		{"icon": "id", "lbl": "KTP", "val": "Aktif" if has_ktp else "Belum", "active": has_ktp, "act": func() -> void:
-			emit_signal("item_activated", "citizen_card")
-		},
-		{"icon": "phone", "lbl": "HP", "val": "Smart HP", "active": true, "act": func() -> void:
-			emit_signal("item_activated", "smartphone")
-		},
-		{"icon": "gun", "lbl": "Tangan", "val": str(eq_def.get("short", "Tangan")), "active": InventoryManager.equipped_item_id != "unarmed", "act": func() -> void:
-			_selected_id = InventoryManager.equipped_item_id
-			_selected_source = "inv"
-			_refresh_action_strip()
-		},
+	var right_defs: Array[Dictionary] = [
+		{"key": "mask", "icon": "mask", "lbl": "Masker", "val": "Kosong", "active": false},
+		{"key": "glasses", "icon": "glasses", "lbl": "Kacamata", "val": ("Kaca #%d" % glasses_idx) if glasses_idx > 0 else "Kosong", "active": glasses_idx > 0},
+		{"key": "bag", "icon": "bag", "lbl": "Tas", "val": ("Tas #%d" % bag_idx) if bag_idx > 0 else ("%.1f KG" % total_w), "active": true},
+		{"key": "ktp", "icon": "id", "lbl": "KTP", "val": "Aktif" if has_ktp else "Belum", "active": has_ktp},
+		{"key": "phone", "icon": "phone", "lbl": "HP", "val": "Smart HP", "active": true},
+		{"key": "hand", "icon": "gun", "lbl": "Tangan", "val": str(eq_def.get("short", "Tangan")), "active": InventoryManager.equipped_item_id != "unarmed"},
 	]
 
 	for d: Dictionary in left_defs:
-		left_rail.add_child(_create_clothes_slot(str(d["icon"]), str(d["lbl"]), str(d["val"]), bool(d["active"]), d["act"] as Callable))
+		left_rail.add_child(_create_clothes_slot(str(d["key"]), str(d["icon"]), str(d["lbl"]), str(d["val"]), bool(d["active"])))
 	for d: Dictionary in right_defs:
-		right_rail.add_child(_create_clothes_slot(str(d["icon"]), str(d["lbl"]), str(d["val"]), bool(d["active"]), d["act"] as Callable))
+		right_rail.add_child(_create_clothes_slot(str(d["key"]), str(d["icon"]), str(d["lbl"]), str(d["val"]), bool(d["active"])))
 
 func _make_status_chip(icon_kind: String, col: Color, pct: float) -> PanelContainer:
 	var chip := PanelContainer.new()
-	chip.custom_minimum_size = Vector2(36, 36)
+	chip.custom_minimum_size = Vector2(58, 58)
 	chip.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	chip.add_theme_stylebox_override("panel", _make_glass_style(Color(0.04, 0.07, 0.12, 0.72), BORDER_SUBTLE, 6, 1, 3))
+	chip.add_theme_stylebox_override("panel", _make_glass_style(Color(0.04, 0.07, 0.12, 0.76), BORDER_SUBTLE, 9, 1, 5))
 
 	var v := VBoxContainer.new()
 	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	v.add_theme_constant_override("separation", 2)
+	v.add_theme_constant_override("separation", 4)
 	chip.add_child(v)
 
 	var ico := _VectorIcon.new(icon_kind, col)
@@ -737,22 +821,22 @@ func _make_status_chip(icon_kind: String, col: Color, pct: float) -> PanelContai
 	v.add_child(ico)
 
 	var bar := ProgressBar.new()
-	bar.custom_minimum_size = Vector2(0, 4)
+	bar.custom_minimum_size = Vector2(0, 6)
 	bar.max_value = 100.0
 	bar.value = clampf(pct, 0.0, 100.0)
 	bar.show_percentage = false
 	bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	bar.add_theme_stylebox_override("background", _make_bar_style(Color(1, 1, 1, 0.12), 2))
-	bar.add_theme_stylebox_override("fill", _make_bar_style(col, 2))
+	bar.add_theme_stylebox_override("background", _make_bar_style(Color(1, 1, 1, 0.14), 3))
+	bar.add_theme_stylebox_override("fill", _make_bar_style(col, 3))
 	v.add_child(bar)
 	return chip
 
 func _rebuild_status_chips() -> void:
 	for c: Node in status_row.get_children():
 		c.queue_free()
-	var hp := float(_player_ref.health) if (_player_ref != null and "health" in _player_ref) else 100.0
-	var armor := float(_player_ref.armor) if (_player_ref != null and "armor" in _player_ref) else 0.0
-	var oxy := float(_player_ref.oxygen) if (_player_ref != null and "oxygen" in _player_ref) else 100.0
+	var hp: float = _read_player_float("health", 100.0)
+	var armor: float = _read_player_float("armor", 0.0)
+	var oxy: float = _read_player_float("_oxygen", 100.0)
 	status_row.add_child(_make_status_chip("heart", Color(0.95, 0.34, 0.38), hp))
 	status_row.add_child(_make_status_chip("shield", SKY, armor))
 	status_row.add_child(_make_status_chip("drop", Color(0.24, 0.86, 0.96), oxy))
@@ -769,7 +853,7 @@ func _refresh_action_strip() -> void:
 
 	var def := InventoryManager.get_item_def(_selected_id)
 	var is_drop := (_selected_source == "drop")
-	var q := InventoryManager.get_drop_qty(_selected_id) if is_drop else InventoryManager.get_item_qty(_selected_id)
+	var q: int = InventoryManager.get_drop_qty(_selected_id) if is_drop else InventoryManager.get_item_qty(_selected_id)
 	var w := InventoryManager.get_item_weight(_selected_id)
 	sel_icon.texture = InventoryManager.get_item_texture(_selected_id)
 	sel_name.text = "%s (%dx)" % [str(def.get("name", _selected_id)), q]
@@ -798,9 +882,10 @@ func _on_use_pressed() -> void:
 		InventoryManager.pickup_drop_item(_selected_id, 1)
 		if InventoryManager.get_drop_qty(_selected_id) <= 0:
 			_selected_source = "inv"
-		_refresh_all()
+		_queue_refresh()
 		return
 	emit_signal("item_activated", _selected_id)
+	_queue_refresh()
 
 func _on_fast_assign_pressed() -> void:
 	if _selected_id.is_empty() or _selected_source == "drop":
@@ -808,7 +893,7 @@ func _on_fast_assign_pressed() -> void:
 	AudioManager.play_ui_click()
 	InventoryManager.set_fast_slot(_fast_cursor, _selected_id)
 	_fast_cursor = (_fast_cursor + 1) % InventoryManager.FAST_SLOT_COUNT
-	_refresh_all()
+	_queue_refresh()
 
 func _on_transfer_pressed() -> void:
 	if _selected_id.is_empty():
@@ -822,4 +907,4 @@ func _on_transfer_pressed() -> void:
 		var ok := InventoryManager.drop_item(_selected_id, 1)
 		if ok and InventoryManager.get_item_qty(_selected_id) <= 0:
 			_selected_source = "drop"
-	_refresh_all()
+	_queue_refresh()

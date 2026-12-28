@@ -38,70 +38,78 @@ grow_horizontal = 2
 grow_vertical = 2
 
 [node name="SteerLeftBtn" type="PanelContainer" parent="."]
-custom_minimum_size = Vector2(178, 162)
+custom_minimum_size = Vector2(156, 156)
 layout_mode = 1
 anchors_preset = 2
 anchor_top = 1.0
 anchor_bottom = 1.0
-offset_left = 34.0
-offset_top = -200.0
-offset_right = 212.0
+offset_left = 36.0
+offset_top = -194.0
+offset_right = 192.0
 offset_bottom = -38.0
 grow_vertical = 0
 script = ExtResource("2_pad")
-label_text = "◀ KIRI"
+label_text = ""
+icon_kind = "steer_left"
+circular = true
 accent_color = Color(0.24, 0.64, 0.96, 1)
 
 [node name="SteerRightBtn" type="PanelContainer" parent="."]
-custom_minimum_size = Vector2(178, 162)
+custom_minimum_size = Vector2(156, 156)
 layout_mode = 1
 anchors_preset = 2
 anchor_top = 1.0
 anchor_bottom = 1.0
-offset_left = 228.0
-offset_top = -200.0
-offset_right = 406.0
+offset_left = 216.0
+offset_top = -194.0
+offset_right = 372.0
 offset_bottom = -38.0
 grow_vertical = 0
 script = ExtResource("2_pad")
-label_text = "KANAN ▶"
+label_text = ""
+icon_kind = "steer_right"
+circular = true
 accent_color = Color(0.24, 0.64, 0.96, 1)
 
 [node name="BrakeBtn" type="PanelContainer" parent="."]
-custom_minimum_size = Vector2(172, 168)
+custom_minimum_size = Vector2(156, 156)
 layout_mode = 1
 anchors_preset = 3
 anchor_left = 1.0
 anchor_top = 1.0
 anchor_right = 1.0
 anchor_bottom = 1.0
-offset_left = -406.0
-offset_top = -206.0
-offset_right = -234.0
+offset_left = -384.0
+offset_top = -194.0
+offset_right = -228.0
 offset_bottom = -38.0
 grow_horizontal = 0
 grow_vertical = 0
 script = ExtResource("2_pad")
-label_text = "REM /\nMUNDUR"
-accent_color = Color(0.88, 0.24, 0.28, 1)
+label_text = ""
+icon_kind = "brake"
+circular = false
+accent_color = Color(0.92, 0.28, 0.30, 1)
 
 [node name="GasBtn" type="PanelContainer" parent="."]
-custom_minimum_size = Vector2(180, 218)
+custom_minimum_size = Vector2(164, 212)
 layout_mode = 1
 anchors_preset = 3
 anchor_left = 1.0
 anchor_top = 1.0
 anchor_right = 1.0
 anchor_bottom = 1.0
-offset_left = -214.0
-offset_top = -256.0
-offset_right = -34.0
+offset_left = -200.0
+offset_top = -250.0
+offset_right = -36.0
 offset_bottom = -38.0
 grow_horizontal = 0
 grow_vertical = 0
 script = ExtResource("2_pad")
-label_text = "GAS"
-accent_color = Color(0.06, 0.73, 0.51, 1)
+label_text = ""
+icon_kind = "gas"
+circular = false
+accent_color = Color(0.06, 0.78, 0.52, 1)
 
 [node name="SpeedoPanel" type="PanelContainer" parent="."]
 custom_minimum_size = Vector2(320, 146)
@@ -166,71 +174,63 @@ layout_mode = 1
 anchors_preset = 1
 anchor_left = 1.0
 anchor_right = 1.0
-offset_left = -590.0
+offset_left = -260.0
 offset_top = 108.0
 offset_right = -24.0
 offset_bottom = 176.0
 grow_horizontal = 0
-theme_override_constants/separation = 10
+theme_override_constants/separation = 12
 alignment = 2
 
 [node name="BtnLights" type="Button" parent="TopActions"]
-custom_minimum_size = Vector2(132, 62)
+custom_minimum_size = Vector2(66, 66)
 layout_mode = 2
-theme_override_font_sizes/font_size = 17
-text = "LAMPU"
+text = ""
 
 [node name="BtnCamera" type="Button" parent="TopActions"]
-custom_minimum_size = Vector2(196, 62)
+custom_minimum_size = Vector2(66, 66)
 layout_mode = 2
-theme_override_font_sizes/font_size = 17
-text = "KAMERA LUAR"
+text = ""
 
 [node name="BtnExitVehicle" type="Button" parent="TopActions"]
-custom_minimum_size = Vector2(182, 62)
+custom_minimum_size = Vector2(66, 66)
 layout_mode = 2
-theme_override_font_sizes/font_size = 18
-text = "KELUAR"
+text = ""
 
 [node name="SubActions" type="HBoxContainer" parent="."]
 layout_mode = 1
 anchors_preset = 1
 anchor_left = 1.0
 anchor_right = 1.0
-offset_left = -640.0
+offset_left = -468.0
 offset_top = 186.0
 offset_right = -24.0
-offset_bottom = 250.0
+offset_bottom = 252.0
 grow_horizontal = 0
-theme_override_constants/separation = 8
+theme_override_constants/separation = 10
 alignment = 2
 
 [node name="BtnTurnLeft" type="Button" parent="SubActions"]
-custom_minimum_size = Vector2(114, 62)
+custom_minimum_size = Vector2(66, 66)
 layout_mode = 2
-theme_override_font_sizes/font_size = 15
-text = "◀ SEIN"
+text = ""
 
 [node name="BtnHazard" type="Button" parent="SubActions"]
-custom_minimum_size = Vector2(110, 62)
+custom_minimum_size = Vector2(66, 66)
 layout_mode = 2
-theme_override_font_sizes/font_size = 15
-text = "▲ HZD"
+text = ""
 
 [node name="BtnTurnRight" type="Button" parent="SubActions"]
-custom_minimum_size = Vector2(114, 62)
+custom_minimum_size = Vector2(66, 66)
 layout_mode = 2
-theme_override_font_sizes/font_size = 15
-text = "SEIN ▶"
+text = ""
 
 [node name="BtnDoors" type="Button" parent="SubActions"]
-custom_minimum_size = Vector2(112, 62)
+custom_minimum_size = Vector2(66, 66)
 layout_mode = 2
-theme_override_font_sizes/font_size = 15
-text = "PINTU"
+text = ""
 
 [node name="BtnTrunk" type="Button" parent="SubActions"]
-custom_minimum_size = Vector2(118, 62)
+custom_minimum_size = Vector2(66, 66)
 layout_mode = 2
-theme_override_font_sizes/font_size = 15
-text = "BAGASI"
+text = ""

@@ -8,6 +8,11 @@ extends Control
 signal exit_requested
 signal refuel_requested
 
+const COL_AMBER := Color(0.96, 0.62, 0.04, 1.0)
+const COL_SKY := Color(0.24, 0.72, 1.0, 1.0)
+const COL_RED := Color(0.92, 0.28, 0.30, 1.0)
+const COL_EMERALD := Color(0.06, 0.78, 0.52, 1.0)
+
 @onready var steer_left_btn: NusantaraTouchPadButton = $SteerLeftBtn
 @onready var steer_right_btn: NusantaraTouchPadButton = $SteerRightBtn
 @onready var brake_btn: NusantaraTouchPadButton = $BrakeBtn
@@ -42,22 +47,22 @@ var _last_hp_bucket: int = -1
 
 func _ready() -> void:
 	speedo_panel.add_theme_stylebox_override("panel", UIThemeHelper.make_panel_style(Color(0.05, 0.07, 0.11, 0.62), UIThemeHelper.COL_GOLD_SOFT, 16, 2))
-	UIThemeHelper.style_touch_button(btn_lights, true)
-	UIThemeHelper.style_touch_button(btn_cam, false)
-	UIThemeHelper.style_touch_button(btn_exit_veh, false, true)
+	HudIconDrawer.apply_to_button(btn_lights, "lights", Color(1.0, 0.96, 0.78, 0.98), 0.58, false, COL_AMBER, true)
+	HudIconDrawer.apply_to_button(btn_cam, "camera", Color(0.96, 0.98, 1.0, 0.96), 0.58, false, COL_SKY, false)
+	HudIconDrawer.apply_to_button(btn_exit_veh, "exit", Color(1.0, 0.90, 0.90, 0.98), 0.58, false, COL_RED, true)
 
-	UIThemeHelper.style_touch_button(btn_turn_left, false)
-	UIThemeHelper.style_touch_button(btn_hazard, false)
-	UIThemeHelper.style_touch_button(btn_turn_right, false)
-	UIThemeHelper.style_touch_button(btn_doors, false)
-	UIThemeHelper.style_touch_button(btn_trunk, false)
+	HudIconDrawer.apply_to_button(btn_turn_left, "turn_left", Color(0.96, 0.98, 1.0, 0.96), 0.56, false, COL_AMBER, false)
+	HudIconDrawer.apply_to_button(btn_hazard, "hazard", Color(1.0, 0.86, 0.82, 0.98), 0.58, false, COL_RED, false)
+	HudIconDrawer.apply_to_button(btn_turn_right, "turn_right", Color(0.96, 0.98, 1.0, 0.96), 0.56, false, COL_AMBER, false)
+	HudIconDrawer.apply_to_button(btn_doors, "doors", Color(0.96, 0.98, 1.0, 0.96), 0.58, false, COL_EMERALD, false)
+	HudIconDrawer.apply_to_button(btn_trunk, "trunk", Color(0.96, 0.98, 1.0, 0.96), 0.58, false, COL_EMERALD, false)
 
 	cam_zone.gui_input.connect(_on_cam_zone_input)
 	btn_lights.pressed.connect(func() -> void:
 		AudioManager.play_ui_click()
 		if _vehicle != null:
 			var on := _vehicle.toggle_headlights()
-			UIThemeHelper.style_touch_button(btn_lights, on)
+			HudIconDrawer.style_glass_button(btn_lights, false, COL_AMBER, on)
 	)
 	btn_cam.pressed.connect(func() -> void:
 		AudioManager.play_ui_click()
@@ -110,15 +115,27 @@ func _ready() -> void:
 	if sub_actions != null:
 		_btn_refuel_spbu = Button.new()
 		_btn_refuel_spbu.name = "BtnRefuelSPBU"
-		_btn_refuel_spbu.text = "ISI BBM (40K)"
-		_btn_refuel_spbu.custom_minimum_size = Vector2(118.0, 38.0)
+		_btn_refuel_spbu.custom_minimum_size = Vector2(66.0, 66.0)
 		_btn_refuel_spbu.visible = false
-		UIThemeHelper.style_touch_button(_btn_refuel_spbu, true)
+		HudIconDrawer.apply_to_button(_btn_refuel_spbu, "fuel", Color(0.88, 1.0, 0.92, 0.98), 0.58, false, Color(0.06, 0.78, 0.52, 1.0), true)
+		_btn_refuel_spbu.tooltip_text = "Isi BBM (Rp 40.000)"
 		_btn_refuel_spbu.pressed.connect(func() -> void:
 			AudioManager.play_ui_click()
 			emit_signal("refuel_requested")
 		)
 		sub_actions.add_child(_btn_refuel_spbu)
+		MultiTouchButtonHelper.attach(_btn_refuel_spbu)
+
+	for b: BaseButton in [btn_lights, btn_cam, btn_exit_veh, btn_turn_left, btn_hazard, btn_turn_right, btn_doors, btn_trunk]:
+		MultiTouchButtonHelper.attach(b)
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_VISIBILITY_CHANGED and not is_visible_in_tree():
+		_cam_finger_idx = -1
+		_cam_mouse_down = false
+	elif what == NOTIFICATION_APPLICATION_FOCUS_OUT or what == NOTIFICATION_APPLICATION_PAUSED:
+		_cam_finger_idx = -1
+		_cam_mouse_down = false
 
 func set_near_spbu(is_near: bool) -> void:
 	if _btn_refuel_spbu != null:
@@ -150,7 +167,7 @@ func bind_vehicle(veh: NusantaraVehicle) -> void:
 		rpm_bar.value = 15.0
 		var cam_mode := _vehicle.vehicle_camera.mode if _vehicle.vehicle_camera != null else NusantaraVehicleCamera.CamMode.CHASE
 		_sync_camera_button(cam_mode)
-		UIThemeHelper.style_touch_button(btn_lights, true)
+		HudIconDrawer.style_glass_button(btn_lights, false, Color(0.96, 0.62, 0.04, 1.0), true)
 		btn_doors.visible = _vehicle.has_doors()
 		btn_trunk.visible = _vehicle.has_trunk()
 		_vehicle.telemetry_updated.connect(_on_telemetry_updated)
@@ -159,8 +176,8 @@ func bind_vehicle(veh: NusantaraVehicle) -> void:
 
 func _sync_camera_button(mode: int) -> void:
 	var in_cabin := (mode == NusantaraVehicleCamera.CamMode.INTERIOR)
-	btn_cam.text = "KAMERA KABIN" if in_cabin else "KAMERA LUAR"
-	UIThemeHelper.style_touch_button(btn_cam, in_cabin)
+	btn_cam.tooltip_text = "Kamera Kabin" if in_cabin else "Kamera Luar"
+	HudIconDrawer.style_glass_button(btn_cam, false, Color(0.24, 0.72, 1.0, 1.0), in_cabin)
 
 func _physics_process(_delta: float) -> void:
 	if not visible or _vehicle == null:
@@ -219,36 +236,52 @@ func _on_vehicle_status_updated(veh_hp: float, signal_mode: int, blink_on: bool,
 	var l_lit := blink_on and (signal_mode == NusantaraVehicle.TurnSignal.LEFT or signal_mode == NusantaraVehicle.TurnSignal.HAZARD)
 	var r_lit := blink_on and (signal_mode == NusantaraVehicle.TurnSignal.RIGHT or signal_mode == NusantaraVehicle.TurnSignal.HAZARD)
 	var h_lit := blink_on and (signal_mode == NusantaraVehicle.TurnSignal.HAZARD)
-	UIThemeHelper.style_touch_button(btn_turn_left, l_lit)
-	UIThemeHelper.style_touch_button(btn_turn_right, r_lit)
-	UIThemeHelper.style_touch_button(btn_hazard, h_lit, signal_mode == NusantaraVehicle.TurnSignal.HAZARD and not h_lit)
+	HudIconDrawer.style_glass_button(btn_turn_left, false, Color(0.96, 0.62, 0.04, 1.0), l_lit)
+	HudIconDrawer.style_glass_button(btn_turn_right, false, Color(0.96, 0.62, 0.04, 1.0), r_lit)
+	HudIconDrawer.style_glass_button(btn_hazard, false, Color(0.92, 0.28, 0.30, 1.0), h_lit or (signal_mode == NusantaraVehicle.TurnSignal.HAZARD and blink_on))
 
-	btn_doors.text = "TUTUP PINTU" if doors_open else "PINTU"
-	UIThemeHelper.style_touch_button(btn_doors, doors_open)
-	btn_trunk.text = "TUTUP BGS" if trunk_open else "BAGASI"
-	UIThemeHelper.style_touch_button(btn_trunk, trunk_open)
+	btn_doors.tooltip_text = "Tutup Pintu" if doors_open else "Buka Pintu"
+	HudIconDrawer.style_glass_button(btn_doors, false, Color(0.06, 0.78, 0.52, 1.0), doors_open)
+	btn_trunk.tooltip_text = "Tutup Bagasi" if trunk_open else "Buka Bagasi"
+	HudIconDrawer.style_glass_button(btn_trunk, false, Color(0.06, 0.78, 0.52, 1.0), trunk_open)
 
 func _on_cam_zone_input(event: InputEvent) -> void:
-	if _vehicle == null:
+	if _vehicle == null or not is_visible_in_tree():
 		return
 	if event is InputEventScreenTouch:
 		var st := event as InputEventScreenTouch
-		if st.pressed and _cam_finger_idx == -1:
+		if st.pressed and not st.canceled and _cam_finger_idx == -1:
 			_cam_finger_idx = st.index
-		elif not st.pressed and st.index == _cam_finger_idx:
-			_cam_finger_idx = -1
-	elif event is InputEventScreenDrag:
-		var sd := event as InputEventScreenDrag
-		if sd.index == _cam_finger_idx:
-			_vehicle.add_camera_look(sd.relative)
+			cam_zone.accept_event()
 	elif event is InputEventMouseButton:
 		var mb := event as InputEventMouseButton
 		if mb.device == -1:
+			cam_zone.accept_event()
 			return
-		if mb.button_index == MOUSE_BUTTON_LEFT:
-			_cam_mouse_down = mb.pressed
-	elif event is InputEventMouseMotion and _cam_mouse_down:
-		var mm := event as InputEventMouseMotion
-		if mm.device == -1:
-			return
-		_vehicle.add_camera_look(mm.relative)
+		if mb.button_index == MOUSE_BUTTON_LEFT and mb.pressed and _cam_finger_idx == -1:
+			_cam_mouse_down = true
+			cam_zone.accept_event()
+
+func _input(event: InputEvent) -> void:
+	if _vehicle == null or not is_visible_in_tree():
+		_cam_finger_idx = -1
+		_cam_mouse_down = false
+		return
+	if _cam_finger_idx != -1:
+		if event is InputEventScreenTouch:
+			var st := event as InputEventScreenTouch
+			if (not st.pressed or st.canceled) and st.index == _cam_finger_idx:
+				_cam_finger_idx = -1
+		elif event is InputEventScreenDrag:
+			var sd := event as InputEventScreenDrag
+			if sd.index == _cam_finger_idx:
+				_vehicle.add_camera_look(sd.relative)
+	if _cam_mouse_down:
+		if event is InputEventMouseButton:
+			var mb := event as InputEventMouseButton
+			if mb.device != -1 and mb.button_index == MOUSE_BUTTON_LEFT and not mb.pressed:
+				_cam_mouse_down = false
+		elif event is InputEventMouseMotion:
+			var mm := event as InputEventMouseMotion
+			if mm.device != -1:
+				_vehicle.add_camera_look(mm.relative)

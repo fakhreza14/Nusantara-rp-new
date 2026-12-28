@@ -99,7 +99,9 @@ class _ShopIcon extends Control:
 					c + Vector2(0.0, -s*0.19),
 				])
 				draw_colored_polygon(pts, tint)
-				draw_polyline(pts + PackedVector2Array([pts[0]]), col, maxf(1.0, w * 0.45), true)
+				var s_closed := pts.duplicate()
+				s_closed.append(pts[0])
+				draw_polyline(s_closed, col, maxf(1.2, w * 0.45), true)
 			"pants":
 				var pts := PackedVector2Array([
 					c + Vector2(-s*0.21, -s*0.29),
@@ -111,7 +113,9 @@ class _ShopIcon extends Control:
 					c + Vector2(-s*0.25, s*0.30),
 				])
 				draw_colored_polygon(pts, tint)
-				draw_polyline(pts + PackedVector2Array([pts[0]]), col, maxf(1.0, w * 0.45), true)
+				var p_closed := pts.duplicate()
+				p_closed.append(pts[0])
+				draw_polyline(p_closed, col, maxf(1.2, w * 0.45), true)
 			"shoes":
 				var pts := PackedVector2Array([
 					c + Vector2(-s*0.30, s*0.18),
@@ -123,7 +127,9 @@ class _ShopIcon extends Control:
 					c + Vector2(-s*0.30, s*0.05),
 				])
 				draw_colored_polygon(pts, tint)
-				draw_polyline(pts + PackedVector2Array([pts[0]]), col, maxf(1.0, w * 0.45), true)
+				var sh_closed := pts.duplicate()
+				sh_closed.append(pts[0])
+				draw_polyline(sh_closed, col, maxf(1.2, w * 0.45), true)
 			"glasses":
 				draw_arc(c + Vector2(-s*0.17, 0), s*0.12, 0, TAU, 16, col, w, true)
 				draw_arc(c + Vector2(s*0.17, 0), s*0.12, 0, TAU, 16, col, w, true)
@@ -215,25 +221,25 @@ func _make_style(bg: Color, bdr: Color, radius: int = 8, bw: int = 1, pad: int =
 
 func _style_sky_slider(sl: HSlider) -> void:
 	var rail := StyleBoxFlat.new()
-	rail.bg_color = Color(1.0, 1.0, 1.0, 0.22)
-	rail.set_corner_radius_all(3)
-	rail.content_margin_top = 3
-	rail.content_margin_bottom = 3
+	rail.bg_color = Color(1.0, 1.0, 1.0, 0.24)
+	rail.set_corner_radius_all(5)
+	rail.content_margin_top = 5
+	rail.content_margin_bottom = 5
 	var fill := StyleBoxFlat.new()
 	fill.bg_color = SKY
-	fill.set_corner_radius_all(3)
-	fill.content_margin_top = 3
-	fill.content_margin_bottom = 3
+	fill.set_corner_radius_all(5)
+	fill.content_margin_top = 5
+	fill.content_margin_bottom = 5
 	sl.add_theme_stylebox_override("slider", rail)
 	sl.add_theme_stylebox_override("grabber_area", fill)
 	sl.add_theme_stylebox_override("grabber_area_highlight", fill)
 
-	var dot_img := Image.create(14, 14, false, Image.FORMAT_RGBA8)
-	for y in range(14):
-		for x in range(14):
-			var d := Vector2(float(x) - 6.5, float(y) - 6.5).length()
-			if d <= 6.2:
-				var a := clampf(6.8 - d, 0.0, 1.0)
+	var dot_img := Image.create(24, 24, false, Image.FORMAT_RGBA8)
+	for y in range(24):
+		for x in range(24):
+			var d := Vector2(float(x) - 11.5, float(y) - 11.5).length()
+			if d <= 10.8:
+				var a := clampf(11.4 - d, 0.0, 1.0)
 				dot_img.set_pixel(x, y, Color(SKY_GLOW.r, SKY_GLOW.g, SKY_GLOW.b, a))
 	var dot_tex := ImageTexture.create_from_image(dot_img)
 	sl.add_theme_icon_override("grabber", dot_tex)
@@ -277,22 +283,22 @@ func _build_ui() -> void:
 	_drag_zone = Control.new()
 	_drag_zone.name = "CharacterDragZone"
 	_drag_zone.set_anchors_preset(Control.PRESET_FULL_RECT)
-	_drag_zone.offset_left = 415.0
+	_drag_zone.offset_left = 626.0
 	_drag_zone.mouse_filter = Control.MOUSE_FILTER_PASS
 	_drag_zone.gui_input.connect(_on_drag_zone_input)
 	add_child(_drag_zone)
 
-	# 3. Panel Kiri — Library Toko Pakaian (Kaca Blur Translucent)
+	# 3. Panel Kiri — Library Toko Pakaian (Kaca Blur Translucent, skala 1920x1080)
 	var left_wrap := Control.new()
 	left_wrap.name = "LeftLibraryWrap"
 	left_wrap.anchor_left = 0.0
 	left_wrap.anchor_top = 0.0
 	left_wrap.anchor_right = 0.0
 	left_wrap.anchor_bottom = 1.0
-	left_wrap.offset_left = 14.0
-	left_wrap.offset_top = 14.0
-	left_wrap.offset_right = 414.0
-	left_wrap.offset_bottom = -14.0
+	left_wrap.offset_left = 20.0
+	left_wrap.offset_top = 18.0
+	left_wrap.offset_right = 620.0
+	left_wrap.offset_bottom = -18.0
 	add_child(left_wrap)
 
 	var panel_blur := _make_blur_rect(3.4, Color(0.03, 0.05, 0.09, 0.62), 0.0)
@@ -300,37 +306,37 @@ func _build_ui() -> void:
 
 	var left_panel := PanelContainer.new()
 	left_panel.set_anchors_preset(Control.PRESET_FULL_RECT)
-	left_panel.add_theme_stylebox_override("panel", _make_style(Color(0.04, 0.06, 0.11, 0.34), BORDER_SUBTLE, 10, 1, 10))
+	left_panel.add_theme_stylebox_override("panel", _make_style(Color(0.04, 0.06, 0.11, 0.36), BORDER_SUBTLE, 14, 1, 14))
 	left_wrap.add_child(left_panel)
 
 	var root_v := VBoxContainer.new()
 	root_v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	root_v.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	root_v.add_theme_constant_override("separation", 8)
+	root_v.add_theme_constant_override("separation", 12)
 	left_panel.add_child(root_v)
 
 	# Header
 	var hdr := HBoxContainer.new()
-	hdr.add_theme_constant_override("separation", 10)
-	hdr.add_child(_make_badge("shirt", SKY, 34))
+	hdr.add_theme_constant_override("separation", 12)
+	hdr.add_child(_make_badge("shirt", SKY, 52))
 	var title_v := VBoxContainer.new()
 	title_v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	title_v.add_theme_constant_override("separation", 0)
+	title_v.add_theme_constant_override("separation", 1)
 	var title_lbl := Label.new()
 	title_lbl.text = "TOKO PAKAIAN"
-	title_lbl.add_theme_font_size_override("font_size", 15)
+	title_lbl.add_theme_font_size_override("font_size", 22)
 	title_lbl.add_theme_color_override("font_color", Color(0.97, 0.99, 1.0))
 	title_v.add_child(title_lbl)
 	_subtitle_lbl = Label.new()
 	_subtitle_lbl.text = "Gender: Pria"
-	_subtitle_lbl.add_theme_font_size_override("font_size", 10)
-	_subtitle_lbl.add_theme_color_override("font_color", Color(0.68, 0.76, 0.86))
+	_subtitle_lbl.add_theme_font_size_override("font_size", 15)
+	_subtitle_lbl.add_theme_color_override("font_color", Color(0.72, 0.80, 0.90))
 	title_v.add_child(_subtitle_lbl)
 	hdr.add_child(title_v)
 	root_v.add_child(hdr)
 
 	var sep := ColorRect.new()
-	sep.color = Color(1, 1, 1, 0.09)
+	sep.color = Color(1, 1, 1, 0.10)
 	sep.custom_minimum_size = Vector2(0, 1)
 	root_v.add_child(sep)
 
@@ -338,33 +344,37 @@ func _build_ui() -> void:
 	var body_h := HBoxContainer.new()
 	body_h.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	body_h.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	body_h.add_theme_constant_override("separation", 8)
+	body_h.add_theme_constant_override("separation", 12)
 	root_v.add_child(body_h)
 
 	var rail_panel := PanelContainer.new()
-	rail_panel.custom_minimum_size = Vector2(46, 0)
-	rail_panel.add_theme_stylebox_override("panel", _make_style(Color(0.03, 0.05, 0.09, 0.54), Color(1, 1, 1, 0.08), 8, 1, 4))
+	rail_panel.custom_minimum_size = Vector2(70, 0)
+	rail_panel.add_theme_stylebox_override("panel", _make_style(Color(0.03, 0.05, 0.09, 0.56), Color(1, 1, 1, 0.09), 12, 1, 6))
 	var rail_v := VBoxContainer.new()
-	rail_v.add_theme_constant_override("separation", 6)
+	rail_v.add_theme_constant_override("separation", 8)
 	rail_v.alignment = BoxContainer.ALIGNMENT_CENTER
 	var btn_up := Button.new()
 	btn_up.text = "^"
-	btn_up.custom_minimum_size = Vector2(36, 22)
+	btn_up.custom_minimum_size = Vector2(54, 38)
+	btn_up.add_theme_font_size_override("font_size", 20)
 	btn_up.focus_mode = Control.FOCUS_NONE
-	btn_up.add_theme_stylebox_override("normal", _make_style(Color.TRANSPARENT, Color.TRANSPARENT, 4, 0, 0))
+	btn_up.add_theme_stylebox_override("normal", _make_style(Color.TRANSPARENT, Color.TRANSPARENT, 6, 0, 0))
 	btn_up.pressed.connect(func() -> void: _step_category(-1))
+	MultiTouchButtonHelper.attach(btn_up)
 	rail_v.add_child(btn_up)
 	_left_rail_box = VBoxContainer.new()
 	_left_rail_box.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	_left_rail_box.add_theme_constant_override("separation", 6)
+	_left_rail_box.add_theme_constant_override("separation", 8)
 	_left_rail_box.alignment = BoxContainer.ALIGNMENT_CENTER
 	rail_v.add_child(_left_rail_box)
 	var btn_dn := Button.new()
 	btn_dn.text = "v"
-	btn_dn.custom_minimum_size = Vector2(36, 22)
+	btn_dn.custom_minimum_size = Vector2(54, 38)
+	btn_dn.add_theme_font_size_override("font_size", 20)
 	btn_dn.focus_mode = Control.FOCUS_NONE
-	btn_dn.add_theme_stylebox_override("normal", _make_style(Color.TRANSPARENT, Color.TRANSPARENT, 4, 0, 0))
+	btn_dn.add_theme_stylebox_override("normal", _make_style(Color.TRANSPARENT, Color.TRANSPARENT, 6, 0, 0))
 	btn_dn.pressed.connect(func() -> void: _step_category(1))
+	MultiTouchButtonHelper.attach(btn_dn)
 	rail_v.add_child(btn_dn)
 	rail_panel.add_child(rail_v)
 	body_h.add_child(rail_panel)
@@ -372,25 +382,29 @@ func _build_ui() -> void:
 	var lib_v := VBoxContainer.new()
 	lib_v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	lib_v.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	lib_v.add_theme_constant_override("separation", 6)
+	lib_v.add_theme_constant_override("separation", 10)
 	body_h.add_child(lib_v)
 
 	# Category header + search toggle
 	var cat_hdr := HBoxContainer.new()
-	cat_hdr.add_theme_constant_override("separation", 6)
+	cat_hdr.add_theme_constant_override("separation", 8)
 	_cat_title_lbl = Label.new()
 	_cat_title_lbl.text = "Baju"
 	_cat_title_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_cat_title_lbl.add_theme_font_size_override("font_size", 14)
+	_cat_title_lbl.add_theme_font_size_override("font_size", 21)
 	_cat_title_lbl.add_theme_color_override("font_color", Color(0.96, 0.98, 1.0))
 	cat_hdr.add_child(_cat_title_lbl)
 
 	var btn_search := Button.new()
-	btn_search.custom_minimum_size = Vector2(28, 28)
+	btn_search.custom_minimum_size = Vector2(48, 48)
 	btn_search.focus_mode = Control.FOCUS_NONE
-	btn_search.add_theme_stylebox_override("normal", _make_style(GLASS_CARD, BORDER_SUBTLE, 6, 1, 2))
-	var s_ico := _ShopIcon.new("search", Color(0.84, 0.92, 1.0))
+	btn_search.add_theme_stylebox_override("normal", _make_style(GLASS_CARD, BORDER_SUBTLE, 9, 1, 4))
+	var s_ico := _ShopIcon.new("search", Color(0.88, 0.94, 1.0))
 	s_ico.set_anchors_preset(Control.PRESET_FULL_RECT)
+	s_ico.offset_left = 7
+	s_ico.offset_top = 7
+	s_ico.offset_right = -7
+	s_ico.offset_bottom = -7
 	btn_search.add_child(s_ico)
 	btn_search.pressed.connect(func() -> void:
 		AudioManager.play_ui_click()
@@ -402,6 +416,7 @@ func _build_ui() -> void:
 			_search_text = ""
 			_rebuild_grid()
 	)
+	MultiTouchButtonHelper.attach(btn_search)
 	cat_hdr.add_child(btn_search)
 	lib_v.add_child(cat_hdr)
 
@@ -409,9 +424,9 @@ func _build_ui() -> void:
 	_search_input.visible = false
 	_search_input.placeholder_text = "Cari model pakaian..."
 	_search_input.clear_button_enabled = true
-	_search_input.custom_minimum_size = Vector2(0, 28)
-	_search_input.add_theme_font_size_override("font_size", 11)
-	_search_input.add_theme_stylebox_override("normal", _make_style(Color(0.03, 0.06, 0.11, 0.88), SKY, 6, 1, 6))
+	_search_input.custom_minimum_size = Vector2(0, 44)
+	_search_input.add_theme_font_size_override("font_size", 17)
+	_search_input.add_theme_stylebox_override("normal", _make_style(Color(0.03, 0.06, 0.11, 0.90), SKY, 8, 1, 8))
 	_search_input.text_changed.connect(func(t: String) -> void:
 		_search_text = t.strip_edges().to_lower()
 		_rebuild_grid()
@@ -429,36 +444,36 @@ func _build_ui() -> void:
 	_grid = GridContainer.new()
 	_grid.columns = 4
 	_grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_grid.add_theme_constant_override("h_separation", 6)
-	_grid.add_theme_constant_override("v_separation", 6)
+	_grid.add_theme_constant_override("h_separation", 8)
+	_grid.add_theme_constant_override("v_separation", 8)
 	_grid_scroll.add_child(_grid)
 
 	# Bagian Warna / Tekstur (persis "Textura" di bawah grid)
 	_color_section = VBoxContainer.new()
-	_color_section.add_theme_constant_override("separation", 4)
+	_color_section.add_theme_constant_override("separation", 6)
 	var col_hdr := HBoxContainer.new()
 	var col_lbl := Label.new()
 	col_lbl.text = "Tekstur / Warna"
 	col_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	col_lbl.add_theme_font_size_override("font_size", 11)
-	col_lbl.add_theme_color_override("font_color", Color(0.84, 0.90, 0.98))
+	col_lbl.add_theme_font_size_override("font_size", 16)
+	col_lbl.add_theme_color_override("font_color", Color(0.88, 0.93, 1.0))
 	col_hdr.add_child(col_lbl)
 	_color_count_lbl = Label.new()
 	_color_count_lbl.text = "1 / 1"
-	_color_count_lbl.add_theme_font_size_override("font_size", 10)
-	_color_count_lbl.add_theme_color_override("font_color", Color(0.68, 0.78, 0.88))
+	_color_count_lbl.add_theme_font_size_override("font_size", 15)
+	_color_count_lbl.add_theme_color_override("font_color", Color(0.72, 0.82, 0.92))
 	col_hdr.add_child(_color_count_lbl)
 	_color_section.add_child(col_hdr)
 
 	_color_swatches = HBoxContainer.new()
-	_color_swatches.add_theme_constant_override("separation", 5)
+	_color_swatches.add_theme_constant_override("separation", 6)
 	_color_section.add_child(_color_swatches)
 
 	_color_slider = HSlider.new()
 	_color_slider.step = 1.0
 	_color_slider.min_value = 0.0
 	_color_slider.max_value = 1.0
-	_color_slider.custom_minimum_size = Vector2(0, 22)
+	_color_slider.custom_minimum_size = Vector2(0, 36)
 	_style_sky_slider(_color_slider)
 	_color_slider.value_changed.connect(_on_color_slider_changed)
 	_color_section.add_child(_color_slider)
@@ -467,21 +482,22 @@ func _build_ui() -> void:
 	_feedback_lbl = Label.new()
 	_feedback_lbl.text = ""
 	_feedback_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_feedback_lbl.add_theme_font_size_override("font_size", 11)
+	_feedback_lbl.add_theme_font_size_override("font_size", 15)
 	_feedback_lbl.add_theme_color_override("font_color", EMERALD)
 	root_v.add_child(_feedback_lbl)
 
 	# Tombol Simpan / Beli & Simpan (Full-width Biru Langit)
 	_btn_save = Button.new()
 	_btn_save.text = "Simpan"
-	_btn_save.custom_minimum_size = Vector2(0, 40)
+	_btn_save.custom_minimum_size = Vector2(0, 60)
 	_btn_save.focus_mode = Control.FOCUS_NONE
-	_btn_save.add_theme_font_size_override("font_size", 13)
-	_btn_save.add_theme_stylebox_override("normal", _make_style(Color(0.14, 0.52, 0.88, 0.94), SKY_GLOW, 7, 1, 8))
-	_btn_save.add_theme_stylebox_override("hover", _make_style(Color(0.20, 0.60, 0.96, 0.98), SKY_GLOW, 7, 1, 8))
-	_btn_save.add_theme_stylebox_override("pressed", _make_style(Color(0.10, 0.42, 0.74, 0.98), SKY_GLOW, 7, 1, 8))
+	_btn_save.add_theme_font_size_override("font_size", 20)
+	_btn_save.add_theme_stylebox_override("normal", _make_style(Color(0.14, 0.52, 0.88, 0.94), SKY_GLOW, 10, 1, 10))
+	_btn_save.add_theme_stylebox_override("hover", _make_style(Color(0.20, 0.60, 0.96, 0.98), SKY_GLOW, 10, 2, 10))
+	_btn_save.add_theme_stylebox_override("pressed", _make_style(Color(0.10, 0.42, 0.74, 0.98), SKY_GLOW, 10, 2, 10))
 	_btn_save.add_theme_color_override("font_color", Color.WHITE)
 	_btn_save.pressed.connect(_on_save_pressed)
+	MultiTouchButtonHelper.attach(_btn_save)
 	root_v.add_child(_btn_save)
 
 	# 4. Top-Right: Pill "PUTAR KARAKTER" + Tombol Tutup X
@@ -490,32 +506,32 @@ func _build_ui() -> void:
 	top_bar.anchor_right = 1.0
 	top_bar.anchor_top = 0.0
 	top_bar.anchor_bottom = 0.0
-	top_bar.offset_left = -355.0
-	top_bar.offset_right = -14.0
-	top_bar.offset_top = 14.0
-	top_bar.offset_bottom = 52.0
-	top_bar.add_theme_constant_override("separation", 8)
+	top_bar.offset_left = -500.0
+	top_bar.offset_right = -20.0
+	top_bar.offset_top = 18.0
+	top_bar.offset_bottom = 74.0
+	top_bar.add_theme_constant_override("separation", 12)
 	top_bar.alignment = BoxContainer.ALIGNMENT_END
 	add_child(top_bar)
 
 	var rot_pill := PanelContainer.new()
-	rot_pill.add_theme_stylebox_override("panel", _make_style(GLASS_DARK, BORDER_SUBTLE, 8, 1, 6))
+	rot_pill.add_theme_stylebox_override("panel", _make_style(GLASS_DARK, BORDER_SUBTLE, 12, 1, 10))
 	var rot_h := HBoxContainer.new()
-	rot_h.add_theme_constant_override("separation", 6)
+	rot_h.add_theme_constant_override("separation", 10)
 	var rot_lbl := Label.new()
 	rot_lbl.text = "PUTAR KARAKTER"
-	rot_lbl.add_theme_font_size_override("font_size", 10)
-	rot_lbl.add_theme_color_override("font_color", Color(0.92, 0.96, 1.0))
+	rot_lbl.add_theme_font_size_override("font_size", 14)
+	rot_lbl.add_theme_color_override("font_color", Color(0.94, 0.97, 1.0))
 	rot_h.add_child(rot_lbl)
 	var rot_ico := _ShopIcon.new("rotate", SKY_GLOW)
-	rot_ico.custom_minimum_size = Vector2(18, 18)
+	rot_ico.custom_minimum_size = Vector2(26, 26)
 	rot_h.add_child(rot_ico)
 	_rot_slider = HSlider.new()
 	_rot_slider.min_value = -180.0
 	_rot_slider.max_value = 180.0
 	_rot_slider.value = 0.0
 	_rot_slider.step = 1.0
-	_rot_slider.custom_minimum_size = Vector2(118, 22)
+	_rot_slider.custom_minimum_size = Vector2(168, 36)
 	_style_sky_slider(_rot_slider)
 	_rot_slider.value_changed.connect(func(v: float) -> void:
 		if _updating_sliders:
@@ -529,16 +545,17 @@ func _build_ui() -> void:
 
 	var btn_close := Button.new()
 	btn_close.text = "X"
-	btn_close.custom_minimum_size = Vector2(36, 36)
+	btn_close.custom_minimum_size = Vector2(56, 56)
 	btn_close.focus_mode = Control.FOCUS_NONE
-	btn_close.add_theme_font_size_override("font_size", 14)
-	btn_close.add_theme_stylebox_override("normal", _make_style(Color(0.32, 0.10, 0.12, 0.78), Color(0.96, 0.36, 0.36, 0.65), 8, 1, 2))
-	btn_close.add_theme_stylebox_override("hover", _make_style(Color(0.55, 0.14, 0.16, 0.92), Color(1.0, 0.48, 0.48, 0.9), 8, 1, 2))
-	btn_close.add_theme_color_override("font_color", Color(1.0, 0.88, 0.88))
+	btn_close.add_theme_font_size_override("font_size", 22)
+	btn_close.add_theme_stylebox_override("normal", _make_style(Color(0.32, 0.10, 0.12, 0.82), Color(0.96, 0.36, 0.36, 0.72), 11, 1, 4))
+	btn_close.add_theme_stylebox_override("hover", _make_style(Color(0.55, 0.14, 0.16, 0.94), Color(1.0, 0.48, 0.48, 0.92), 11, 2, 4))
+	btn_close.add_theme_color_override("font_color", Color(1.0, 0.90, 0.90))
 	btn_close.pressed.connect(func() -> void:
 		AudioManager.play_ui_click()
 		close_shop(true)
 	)
+	MultiTouchButtonHelper.attach(btn_close)
 	top_bar.add_child(btn_close)
 
 	# 5. Right-Edge: 3 tombol fokus kamera (Kepala, Badan, Sepatu)
@@ -547,11 +564,11 @@ func _build_ui() -> void:
 	focus_rail.anchor_right = 1.0
 	focus_rail.anchor_top = 0.5
 	focus_rail.anchor_bottom = 0.5
-	focus_rail.offset_left = -52.0
-	focus_rail.offset_right = -14.0
-	focus_rail.offset_top = -66.0
-	focus_rail.offset_bottom = 66.0
-	focus_rail.add_theme_constant_override("separation", 8)
+	focus_rail.offset_left = -78.0
+	focus_rail.offset_right = -20.0
+	focus_rail.offset_top = -100.0
+	focus_rail.offset_bottom = 100.0
+	focus_rail.add_theme_constant_override("separation", 12)
 	add_child(focus_rail)
 
 	var presets := [
@@ -561,13 +578,17 @@ func _build_ui() -> void:
 	]
 	for pd: Dictionary in presets:
 		var fb := Button.new()
-		fb.custom_minimum_size = Vector2(36, 36)
+		fb.custom_minimum_size = Vector2(58, 58)
 		fb.focus_mode = Control.FOCUS_NONE
 		fb.tooltip_text = str(pd["tip"])
-		fb.add_theme_stylebox_override("normal", _make_style(GLASS_DARK, BORDER_SUBTLE, 8, 1, 4))
-		fb.add_theme_stylebox_override("hover", _make_style(GLASS_CARD_SEL, SKY_GLOW, 8, 1, 4))
-		var fico := _ShopIcon.new(str(pd["icon"]), Color(0.92, 0.96, 1.0))
+		fb.add_theme_stylebox_override("normal", _make_style(GLASS_DARK, BORDER_SUBTLE, 11, 1, 6))
+		fb.add_theme_stylebox_override("hover", _make_style(GLASS_CARD_SEL, SKY_GLOW, 11, 2, 6))
+		var fico := _ShopIcon.new(str(pd["icon"]), Color(0.94, 0.97, 1.0))
 		fico.set_anchors_preset(Control.PRESET_FULL_RECT)
+		fico.offset_left = 8
+		fico.offset_top = 8
+		fico.offset_right = -8
+		fico.offset_bottom = -8
 		fb.add_child(fico)
 		var cz := float(pd["zoom"])
 		var ch := float(pd["height"])
@@ -575,6 +596,7 @@ func _build_ui() -> void:
 			AudioManager.play_ui_click()
 			_set_camera_preset(cz, ch)
 		)
+		MultiTouchButtonHelper.attach(fb)
 		focus_rail.add_child(fb)
 
 	# 6. Bottom-Right: Pill "KAMERA" + Reset + Zoom + Tinggi
@@ -583,42 +605,47 @@ func _build_ui() -> void:
 	cam_pill.anchor_right = 1.0
 	cam_pill.anchor_top = 1.0
 	cam_pill.anchor_bottom = 1.0
-	cam_pill.offset_left = -435.0
-	cam_pill.offset_right = -14.0
-	cam_pill.offset_top = -52.0
-	cam_pill.offset_bottom = -14.0
-	cam_pill.add_theme_stylebox_override("panel", _make_style(GLASS_DARK, BORDER_SUBTLE, 8, 1, 6))
+	cam_pill.offset_left = -690.0
+	cam_pill.offset_right = -20.0
+	cam_pill.offset_top = -76.0
+	cam_pill.offset_bottom = -18.0
+	cam_pill.add_theme_stylebox_override("panel", _make_style(GLASS_DARK, BORDER_SUBTLE, 12, 1, 10))
 	add_child(cam_pill)
 
 	var cam_h := HBoxContainer.new()
-	cam_h.add_theme_constant_override("separation", 6)
+	cam_h.add_theme_constant_override("separation", 10)
 	cam_h.alignment = BoxContainer.ALIGNMENT_CENTER
 	cam_pill.add_child(cam_h)
 
 	var cam_lbl := Label.new()
 	cam_lbl.text = "KAMERA"
-	cam_lbl.add_theme_font_size_override("font_size", 10)
-	cam_lbl.add_theme_color_override("font_color", Color(0.92, 0.96, 1.0))
+	cam_lbl.add_theme_font_size_override("font_size", 14)
+	cam_lbl.add_theme_color_override("font_color", Color(0.94, 0.97, 1.0))
 	cam_h.add_child(cam_lbl)
 
 	var btn_rst := Button.new()
-	btn_rst.custom_minimum_size = Vector2(24, 24)
+	btn_rst.custom_minimum_size = Vector2(40, 40)
 	btn_rst.focus_mode = Control.FOCUS_NONE
-	btn_rst.add_theme_stylebox_override("normal", _make_style(Color.TRANSPARENT, Color.TRANSPARENT, 4, 0, 0))
+	btn_rst.add_theme_stylebox_override("normal", _make_style(Color.TRANSPARENT, Color.TRANSPARENT, 6, 0, 0))
 	var rico := _ShopIcon.new("reset", SKY_GLOW)
 	rico.set_anchors_preset(Control.PRESET_FULL_RECT)
+	rico.offset_left = 5
+	rico.offset_top = 5
+	rico.offset_right = -5
+	rico.offset_bottom = -5
 	btn_rst.add_child(rico)
 	btn_rst.pressed.connect(func() -> void:
 		AudioManager.play_ui_click()
 		_rotate_deg = 0.0
 		_set_camera_preset(0.32, 0.62)
 	)
+	MultiTouchButtonHelper.attach(btn_rst)
 	cam_h.add_child(btn_rst)
 
 	var z_lbl := Label.new()
 	z_lbl.text = "Zoom"
-	z_lbl.add_theme_font_size_override("font_size", 10)
-	z_lbl.add_theme_color_override("font_color", Color(0.72, 0.80, 0.90))
+	z_lbl.add_theme_font_size_override("font_size", 14)
+	z_lbl.add_theme_color_override("font_color", Color(0.76, 0.84, 0.92))
 	cam_h.add_child(z_lbl)
 
 	_zoom_slider = HSlider.new()
@@ -626,7 +653,7 @@ func _build_ui() -> void:
 	_zoom_slider.max_value = 100.0
 	_zoom_slider.value = 32.0
 	_zoom_slider.step = 1.0
-	_zoom_slider.custom_minimum_size = Vector2(82, 22)
+	_zoom_slider.custom_minimum_size = Vector2(132, 36)
 	_style_sky_slider(_zoom_slider)
 	_zoom_slider.value_changed.connect(func(v: float) -> void:
 		if _updating_sliders:
@@ -639,15 +666,15 @@ func _build_ui() -> void:
 
 	_zoom_pct_lbl = Label.new()
 	_zoom_pct_lbl.text = "32%"
-	_zoom_pct_lbl.custom_minimum_size = Vector2(30, 0)
-	_zoom_pct_lbl.add_theme_font_size_override("font_size", 10)
-	_zoom_pct_lbl.add_theme_color_override("font_color", Color(0.88, 0.94, 1.0))
+	_zoom_pct_lbl.custom_minimum_size = Vector2(46, 0)
+	_zoom_pct_lbl.add_theme_font_size_override("font_size", 14)
+	_zoom_pct_lbl.add_theme_color_override("font_color", Color(0.92, 0.96, 1.0))
 	cam_h.add_child(_zoom_pct_lbl)
 
 	var h_lbl := Label.new()
 	h_lbl.text = "Tinggi"
-	h_lbl.add_theme_font_size_override("font_size", 10)
-	h_lbl.add_theme_color_override("font_color", Color(0.72, 0.80, 0.90))
+	h_lbl.add_theme_font_size_override("font_size", 14)
+	h_lbl.add_theme_color_override("font_color", Color(0.76, 0.84, 0.92))
 	cam_h.add_child(h_lbl)
 
 	_height_slider = HSlider.new()
@@ -655,7 +682,7 @@ func _build_ui() -> void:
 	_height_slider.max_value = 100.0
 	_height_slider.value = 62.0
 	_height_slider.step = 1.0
-	_height_slider.custom_minimum_size = Vector2(82, 22)
+	_height_slider.custom_minimum_size = Vector2(132, 36)
 	_style_sky_slider(_height_slider)
 	_height_slider.value_changed.connect(func(v: float) -> void:
 		if _updating_sliders:
@@ -668,9 +695,9 @@ func _build_ui() -> void:
 
 	_height_pct_lbl = Label.new()
 	_height_pct_lbl.text = "62%"
-	_height_pct_lbl.custom_minimum_size = Vector2(30, 0)
-	_height_pct_lbl.add_theme_font_size_override("font_size", 10)
-	_height_pct_lbl.add_theme_color_override("font_color", Color(0.88, 0.94, 1.0))
+	_height_pct_lbl.custom_minimum_size = Vector2(46, 0)
+	_height_pct_lbl.add_theme_font_size_override("font_size", 14)
+	_height_pct_lbl.add_theme_color_override("font_color", Color(0.92, 0.96, 1.0))
 	cam_h.add_child(_height_pct_lbl)
 
 func open_shop(player: PlayerController) -> void:
@@ -709,40 +736,61 @@ func close_shop(revert_unsaved: bool = true) -> void:
 	_drag_mouse = false
 	emit_signal("closed")
 
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_APPLICATION_FOCUS_OUT or what == NOTIFICATION_APPLICATION_PAUSED:
+		_drag_finger = -1
+		_drag_mouse = false
+
 func _on_drag_zone_input(event: InputEvent) -> void:
 	if not visible:
 		return
 	if event is InputEventScreenTouch:
 		var st := event as InputEventScreenTouch
-		if st.pressed and _drag_finger == -1:
+		if st.pressed and not st.canceled and _drag_finger == -1:
 			_drag_finger = st.index
 			_last_drag_x = st.position.x
-		elif not st.pressed and st.index == _drag_finger:
-			_drag_finger = -1
-	elif event is InputEventScreenDrag:
-		var sd := event as InputEventScreenDrag
-		if sd.index == _drag_finger:
-			var dx := sd.position.x - _last_drag_x
-			_last_drag_x = sd.position.x
-			_rotate_deg = wrapf(_rotate_deg - dx * 0.45, -180.0, 180.0)
-			_sync_camera_sliders()
-			_push_camera_params()
+			_drag_zone.accept_event()
 	elif event is InputEventMouseButton:
 		var mb := event as InputEventMouseButton
 		if mb.device == -1:
+			_drag_zone.accept_event()
 			return
-		if mb.button_index == MOUSE_BUTTON_LEFT:
-			_drag_mouse = mb.pressed
+		if mb.button_index == MOUSE_BUTTON_LEFT and mb.pressed and _drag_finger == -1:
+			_drag_mouse = true
 			_last_drag_x = mb.position.x
-	elif event is InputEventMouseMotion and _drag_mouse:
-		var mm := event as InputEventMouseMotion
-		if mm.device == -1:
-			return
-		var dx := mm.position.x - _last_drag_x
-		_last_drag_x = mm.position.x
-		_rotate_deg = wrapf(_rotate_deg - dx * 0.45, -180.0, 180.0)
-		_sync_camera_sliders()
-		_push_camera_params()
+			_drag_zone.accept_event()
+
+func _input(event: InputEvent) -> void:
+	if not visible:
+		_drag_finger = -1
+		_drag_mouse = false
+		return
+	if _drag_finger != -1:
+		if event is InputEventScreenTouch:
+			var st := event as InputEventScreenTouch
+			if (not st.pressed or st.canceled) and st.index == _drag_finger:
+				_drag_finger = -1
+		elif event is InputEventScreenDrag:
+			var sd := event as InputEventScreenDrag
+			if sd.index == _drag_finger:
+				var dx := sd.position.x - _last_drag_x
+				_last_drag_x = sd.position.x
+				_rotate_deg = wrapf(_rotate_deg - dx * 0.40, -180.0, 180.0)
+				_sync_camera_sliders()
+				_push_camera_params()
+	if _drag_mouse:
+		if event is InputEventMouseButton:
+			var mb := event as InputEventMouseButton
+			if mb.device != -1 and mb.button_index == MOUSE_BUTTON_LEFT and not mb.pressed:
+				_drag_mouse = false
+		elif event is InputEventMouseMotion:
+			var mm := event as InputEventMouseMotion
+			if mm.device != -1:
+				var dx := mm.position.x - _last_drag_x
+				_last_drag_x = mm.position.x
+				_rotate_deg = wrapf(_rotate_deg - dx * 0.40, -180.0, 180.0)
+				_sync_camera_sliders()
+				_push_camera_params()
 
 func _set_camera_preset(z_norm: float, h_norm: float) -> void:
 	_zoom_norm = clampf(z_norm, 0.0, 1.0)
@@ -865,13 +913,17 @@ func _rebuild_rail() -> void:
 		var cd := CATEGORIES[i]
 		var active := (i == _active_cat_idx)
 		var b := Button.new()
-		b.custom_minimum_size = Vector2(36, 36)
+		b.custom_minimum_size = Vector2(54, 54)
 		b.focus_mode = Control.FOCUS_NONE
 		b.tooltip_text = str(cd["label"])
-		b.add_theme_stylebox_override("normal", _make_style(SKY if active else Color.TRANSPARENT, SKY_GLOW if active else Color.TRANSPARENT, 7, 1 if active else 0, 4))
-		b.add_theme_stylebox_override("hover", _make_style(SKY if active else GLASS_CARD, SKY_GLOW, 7, 1, 4))
-		var ico := _ShopIcon.new(str(cd["icon"]), Color.WHITE if active else Color(0.76, 0.84, 0.92, 0.82), Color.WHITE if active else Color(0.76, 0.84, 0.92, 0.72))
+		b.add_theme_stylebox_override("normal", _make_style(SKY if active else Color.TRANSPARENT, SKY_GLOW if active else Color.TRANSPARENT, 10, 2 if active else 0, 6))
+		b.add_theme_stylebox_override("hover", _make_style(SKY if active else GLASS_CARD, SKY_GLOW, 10, 2, 6))
+		var ico := _ShopIcon.new(str(cd["icon"]), Color.WHITE if active else Color(0.78, 0.86, 0.94, 0.86), Color.WHITE if active else Color(0.78, 0.86, 0.94, 0.76))
 		ico.set_anchors_preset(Control.PRESET_FULL_RECT)
+		ico.offset_left = 7
+		ico.offset_top = 7
+		ico.offset_right = -7
+		ico.offset_bottom = -7
 		b.add_child(ico)
 		var cap_i := i
 		b.pressed.connect(func() -> void:
@@ -887,8 +939,9 @@ func _rebuild_rail() -> void:
 					_set_camera_preset(0.72, 0.12)
 				_:
 					_set_camera_preset(0.32, 0.62)
-			_refresh_all()
+			call_deferred("_refresh_all")
 		)
+		MultiTouchButtonHelper.attach(b)
 		_left_rail_box.add_child(b)
 
 func _rebuild_grid() -> void:
@@ -916,61 +969,62 @@ func _rebuild_grid() -> void:
 		var is_sel := (i == cur_idx)
 
 		var card := Button.new()
-		card.custom_minimum_size = Vector2(0, 82)
+		card.custom_minimum_size = Vector2(0, 126)
 		card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		card.focus_mode = Control.FOCUS_NONE
+		card.action_mode = BaseButton.ACTION_MODE_BUTTON_RELEASE
 		card.mouse_filter = Control.MOUSE_FILTER_PASS
 		card.text = ""
 		var bg := GLASS_CARD_SEL if is_sel else GLASS_CARD
-		var bdr := SKY_GLOW if is_sel else (Color(0.20, 0.86, 0.56, 0.55) if owned else BORDER_SUBTLE)
-		card.add_theme_stylebox_override("normal", _make_style(bg, bdr, 7, 2 if is_sel else 1, 3))
-		card.add_theme_stylebox_override("hover", _make_style(bg.lightened(0.08), SKY_GLOW, 7, 2 if is_sel else 1, 3))
+		var bdr := SKY_GLOW if is_sel else (Color(0.20, 0.86, 0.56, 0.58) if owned else BORDER_SUBTLE)
+		card.add_theme_stylebox_override("normal", _make_style(bg, bdr, 10, 3 if is_sel else 1, 4))
+		card.add_theme_stylebox_override("hover", _make_style(bg.lightened(0.08), SKY_GLOW, 10, 3 if is_sel else 2, 4))
 
 		var idx_lbl := Label.new()
 		idx_lbl.text = str(i + 1)
 		idx_lbl.set_anchors_preset(Control.PRESET_TOP_RIGHT)
-		idx_lbl.offset_left = -22
-		idx_lbl.offset_right = -4
-		idx_lbl.offset_top = 2
+		idx_lbl.offset_left = -36
+		idx_lbl.offset_right = -6
+		idx_lbl.offset_top = 4
 		idx_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 		idx_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		idx_lbl.add_theme_font_size_override("font_size", 8)
-		idx_lbl.add_theme_color_override("font_color", SKY_GLOW if is_sel else Color(0.68, 0.78, 0.88, 0.8))
+		idx_lbl.add_theme_font_size_override("font_size", 13)
+		idx_lbl.add_theme_color_override("font_color", SKY_GLOW if is_sel else Color(0.72, 0.82, 0.92, 0.86))
 		card.add_child(idx_lbl)
 
 		var ico_k := "none" if item_id == "none" else icon_kind
-		var ico_fill := Color(0.75, 0.84, 0.94, 0.85) if palette.is_empty() else active_col
-		var ico := _ShopIcon.new(ico_k, Color(0.96, 0.98, 1.0, 0.9), ico_fill)
+		var ico_fill := Color(0.78, 0.86, 0.96, 0.88) if palette.is_empty() else active_col
+		var ico := _ShopIcon.new(ico_k, Color(0.96, 0.98, 1.0, 0.92), ico_fill)
 		ico.set_anchors_preset(Control.PRESET_CENTER)
-		ico.offset_left = -19
-		ico.offset_top = -23
-		ico.offset_right = 19
-		ico.offset_bottom = 15
+		ico.offset_left = -28
+		ico.offset_top = -36
+		ico.offset_right = 28
+		ico.offset_bottom = 20
 		card.add_child(ico)
 
 		var name_lbl := Label.new()
 		name_lbl.text = item_name
 		name_lbl.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
-		name_lbl.offset_left = 2
-		name_lbl.offset_right = -2
-		name_lbl.offset_top = -23
-		name_lbl.offset_bottom = -11
+		name_lbl.offset_left = 4
+		name_lbl.offset_right = -4
+		name_lbl.offset_top = -37
+		name_lbl.offset_bottom = -18
 		name_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		name_lbl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 		name_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		name_lbl.add_theme_font_size_override("font_size", 8)
-		name_lbl.add_theme_color_override("font_color", Color(0.96, 0.98, 1.0))
+		name_lbl.add_theme_font_size_override("font_size", 13)
+		name_lbl.add_theme_color_override("font_color", Color(0.97, 0.99, 1.0))
 		card.add_child(name_lbl)
 
 		var price_lbl := Label.new()
 		price_lbl.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
-		price_lbl.offset_left = 2
-		price_lbl.offset_right = -2
-		price_lbl.offset_top = -12
-		price_lbl.offset_bottom = -1
+		price_lbl.offset_left = 4
+		price_lbl.offset_right = -4
+		price_lbl.offset_top = -19
+		price_lbl.offset_bottom = -3
 		price_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		price_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		price_lbl.add_theme_font_size_override("font_size", 7)
+		price_lbl.add_theme_font_size_override("font_size", 12)
 		if owned:
 			price_lbl.text = "DIMILIKI"
 			price_lbl.add_theme_color_override("font_color", EMERALD)
@@ -988,8 +1042,8 @@ func _rebuild_grid() -> void:
 			_set_profile_val(_draft_profile, style_cat, cap_i)
 			_apply_live_preview()
 			_feedback_lbl.text = ""
-			_rebuild_grid()
-			_refresh_save_button()
+			call_deferred("_rebuild_grid")
+			call_deferred("_refresh_save_button")
 		)
 		_grid.add_child(card)
 
@@ -1014,20 +1068,21 @@ func _rebuild_color_section() -> void:
 	for i in range(palette.size()):
 		var entry: Dictionary = palette[i]
 		var sw := Button.new()
-		sw.custom_minimum_size = Vector2(20, 14)
+		sw.custom_minimum_size = Vector2(28, 28)
 		sw.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		sw.focus_mode = Control.FOCUS_NONE
 		var swatch_col: Color = entry.get("color", Color.WHITE)
-		sw.add_theme_stylebox_override("normal", _make_style(swatch_col, SKY_GLOW if i == cur_col else Color(1, 1, 1, 0.25), 3, 2 if i == cur_col else 1, 0))
+		sw.add_theme_stylebox_override("normal", _make_style(swatch_col, SKY_GLOW if i == cur_col else Color(1, 1, 1, 0.28), 5, 3 if i == cur_col else 1, 0))
 		var cap_ci := i
 		sw.pressed.connect(func() -> void:
 			AudioManager.play_ui_click()
 			_set_profile_val(_draft_profile, color_cat, cap_ci)
 			_apply_live_preview()
-			_rebuild_color_section()
-			_rebuild_grid()
-			_refresh_save_button()
+			call_deferred("_rebuild_color_section")
+			call_deferred("_rebuild_grid")
+			call_deferred("_refresh_save_button")
 		)
+		MultiTouchButtonHelper.attach(sw)
 		_color_swatches.add_child(sw)
 
 func _on_color_slider_changed(v: float) -> void:

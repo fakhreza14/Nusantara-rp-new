@@ -657,13 +657,13 @@ func _build_multiplayer_tab() -> void:
 	)
 	if NetworkManager.is_online() or NetworkManager.peer != null:
 		_add_card_row(
-			"Putuskan Koneksi Multiplayer",
-			"Kembali ke mode offline solo.",
-			"DISCONNECT",
+			"Putuskan Koneksi Room / IP",
+			"Keluar dari sesi room IP ini (koneksi online tetap aktif).",
+			"PUTUS ROOM",
 			false,
 			func() -> void:
-				NetworkManager.disconnect_session()
-				_set_feedback("Koneksi diputus.", true)
+				NetworkManager.disconnect_session(true)
+				_set_feedback("Keluar dari room IP. Status tetap online.", true)
 				_rebuild_content()
 		)
 

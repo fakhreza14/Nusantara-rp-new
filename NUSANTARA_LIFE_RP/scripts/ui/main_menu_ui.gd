@@ -77,6 +77,11 @@ func _exit_tree() -> void:
 		GameManager.server_selected.disconnect(_on_server_selected)
 	if GameManager.android_back_pressed.is_connected(_on_android_back):
 		GameManager.android_back_pressed.disconnect(_on_android_back)
+	if NetworkManager.connection_state_changed.is_connected(_on_net_state_changed):
+		NetworkManager.connection_state_changed.disconnect(_on_net_state_changed)
+
+func _on_net_state_changed(_ok: bool, _msg: String) -> void:
+	_refresh_hud()
 
 func _on_profile_updated(_p: PlayerProfile) -> void:
 	_refresh_hud()
@@ -92,6 +97,7 @@ func _connect_signals() -> void:
 	GameManager.session_changed.connect(_on_session_changed)
 	GameManager.server_selected.connect(_on_server_selected)
 	GameManager.android_back_pressed.connect(_on_android_back)
+	NetworkManager.connection_state_changed.connect(_on_net_state_changed)
 
 	touch_rotate_area.gui_input.connect(_on_touch_rotate_input)
 
@@ -178,7 +184,8 @@ func _refresh_hud() -> void:
 		job_level_lbl.text = "%s  •  Level %d" % [p.job_title, p.level]
 		cash_lbl.text = "Tunai: " + GameManager.format_rupiah(p.cash)
 		bank_lbl.text = "Bank: " + GameManager.format_rupiah(p.bank_balance)
-		account_type_lbl.text = "Sesi: Tamu (Lokal)" if p.is_guest else "Sesi: Warga Terdaftar (Lokal)"
+		var net_tag := "Online" if NetworkManager.is_online_ready() else "Menghubungkan..."
+		account_type_lbl.text = ("Sesi: Tamu (%s)" if p.is_guest else "Sesi: Warga Terdaftar (%s)") % net_tag
 	else:
 		account_btn.text = "Masuk / Daftar"
 		char_name_lbl.text = "Belum Masuk"
@@ -210,6 +217,9 @@ func _close_all_modals() -> void:
 
 func _on_play_world_pressed() -> void:
 	AudioManager.play_ui_click()
+	if not NetworkManager.is_online_ready():
+		NetworkManager.retry_reconnect_now()
+		return
 	if not GameManager.is_logged_in:
 		_open_modal(login_panel)
 		return

@@ -28,6 +28,8 @@ var _bus_wait_started: bool = false
 var _bus_ui_emit_accum: float = 0.0
 var _job_sweeper_ref: NusantaraVehicle = null
 var _completing_job_vehicle: bool = false
+var _checkpoint_timer: float = 0.0
+var _checkpoint_restored: bool = false
 
 func _ready() -> void:
 	if not player_path.is_empty():
@@ -63,6 +65,31 @@ func _ready() -> void:
 		var m_kind := str(RoleplayManager.active_mission.get("task_kind", "standard"))
 		if m_kind == "ticket" or m_kind == "arrest":
 			_on_police_task_spawned(m_kind, m_pos, m_rew, m_title)
+	call_deferred("_restore_player_checkpoint")
+
+func _restore_player_checkpoint() -> void:
+	if _checkpoint_restored or _player == null or not is_instance_valid(_player):
+		return
+	_checkpoint_restored = true
+	var cp := GameManager.get_saved_checkpoint()
+	if bool(cp.get("valid", false)):
+		var dest: Vector3 = cp["pos"]
+		var yaw: float = float(cp.get("yaw", 0.0))
+		_player.teleport_to(dest + Vector3(0.0, 0.25, 0.0), yaw)
+		if GameManager.consume_post_update_flag():
+			_player.emit_signal("attack_feedback", "Update selesai! Posisi karakter dipulihkan di koordinat terakhir.")
+
+func _save_current_checkpoint() -> void:
+	if _player == null or not is_instance_valid(_player):
+		return
+	var in_veh := (_active_veh_ref != null and is_instance_valid(_active_veh_ref))
+	var save_pos: Vector3 = _active_veh_ref.global_position if in_veh else _player.global_position
+	var save_yaw: float = _active_veh_ref.global_rotation.y if in_veh else (_player.visual_root.rotation.y if _player.visual_root != null else _player.rotation.y)
+	GameManager.save_checkpoint(save_pos, save_yaw, false)
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_CLOSE_REQUEST or what == NOTIFICATION_APPLICATION_PAUSED:
+		_save_current_checkpoint()
 
 func _on_player_vehicle_entered(v: NusantaraVehicle) -> void:
 	_active_veh_ref = v
@@ -110,6 +137,7 @@ func _on_player_vehicle_exited() -> void:
 			_player.abort_exit_and_teleport(sw_exit_pos, sw_exit_yaw)
 
 func _exit_tree() -> void:
+	_save_current_checkpoint()
 	if _player != null and is_instance_valid(_player):
 		if _player.vehicle_entered.is_connected(_on_player_vehicle_entered):
 			_player.vehicle_entered.disconnect(_on_player_vehicle_entered)
@@ -540,3 +568,8 @@ func _process(delta: float) -> void:
 			_sync_timer = 0.0
 			_last_synced_anim = anim_name
 			NetworkManager.send_local_transform(current_pos, current_yaw, anim_name, in_veh, veh_type)
+
+	_checkpoint_timer += delta
+	if _checkpoint_timer >= 5.0:
+		_checkpoint_timer = 0.0
+		_save_current_checkpoint()

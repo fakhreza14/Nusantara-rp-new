@@ -126,6 +126,13 @@ var _look_pitch_rad: float = 0.0
 var _blink_timer: float = 2.8
 var _last_blink_closed: bool = false
 var _eye_nodes: Array[Node3D] = []
+var _spawn_fade_timer: float = 0.0
+var _spawn_fade_duration: float = 1.4
+var _spawn_fade_active: bool = false
+var _spawn_fade_meshes: Array[GeometryInstance3D] = []
+var _base_local_y_captured: bool = false
+var _base_local_y: float = 0.0
+var _faint_tilt_blend: float = 0.0
 
 var _bone_hips: int = -1
 var _bone_spine: int = -1
@@ -613,86 +620,110 @@ func _build_ext_modular_wardrobe(skel: Skeleton3D, target_gender: String) -> voi
 	var torso_mount := _make_ext_char_space_mount(skel, "ExtTorsoChar", ["spine03", "Chest", "UpperChest", "Spine2", "spine02", "Spine"], _ext_torso_offset_char)
 	if torso_mount != null:
 		var t_h := _ext_shirt_size.y
-		var chest_rx := 0.195 if is_fem else 0.215
-		var waist_rx := 0.155 if is_fem else 0.175
-		var chest_rz := 0.184 if is_fem else 0.146
-		var waist_rz := 0.145 if is_fem else 0.132
+		var chest_rx := 0.212 if is_fem else 0.230
+		var waist_rx := 0.172 if is_fem else 0.190
+		var chest_rz := 0.198 if is_fem else 0.168
+		var waist_rz := 0.158 if is_fem else 0.148
 		var shirt_loft := _make_elliptic_loft([
-			{"y": -t_h * 0.48, "rx": waist_rx, "rz": waist_rz},
-			{"y": -t_h * 0.08, "rx": waist_rx * 1.04, "rz": waist_rz * 1.10},
-			{"y": t_h * 0.24, "rx": chest_rx, "rz": chest_rz},
-			{"y": t_h * 0.44, "rx": chest_rx * 0.94, "rz": chest_rz * 0.80},
-			{"y": t_h * 0.50, "rx": 0.095, "rz": 0.090},
-		], 16)
+			{"y": -t_h * 0.51, "rx": waist_rx * 1.04, "rz": waist_rz * 1.04},
+			{"y": -t_h * 0.10, "rx": waist_rx * 1.06, "rz": waist_rz * 1.12},
+			{"y": t_h * 0.22, "rx": chest_rx, "rz": chest_rz},
+			{"y": t_h * 0.44, "rx": chest_rx * 0.96, "rz": chest_rz * 0.86},
+			{"y": t_h * 0.52, "rx": 0.104, "rz": 0.098},
+		], 18)
 		_ext_shirt_base_nodes.append(_add_child_mesh(torso_mount, shirt_loft, _shirt_mat, Vector3.ZERO))
-		# Lengan pendek kiri & kanan terpadu
-		var sleeve_m := CapsuleMesh.new()
-		sleeve_m.radius = 0.068 if is_fem else 0.078
-		sleeve_m.height = 0.22
-		var sl_l := _add_child_mesh(torso_mount, sleeve_m, _shirt_mat, Vector3(-(chest_rx + 0.02), t_h * 0.28, 0.02))
-		sl_l.rotation_degrees = Vector3(0, 0, -48)
-		var sl_r := _add_child_mesh(torso_mount, sleeve_m, _shirt_mat, Vector3(chest_rx + 0.02, t_h * 0.28, 0.02))
-		sl_r.rotation_degrees = Vector3(0, 0, 48)
-		_ext_shirt_base_nodes.append(sl_l)
-		_ext_shirt_base_nodes.append(sl_r)
 
 		# Detail kerah kemeja batik / rompi
 		var collar := _make_elliptic_loft([
-			{"y": t_h * 0.46, "rx": 0.102, "rz": 0.098},
-			{"y": t_h * 0.54, "rx": 0.086, "rz": 0.084},
-		], 12)
+			{"y": t_h * 0.47, "rx": 0.112, "rz": 0.106},
+			{"y": t_h * 0.55, "rx": 0.094, "rz": 0.090},
+		], 14)
 		_shirt_collar_nodes.append(_add_child_mesh(torso_mount, collar, _shirt_trim_mat, Vector3.ZERO))
 		var placket := BoxMesh.new()
-		placket.size = Vector3(0.032, t_h * 0.78, 0.024)
-		_shirt_collar_nodes.append(_add_child_mesh(torso_mount, placket, _shirt_trim_mat, Vector3(0, 0.02, -chest_rz + 0.005)))
+		placket.size = Vector3(0.034, t_h * 0.80, 0.026)
+		_shirt_collar_nodes.append(_add_child_mesh(torso_mount, placket, _shirt_trim_mat, Vector3(0, 0.02, -chest_rz + 0.004)))
 
 		# Detail Jaket Hoodie
 		var hood_m := SphereMesh.new()
-		hood_m.radius = 0.125
-		hood_m.height = 0.20
-		var hood := _add_child_mesh(torso_mount, hood_m, _shirt_trim_mat, Vector3(0, t_h * 0.46, 0.105))
-		hood.scale = Vector3(1.05, 0.85, 0.90)
+		hood_m.radius = 0.132
+		hood_m.height = 0.21
+		var hood := _add_child_mesh(torso_mount, hood_m, _shirt_trim_mat, Vector3(0, t_h * 0.47, chest_rz * 0.62))
+		hood.scale = Vector3(1.06, 0.86, 0.92)
 		_hoodie_nodes.append(hood)
 		var pouch := BoxMesh.new()
-		pouch.size = Vector3(0.22, 0.12, 0.035)
-		_hoodie_nodes.append(_add_child_mesh(torso_mount, pouch, _shirt_trim_mat, Vector3(0, -t_h * 0.20, -chest_rz + 0.005)))
+		pouch.size = Vector3(0.23, 0.125, 0.038)
+		_hoodie_nodes.append(_add_child_mesh(torso_mount, pouch, _shirt_trim_mat, Vector3(0, -t_h * 0.20, -waist_rz - 0.004)))
 
 		# Detail Rompi Casual
 		var vest_l := BoxMesh.new()
-		vest_l.size = Vector3(0.115, t_h * 0.84, chest_rz * 2.04)
-		_vest_nodes.append(_add_child_mesh(torso_mount, vest_l, _shirt_trim_mat, Vector3(-0.105, -0.02, 0.0)))
-		_vest_nodes.append(_add_child_mesh(torso_mount, vest_l, _shirt_trim_mat, Vector3(0.105, -0.02, 0.0)))
+		vest_l.size = Vector3(0.122, t_h * 0.86, chest_rz * 2.08)
+		_vest_nodes.append(_add_child_mesh(torso_mount, vest_l, _shirt_trim_mat, Vector3(-0.110, -0.02, 0.0)))
+		_vest_nodes.append(_add_child_mesh(torso_mount, vest_l, _shirt_trim_mat, Vector3(0.110, -0.02, 0.0)))
 
 		# Tas (0=Ransel, 1=Selempang, 2=Duffle)
 		var bp_box := BoxMesh.new()
 		bp_box.size = Vector3(0.26, 0.34, 0.14)
-		_bag_nodes.append(_add_child_mesh(torso_mount, bp_box, _belt_mat, Vector3(0, 0.0, chest_rz + 0.06)))
+		_bag_nodes.append(_add_child_mesh(torso_mount, bp_box, _belt_mat, Vector3(0, 0.0, chest_rz + 0.068)))
 		var sl_box := BoxMesh.new()
 		sl_box.size = Vector3(0.18, 0.16, 0.09)
-		var sling_mi := _add_child_mesh(torso_mount, sl_box, _shirt_trim_mat, Vector3(0.17, -0.18, -0.04))
+		var sling_mi := _add_child_mesh(torso_mount, sl_box, _shirt_trim_mat, Vector3(0.185, -0.18, -0.035))
 		sling_mi.rotation_degrees = Vector3(0, 0, -18)
 		_bag_nodes.append(sling_mi)
 		var df_m := CylinderMesh.new()
 		df_m.top_radius = 0.10; df_m.bottom_radius = 0.10; df_m.height = 0.42
-		var df_mi := _add_child_mesh(torso_mount, df_m, _pants_mat, Vector3(0, -0.06, chest_rz + 0.07))
+		var df_mi := _add_child_mesh(torso_mount, df_m, _pants_mat, Vector3(0, -0.06, chest_rz + 0.075))
 		df_mi.rotation_degrees = Vector3(0, 0, 90)
 		_bag_nodes.append(df_mi)
 
+	# Lengan baju pendek terpasang langsung ke tulang upperarm_L / upperarm_R agar ikut bergerak mulus tanpa menembus kulit
+	for sl_side: String in ["l", "r"]:
+		var is_sl_l := (sl_side == "l")
+		var ua_key := "upperarm_l" if is_sl_l else "upperarm_r"
+		var la_key := "lowerarm_l" if is_sl_l else "lowerarm_r"
+		var ua_cands: Array[String] = ["upperarm_L", "UpperArm_L", "LeftArm", "mixamorig:LeftArm"] if is_sl_l else ["upperarm_R", "UpperArm_R", "RightArm", "mixamorig:RightArm"]
+		var ua_bi: int = int(_ext_bones.get(ua_key, -1))
+		var la_bi: int = int(_ext_bones.get(la_key, -1))
+		var arm_vec := Vector3(-0.26 if is_sl_l else 0.26, -0.06, 0.0)
+		if ua_bi >= 0 and la_bi >= 0:
+			arm_vec = (_ext_skel_to_char_basis * (skel.get_bone_global_rest(la_bi).origin - skel.get_bone_global_rest(ua_bi).origin)) * _ext_model_scale
+		var arm_len := maxf(arm_vec.length(), 0.22)
+		var sl_len := clampf(arm_len * 0.62, 0.15, 0.21)
+		var arm_dir := arm_vec.normalized()
+		var sl_mount := _make_ext_char_space_mount(skel, "ExtSleeveChar_" + sl_side.to_upper(), ua_cands, arm_dir * (sl_len * 0.44))
+		if sl_mount != null:
+			var sl_seg := Node3D.new()
+			sl_seg.quaternion = Quaternion(Vector3.DOWN, arm_dir)
+			sl_mount.add_child(sl_seg)
+			var sr_top := 0.082 if is_fem else 0.092
+			var sr_bot := 0.072 if is_fem else 0.082
+			var sl_loft := _make_elliptic_loft([
+				{"y": -sl_len * 0.50, "rx": sr_bot, "rz": sr_bot * 1.03},
+				{"y": 0.04, "rx": (sr_top + sr_bot) * 0.51, "rz": (sr_top + sr_bot) * 0.52},
+				{"y": sl_len * 0.50, "rx": sr_top, "rz": sr_top * 1.04},
+			], 14)
+			var sl_mi := _add_child_mesh(sl_seg, sl_loft, _shirt_mat, Vector3.ZERO)
+			_ext_shirt_base_nodes.append(sl_mi)
+			var cap_m := SphereMesh.new()
+			cap_m.radius = sr_top * 1.03
+			cap_m.height = sr_top * 1.85
+			var cap_mi := _add_child_mesh(sl_seg, cap_m, _shirt_mat, Vector3(0.0, sl_len * 0.44, 0.0))
+			_ext_shirt_base_nodes.append(cap_mi)
+
 	# 2. CELANA MODULAR (pinggul + paha + betis sejajar tulang asli agar tidak tembus kulit & rapat di lutut)
-	var hips_mount := _make_ext_char_space_mount(skel, "ExtHipsChar", ["pelvis", "Hips", "Pelvis", "mixamorig:Hips"], Vector3(0, 0.01, -0.004 if is_fem else -0.018))
+	var hips_mount := _make_ext_char_space_mount(skel, "ExtHipsChar", ["pelvis", "Hips", "Pelvis", "mixamorig:Hips"], Vector3(0, 0.012, -0.004 if is_fem else -0.016))
 	if hips_mount != null:
-		var hip_rx := 0.222 if is_fem else 0.214
-		var hip_rz := 0.172 if is_fem else 0.158
+		var hip_rx := 0.232 if is_fem else 0.226
+		var hip_rz := 0.184 if is_fem else 0.172
 		var pel_loft := _make_elliptic_loft([
-			{"y": -0.15, "rx": hip_rx * 0.96, "rz": hip_rz * 0.96},
+			{"y": -0.16, "rx": hip_rx * 0.96, "rz": hip_rz * 0.96},
 			{"y": -0.04, "rx": hip_rx, "rz": hip_rz},
 			{"y": 0.06, "rx": hip_rx * 0.94, "rz": hip_rz * 0.94},
-			{"y": 0.14, "rx": (0.175 if is_fem else 0.184), "rz": 0.142},
+			{"y": 0.145, "rx": (0.182 if is_fem else 0.194), "rz": 0.152},
 		], 16)
 		_ext_pants_base_nodes.append(_add_child_mesh(hips_mount, pel_loft, _pants_mat, Vector3.ZERO))
 		var belt_m := _make_elliptic_loft([
-			{"y": 0.09, "rx": (0.180 if is_fem else 0.190), "rz": 0.148},
-			{"y": 0.135, "rx": (0.178 if is_fem else 0.188), "rz": 0.146},
+			{"y": 0.095, "rx": (0.188 if is_fem else 0.200), "rz": 0.158},
+			{"y": 0.140, "rx": (0.185 if is_fem else 0.198), "rz": 0.155},
 		], 14)
 		_ext_pants_base_nodes.append(_add_child_mesh(hips_mount, belt_m, _belt_mat, Vector3.ZERO))
 
@@ -725,9 +756,9 @@ func _build_ext_modular_wardrobe(skel: Skeleton3D, target_gender: String) -> voi
 			th_seg.quaternion = th_q
 			th_mount.add_child(th_seg)
 			var th_len := maxf(th_vec.length(), _ext_thigh_len)
-			var tr_top := 0.148 if is_fem else 0.156
-			var tr_mid := 0.128 if is_fem else 0.134
-			var tr_bot := 0.104 if is_fem else 0.108
+			var tr_top := 0.158 if is_fem else 0.166
+			var tr_mid := 0.138 if is_fem else 0.144
+			var tr_bot := 0.114 if is_fem else 0.118
 			var t_loft := _make_elliptic_loft([
 				{"y": -th_len * 0.56, "rx": tr_bot, "rz": tr_bot * 1.05},
 				{"y": 0.0, "rx": tr_mid, "rz": tr_mid * 1.05},
@@ -752,9 +783,9 @@ func _build_ext_modular_wardrobe(skel: Skeleton3D, target_gender: String) -> voi
 			cf_mount.add_child(cf_seg)
 			var cf_len := maxf(cf_vec.length(), _ext_calf_len)
 			var c_loft := _make_elliptic_loft([
-				{"y": -cf_len * 0.50, "rx": 0.076, "rz": 0.080},
-				{"y": 0.04, "rx": 0.092, "rz": 0.096},
-				{"y": cf_len * 0.56, "rx": 0.102, "rz": 0.106},
+				{"y": -cf_len * 0.50, "rx": 0.086, "rz": 0.090},
+				{"y": 0.04, "rx": 0.102, "rz": 0.106},
+				{"y": cf_len * 0.56, "rx": 0.112, "rz": 0.116},
 			], 14)
 			var shin_mi := _add_child_mesh(cf_seg, c_loft, _pants_mat, Vector3.ZERO)
 			_shin_meshes.append(shin_mi)
@@ -1091,7 +1122,7 @@ func _fit_modular_glb_instance(category: String, inst: Node3D) -> Node3D:
 				rot_y = PI * 0.5
 				span_w = ab.size.z
 				span_d = ab.size.x
-			var target_sz := (_ext_shirt_size * Vector3(1.04, 1.04, 1.06)) if _using_external_glb else Vector3(0.56, 0.56, 0.34)
+			var target_sz := (_ext_shirt_size * Vector3(1.10, 1.05, 1.14)) if _using_external_glb else Vector3(0.58, 0.58, 0.36)
 			var sx := clampf(target_sz.x / maxf(span_w, 0.001), 0.0001, 10.0)
 			var sy := clampf(target_sz.y / maxf(ab.size.y, 0.001), 0.0001, 10.0)
 			var sz := clampf(target_sz.z / maxf(span_d, 0.001), 0.0001, 10.0)
@@ -1219,10 +1250,55 @@ func set_skeletal_lod(distant: bool) -> void:
 			state_machine.start(_current_anim)
 			_current_sm_state = _current_anim
 
+func _collect_fade_meshes(node: Node, out_arr: Array[GeometryInstance3D]) -> void:
+	if node is GeometryInstance3D:
+		out_arr.append(node as GeometryInstance3D)
+	for ch: Node in node.get_children():
+		_collect_fade_meshes(ch, out_arr)
+
+func trigger_spawn_fade(duration: float = 1.4) -> void:
+	_spawn_fade_meshes.clear()
+	_collect_fade_meshes(self, _spawn_fade_meshes)
+	_spawn_fade_duration = maxf(0.25, duration)
+	_spawn_fade_timer = _spawn_fade_duration
+	_spawn_fade_active = true
+	for gi: GeometryInstance3D in _spawn_fade_meshes:
+		if is_instance_valid(gi):
+			gi.transparency = 1.0
+
+func _update_spawn_fade(dt: float) -> void:
+	if not _spawn_fade_active:
+		return
+	_spawn_fade_timer = maxf(0.0, _spawn_fade_timer - dt)
+	var t := 1.0 - (_spawn_fade_timer / maxf(0.001, _spawn_fade_duration))
+	# Smooth ease-out dissolve from invisible (1.0) to fully solid (0.0)
+	var ease_t := 1.0 - pow(1.0 - clampf(t, 0.0, 1.0), 2.4)
+	var transp := clampf(1.0 - ease_t, 0.0, 1.0)
+	for gi: GeometryInstance3D in _spawn_fade_meshes:
+		if is_instance_valid(gi):
+			gi.transparency = transp
+	if _spawn_fade_timer <= 0.0:
+		_spawn_fade_active = false
+		_spawn_fade_meshes.clear()
+
+func _update_faint_body_tilt(dt: float) -> void:
+	if not _base_local_y_captured:
+		_base_local_y_captured = true
+		_base_local_y = position.y
+	var want_faint := (_current_anim == "fainted")
+	if want_faint or _faint_tilt_blend > 0.001:
+		var target_b := 1.0 if want_faint else 0.0
+		_faint_tilt_blend = move_toward(_faint_tilt_blend, target_b, dt * (2.8 if want_faint else 4.0))
+		var e := _faint_tilt_blend * _faint_tilt_blend * (3.0 - 2.0 * _faint_tilt_blend)
+		rotation.x = lerpf(0.0, -PI * 0.49, e)
+		position.y = lerpf(_base_local_y, _base_local_y + 0.14, e)
+
 func _process(delta: float) -> void:
 	if _distant_lod:
 		return
 	_last_delta = clampf(delta, 0.001, 0.05)
+	_update_spawn_fade(_last_delta)
+	_update_faint_body_tilt(_last_delta)
 	if _using_external_glb:
 		if _ext_procedural_rig:
 			_update_ext_procedural_rig(_last_delta)
@@ -1281,7 +1357,19 @@ func _apply_living_ground_motion(dt: float) -> void:
 	var slow_sway := sin(_life_time * 0.72)
 	var drift_y := sin(_life_time * 0.46) * cos(_life_time * 0.29)
 
-	if _current_anim == "idle" or _current_anim == "crouch_idle" or _current_anim == "sit":
+	if _current_anim == "fainted":
+		_add_bone_rot_offset(_bone_spine, Vector3(breath * 0.024, 0.0, 0.0), 1.0)
+		_add_bone_rot_offset(_bone_chest, Vector3(breath * 0.032, 0.0, 0.0), 1.0)
+		_add_bone_rot_offset(_bone_head, Vector3(0.08, 0.42, 0.16), 1.0)
+		_add_bone_rot_offset(_bone_arm_l, Vector3(0.14, 0.0, 0.34), 1.0)
+		_add_bone_rot_offset(_bone_arm_r, Vector3(0.08, 0.0, -0.42), 1.0)
+		_add_bone_rot_offset(_bone_fore_l, Vector3(0.28, 0.0, 0.0), 1.0)
+		_add_bone_rot_offset(_bone_fore_r, Vector3(0.18, 0.0, 0.0), 1.0)
+		_add_bone_rot_offset(_bone_thigh_l, Vector3(0.16, 0.0, 0.08), 1.0)
+		_add_bone_rot_offset(_bone_shin_l, Vector3(-0.28, 0.0, 0.0), 1.0)
+		_add_bone_rot_offset(_bone_thigh_r, Vector3(0.04, 0.0, -0.06), 1.0)
+		_add_bone_rot_offset(_bone_shin_r, Vector3(-0.08, 0.0, 0.0), 1.0)
+	elif _current_anim == "idle" or _current_anim == "crouch_idle" or _current_anim == "sit":
 		var is_crouch := _current_anim == "crouch_idle"
 		var calm := 1.0 if _current_anim == "idle" else (0.78 if is_crouch else 0.55)
 		_add_bone_rot_offset(_bone_spine, Vector3(breath * 0.022 * calm, slow_sway * 0.028 * calm, slow_sway * 0.015 * calm), 1.0)
@@ -2655,36 +2743,96 @@ func _update_ext_procedural_rig(dt: float) -> void:
 		"walk", "run", "sprint", "crouch_walk":
 			var is_cw := (st == "crouch_walk")
 			var is_run := (st == "run" or st == "sprint")
-			var freq := 10.8 if st == "sprint" else (8.6 if is_run else (5.0 if is_cw else 6.0))
+			var freq := 10.6 if st == "sprint" else (8.4 if is_run else (4.8 if is_cw else 5.8))
 			var ph := _ext_phase * freq
 			var s := sin(ph)
 			var c := cos(ph)
 			var s2 := sin(ph * 2.0)
-			var leg_amp := 0.78 if st == "sprint" else (0.58 if is_run else (0.34 if is_cw else 0.40))
-			var knee_amp := 1.04 if st == "sprint" else (0.78 if is_run else (0.48 if is_cw else 0.52))
-			var arm_amp := 0.68 if st == "sprint" else (0.52 if is_run else (0.20 if is_cw else 0.34))
-			th_l.x = (0.96 if is_cw else 0.0) + s * leg_amp
-			th_r.x = (0.96 if is_cw else 0.0) - s * leg_amp
-			cf_l.x = (-1.48 if is_cw else 0.0) - maxf(0.0, -s) * knee_amp - (0.08 if not is_cw else 0.0)
-			cf_r.x = (-1.48 if is_cw else 0.0) - maxf(0.0, s) * knee_amp - (0.08 if not is_cw else 0.0)
+			var c2 := cos(ph * 2.0 - 0.45)
+
+			var leg_amp := 0.78 if st == "sprint" else (0.58 if is_run else (0.33 if is_cw else 0.42))
+			var knee_swing_amp := 1.02 if st == "sprint" else (0.76 if is_run else (0.46 if is_cw else 0.56))
+			var arm_amp := 0.66 if st == "sprint" else (0.48 if is_run else (0.18 if is_cw else 0.32))
+
+			# Paha: dorongan belakang & ayunan depan halus
+			th_l.x = (0.96 if is_cw else 0.02) + s * leg_amp
+			th_r.x = (0.96 if is_cw else 0.02) - s * leg_amp
+
+			# Lutut double-flexion: menyerap benturan setelah tumit mendarat + menekuk halus saat kaki mengayun maju
+			var swing_l := maxf(0.0, -c)
+			var swing_r := maxf(0.0, c)
+			var impact_l := maxf(0.0, s) * maxf(0.0, c) * (0.32 if not is_cw else 0.14)
+			var impact_r := maxf(0.0, -s) * maxf(0.0, -c) * (0.32 if not is_cw else 0.14)
+			var knee_base := 1.48 if is_cw else 0.08
+			cf_l.x = -knee_base - pow(swing_l, 0.88) * knee_swing_amp - impact_l
+			cf_r.x = -knee_base - pow(swing_r, 0.88) * knee_swing_amp - impact_r
+
+			# Figure-8 bobbing mulus (tidak tajam seperti absf(c) yang bikin langkah kaku)
 			var drop_ground := maxf(_calc_ext_leg_drop(th_l.x, cf_l.x), _calc_ext_leg_drop(th_r.x, cf_r.x))
-			hip_y = drop_ground + absf(c) * (0.044 if st == "sprint" else (0.036 if is_run else (0.018 if is_cw else 0.024)))
+			var bounce_amp := 0.042 if st == "sprint" else (0.032 if is_run else (0.014 if is_cw else 0.022))
+			hip_y = drop_ground + (0.5 + 0.5 * (-c2)) * bounce_amp
+
+			# Pinggul memutar & miring alami + rantai tulang belakang counter-rotation
+			var sway_twist := 0.12 if st == "walk" else (0.09 if is_cw else 0.13)
+			var hip_roll := 0.052 if st == "walk" else (0.032 if is_cw else 0.028)
 			pelvis_e = Vector3(
-				(-0.08 if is_cw else (-0.06 if st == "sprint" else -0.02)),
-				s * (0.11 if not is_cw else 0.08),
-				c * (0.045 if not is_run else 0.025) - _turn_lean * 0.07
+				(-0.08 if is_cw else (-0.06 if st == "sprint" else -0.025)),
+				s * sway_twist,
+				c * hip_roll - _turn_lean * 0.07
 			)
-			spine1_e = Vector3(-(0.28 if is_cw else (0.13 if st == "sprint" else (0.07 if is_run else 0.03))), -s * 0.06, -c * 0.025 - _turn_lean * 0.05)
-			spine2_e = Vector3(-(0.18 if is_cw else (0.09 if st == "sprint" else (0.04 if is_run else 0.02))), -s * 0.06, -_turn_lean * 0.04)
-			spine3_e = Vector3(-(0.10 if is_cw else (0.04 if st == "sprint" else 0.02)), -s * 0.08, -c * 0.02 - _turn_lean * 0.04)
-			head_e.x += (0.44 if is_cw else (0.16 if st == "sprint" else (0.10 if is_run else 0.04))) + s2 * 0.012
-			head_e.y += _turn_lean * 0.16 - s * 0.03
-			ft_l.x = clampf(-(th_l.x + cf_l.x) * 0.90 + c * 0.12, -0.58, 0.58)
-			ft_r.x = clampf(-(th_r.x + cf_r.x) * 0.90 - c * 0.12, -0.58, 0.58)
-			uarm_l = Vector3(-s * arm_amp + (0.28 if is_cw else 0.0), s * 0.06, drop_l - (0.04 if is_run else 0.01))
-			uarm_r = Vector3(s * arm_amp + (0.28 if is_cw else 0.0), s * 0.06, -drop_r + (0.04 if is_run else 0.01))
-			larm_l.x = (0.98 if st == "sprint" else (0.86 if is_run else (0.58 if is_cw else 0.34))) + maxf(0.0, -s) * (0.34 if is_run else 0.24)
-			larm_r.x = (0.98 if st == "sprint" else (0.86 if is_run else (0.58 if is_cw else 0.34))) + maxf(0.0, s) * (0.34 if is_run else 0.24)
+			spine1_e = Vector3(
+				-(0.28 if is_cw else (0.13 if st == "sprint" else (0.07 if is_run else 0.035))) + breath * 0.012,
+				-s * (sway_twist * 0.55),
+				-c * (hip_roll * 0.55) - _turn_lean * 0.05
+			)
+			spine2_e = Vector3(
+				-(0.18 if is_cw else (0.09 if st == "sprint" else (0.04 if is_run else 0.020))) + breath * 0.010,
+				-s * (sway_twist * 0.65),
+				-c * (hip_roll * 0.35) - _turn_lean * 0.04
+			)
+			spine3_e = Vector3(
+				-(0.10 if is_cw else (0.04 if st == "sprint" else 0.018)) + breath * 0.014,
+				-s * (sway_twist * 0.85),
+				-c * (hip_roll * 0.25) - _turn_lean * 0.04
+			)
+			head_e.x += (0.44 if is_cw else (0.16 if st == "sprint" else (0.09 if is_run else 0.03))) + s2 * 0.012
+			head_e.y += _turn_lean * 0.16 - s * 0.045
+			head_e.z += c * 0.014
+
+			# Roll pergelangan kaki: tumit mendarat -> telapak rata -> ujung kaki mendorong
+			var ank_amp := 0.22 if st == "walk" else (0.18 if is_cw else 0.28)
+			ft_l.x = clampf(-(th_l.x + cf_l.x) * 0.82 + s * ank_amp - swing_l * 0.16, -0.58, 0.58)
+			ft_r.x = clampf(-(th_r.x + cf_r.x) * 0.82 - s * ank_amp - swing_r * 0.16, -0.58, 0.58)
+
+			# Ayunan lengan relaks dengan phase-lag siku agar tidak terasa seperti robot kaku
+			var arm_clear := 0.065 if st == "walk" else 0.048
+			uarm_l = Vector3(-s * arm_amp + (0.28 if is_cw else 0.04), s * 0.075, drop_l + arm_clear + absf(c) * 0.018)
+			uarm_r = Vector3(s * arm_amp + (0.28 if is_cw else 0.04), s * 0.075, -drop_r - arm_clear - absf(c) * 0.018)
+			var el_lag_l := 0.5 + 0.5 * sin(ph - 0.58)
+			var el_lag_r := 0.5 + 0.5 * sin(ph + PI - 0.58)
+			var el_base := 0.94 if st == "sprint" else (0.76 if is_run else (0.54 if is_cw else 0.24))
+			var el_amp := 0.36 if is_run else (0.18 if is_cw else 0.26)
+			larm_l.x = el_base + el_lag_l * el_amp
+			larm_r.x = el_base + el_lag_r * el_amp
+		"fainted":
+			var weak_b := sin(_life_time * 1.15)
+			hip_y = 0.0
+			pelvis_e = Vector3(0.02, 0.04, 0.03)
+			spine1_e = Vector3(weak_b * 0.022, 0.0, 0.0)
+			spine2_e = Vector3(weak_b * 0.028, 0.02, 0.0)
+			spine3_e = Vector3(weak_b * 0.030, 0.02, -0.02)
+			neck_e = Vector3(0.05, 0.24, 0.10)
+			head_e = Vector3(0.08, 0.42, 0.16)
+			uarm_l = Vector3(0.18, 0.10, drop_l + 0.36)
+			uarm_r = Vector3(0.10, -0.12, -drop_r - 0.46)
+			larm_l = Vector3(0.32, 0.0, 0.0)
+			larm_r = Vector3(0.20, 0.0, 0.0)
+			th_l = Vector3(0.18, 0.06, 0.08)
+			cf_l = Vector3(-0.34, 0.0, 0.0)
+			ft_l = Vector3(0.18, 0.0, 0.0)
+			th_r = Vector3(0.04, -0.04, -0.07)
+			cf_r = Vector3(-0.08, 0.0, 0.0)
+			ft_r = Vector3(0.12, 0.0, 0.0)
 		"crouch_idle":
 			th_l.x = 1.18
 			th_r.x = 1.18
@@ -2830,22 +2978,51 @@ func _update_ext_procedural_rig(dt: float) -> void:
 			uarm_l = Vector3(0.55, 0.0, drop_l * 0.75)
 			uarm_r = Vector3(0.55, 0.0, -drop_r * 0.75)
 		_:
-			# Idle alami: tumpuan berat bergeser halus, bahu rileks & siku sedikit menekuk
-			var sway := sin(_life_time * 0.85)
-			hip_y = breath * 0.009 - absf(sway) * 0.006
-			pelvis_e = Vector3(0.01, sway * 0.032, sway * 0.028)
-			spine1_e = Vector3(breath * 0.016, -sway * 0.018, -sway * 0.016)
-			spine2_e = Vector3(breath * 0.012, -sway * 0.014, -sway * 0.010)
-			spine3_e = Vector3(breath * 0.022, sin(_life_time * 0.62) * 0.024, -sway * 0.008)
-			head_e.x += -breath * 0.014 + sin(_life_time * 0.42) * 0.022
-			head_e.y += sin(_life_time * 0.48) * 0.09
-			uarm_l = Vector3(0.06 + sway * 0.03, 0.04, drop_l - breath * 0.016)
-			uarm_r = Vector3(0.06 - sway * 0.03, -0.04, -drop_r + breath * 0.016)
-			larm_l.x = 0.28 + breath * 0.022
-			larm_r.x = 0.28 - breath * 0.022
+			# Idle hidup bergaya GTA V / FiveM: napas multi-harmonik, tumpuan contrapposto,
+			# lutut rileks menapak lantai, lirikan kepala alami, serta gestur kecil tiap ~11 detik.
+			var breath_chest := sin(_life_time * 1.75 - 0.35)
+			var sway := sin(_life_time * 0.58)
+			var sway_slow := cos(_life_time * 0.33)
+			var look_yaw := sin(_life_time * 0.44) * 0.16 + sin(_life_time * 0.19) * 0.11
+			var look_pitch := sin(_life_time * 0.37) * 0.045 - breath_chest * 0.016
+
+			# Siklus micro-gestur lembut (memutar bahu/tangan kanan santai setiap ~11 detik)
+			var fidget_phase := fmod(_life_time, 11.5)
+			var fidget := 0.0
+			if fidget_phase > 6.0 and fidget_phase < 9.2:
+				var u := (fidget_phase - 6.0) / 3.2
+				fidget = sin(u * PI)
+				fidget = fidget * fidget * (3.0 - 2.0 * fidget)
+
+			# Kaki contrapposto lembut (tidak mengunci kaku lurus)
+			var l_load := clampf(0.5 + sway * 0.5, 0.0, 1.0)
+			th_l = Vector3(0.03 + l_load * 0.045, 0.025, 0.035 + l_load * 0.018)
+			cf_l = Vector3(-(0.055 + l_load * 0.085), 0.0, 0.0)
+			th_r = Vector3(0.03 + (1.0 - l_load) * 0.045, -0.025, -0.035 - (1.0 - l_load) * 0.018)
+			cf_r = Vector3(-(0.055 + (1.0 - l_load) * 0.085), 0.0, 0.0)
+			ft_l.x = clampf(-(th_l.x + cf_l.x), -0.35, 0.35)
+			ft_r.x = clampf(-(th_r.x + cf_r.x), -0.35, 0.35)
+
+			var idle_drop := maxf(_calc_ext_leg_drop(th_l.x, cf_l.x), _calc_ext_leg_drop(th_r.x, cf_r.x))
+			hip_y = idle_drop + breath * 0.008 - absf(sway) * 0.005
+
+			pelvis_e = Vector3(0.012 + breath * 0.008, sway * 0.048, sway * 0.038)
+			spine1_e = Vector3(breath * 0.018, -sway * 0.028, -sway * 0.022)
+			spine2_e = Vector3(breath_chest * 0.020, -sway * 0.020 + sway_slow * 0.015, -sway * 0.014)
+			spine3_e = Vector3(breath_chest * 0.026, sin(_life_time * 0.52) * 0.030 + fidget * 0.055, -sway * 0.010)
+			neck_e.y += look_yaw * 0.38 + fidget * 0.08
+			neck_e.x += look_pitch * 0.35
+			head_e.x += look_pitch * 0.65 - fidget * 0.06
+			head_e.y += look_yaw * 0.62 + fidget * 0.14
+			head_e.z += -sway * 0.022 + sin(_life_time * 0.31) * 0.018
+
+			uarm_l = Vector3(0.065 + sway * 0.038, 0.045, drop_l + 0.042 - breath_chest * 0.018)
+			uarm_r = Vector3(0.065 - sway * 0.038 + fidget * 0.24, -0.045 + fidget * 0.12, -drop_r - 0.042 + breath_chest * 0.018 - fidget * 0.05)
+			larm_l.x = 0.28 + breath_chest * 0.028 + sway * 0.03
+			larm_r.x = 0.28 - breath_chest * 0.026 + fidget * 0.42
 
 	# Blending halus antar pose agar transisi tidak pernah patah/lompat
-	var blend := clampf(dt * 14.0, 0.0, 1.0)
+	var blend := clampf(dt * 12.0, 0.0, 1.0)
 	_ext_cur_hip_y = lerpf(_ext_cur_hip_y, hip_y, blend)
 	_set_ext_pelvis_y_offset(_ext_cur_hip_y)
 	_set_ext_bone_char_euler("pelvis", _smooth_ext_euler("pelvis", pelvis_e, blend))

@@ -296,6 +296,9 @@ func is_police_officer() -> bool:
 		return true
 	return is_on_duty and active_job_id == "police"
 
+func is_medical_on_duty() -> bool:
+	return is_on_duty and active_job_id == "medical"
+
 func has_sim() -> bool:
 	var p := GameManager.current_profile
 	return p != null and p.has_sim
@@ -597,6 +600,7 @@ func enter_duty(job_id: String) -> Dictionary:
 		GameManager.save_profile()
 	emit_signal("duty_changed", active_job_id, true, active_uniform)
 	NetworkManager.sync_police_status()
+	NetworkManager.sync_medical_status()
 	emit_signal("economy_updated")
 	return {"ok": true, "error": "", "uniform": active_uniform}
 
@@ -617,6 +621,7 @@ func off_duty() -> void:
 	emit_signal("sweeper_job_updated", {})
 	emit_signal("duty_changed", "", false, "")
 	NetworkManager.sync_police_status()
+	NetworkManager.sync_medical_status()
 	emit_signal("economy_updated")
 
 func toggle_duty(job_id: String) -> Dictionary:

@@ -36,6 +36,8 @@ extends CanvasLayer
 @onready var minimap: NusantaraMinimap = $MinimapBox/Margin/VBox/MinimapControl
 @onready var health_bar: ProgressBar = $MinimapBox/Margin/VBox/HpRow/HealthBar
 @onready var armor_bar: ProgressBar = $MinimapBox/Margin/VBox/ArmorRow/ArmorBar
+@onready var hunger_bar: ProgressBar = $MinimapBox/Margin/VBox/HungerRow/HungerBar
+@onready var thirst_bar: ProgressBar = $MinimapBox/Margin/VBox/ThirstRow/ThirstBar
 @onready var oxygen_row: HBoxContainer = $MinimapBox/Margin/VBox/OxygenRow
 @onready var o2_bar: ProgressBar = $MinimapBox/Margin/VBox/OxygenRow/O2Bar
 @onready var clock_badge: PanelContainer = $ClockBadge
@@ -141,6 +143,33 @@ var _sweeper_st_hint_lbl: Label = null
 var _voice_range_btn: Button = null
 var _voice_level_bar: ProgressBar = null
 var _voice_status_lbl: Label = null
+var _chat_tween: Tween = null
+var _chat_open: bool = false
+
+var _sickness_overlay: ColorRect = null
+var _sickness_badge: PanelContainer = null
+var _sickness_badge_lbl: Label = null
+var _is_sick_ui: bool = false
+var _sick_pulse_t: float = 0.0
+
+var _fainted_blur_rect: ColorRect = null
+var _fainted_panel: PanelContainer = null
+var _fainted_reason_lbl: Label = null
+var _fainted_waiting_lbl: Label = null
+var _fainted_timer_lbl: Label = null
+var _fainted_status_lbl: Label = null
+var _fainted_signal_btn: Button = null
+var _fainted_ui_active: bool = false
+var _fainted_has_nurse: bool = false
+var _fainted_pulse_t: float = 0.0
+var _fainted_last_cd_sec: int = -1
+
+var _spawn_fade_rect: ColorRect = null
+var _spawn_fade_tween: Tween = null
+
+const CHAT_REST_TOP := 116.0
+const CHAT_HIDDEN_TOP := -260.0
+const CHAT_HEIGHT := 246.0
 
 const STATE_ID := {
 	"IDLE": "DIAM",
@@ -163,6 +192,7 @@ const STATE_ID := {
 	"DIVE": "MENYELAM",
 	"ENTERING_VEHICLE": "MASUK KENDARAAN",
 	"EXITING_VEHICLE": "KELUAR KENDARAAN",
+	"FAINTED": "PINGSAN",
 }
 
 func _ready() -> void:
@@ -172,6 +202,7 @@ func _ready() -> void:
 	_connect_controls()
 	_refresh_profile_bar()
 	_close_overlays()
+	_trigger_screen_spawn_fade(0.75, 1.15)
 	GameManager.android_back_pressed.connect(_on_android_back)
 	GameManager.profile_updated.connect(_on_profile_updated)
 
@@ -182,6 +213,10 @@ func _exit_tree() -> void:
 		GameManager.profile_updated.disconnect(_on_profile_updated)
 	if NetworkManager.chat_received.is_connected(_on_chat_received):
 		NetworkManager.chat_received.disconnect(_on_chat_received)
+	if NetworkManager.reconnect_state_changed.is_connected(_on_reconnect_state_changed_hud):
+		NetworkManager.reconnect_state_changed.disconnect(_on_reconnect_state_changed_hud)
+	if NetworkManager.medical_distress_received.is_connected(_on_medical_distress_received):
+		NetworkManager.medical_distress_received.disconnect(_on_medical_distress_received)
 	if RoleplayManager.economy_updated.is_connected(_refresh_profile_bar):
 		RoleplayManager.economy_updated.disconnect(_refresh_profile_bar)
 	if RoleplayManager.mission_updated.is_connected(_on_mission_updated):
@@ -280,14 +315,19 @@ func _bind_world_nodes() -> void:
 		_player.vehicle_exited.connect(_on_vehicle_exited)
 		_player.water_state_changed.connect(_on_water_state_changed)
 		_player.vitals_changed.connect(_on_vitals_changed)
+		_player.needs_changed.connect(_on_needs_changed)
+		_player.fainted_started.connect(_on_player_fainted_started)
+		_player.fainted_updated.connect(_on_player_fainted_updated)
+		_player.revived.connect(_on_player_revived)
+		_player.sickness_changed.connect(_on_player_sickness_changed)
 		_player.player_fainted.connect(func() -> void:
 			_reset_sprint_hold()
-			_on_info_interact_triggered("PERAWATAN MEDIS", "Darah Anda habis! Anda dirawat dan dipulihkan di Rumah Sakit Nusantara.")
 		)
 		_player.underwater_camera_changed.connect(func(uw: bool) -> void: underwater_tint.visible = uw)
 		_player.attack_feedback.connect(_show_toast)
 		_player.weapon_state_changed.connect(_on_weapon_state_changed)
 		_on_vitals_changed(_player.health, _player.armor, 100.0, false)
+		_on_needs_changed(_player.hunger, _player.thirst)
 		_on_weapon_state_changed(InventoryManager.equipped_item_id, _player.pistol_mag_ammo, InventoryManager.get_item_qty("ammo_9mm"))
 
 	if scene != null:
@@ -344,11 +384,13 @@ func _connect_controls() -> void:
 
 	btn_chat.pressed.connect(func() -> void:
 		AudioManager.play_ui_click()
-		chat_panel.visible = not chat_panel.visible
+		_set_chat_open(not _chat_open)
 	)
 	btn_send_chat.pressed.connect(_send_chat)
 	chat_input.text_submitted.connect(func(_t: String) -> void: _send_chat())
 	NetworkManager.chat_received.connect(_on_chat_received)
+	NetworkManager.reconnect_state_changed.connect(_on_reconnect_state_changed_hud)
+	NetworkManager.medical_distress_received.connect(_on_medical_distress_received)
 
 	btn_inventory.pressed.connect(func() -> void:
 		AudioManager.play_ui_click()
@@ -363,6 +405,9 @@ func _connect_controls() -> void:
 	)
 	inventory_wheel.item_activated.connect(_on_wheel_item_activated)
 	inventory_wheel.open_shop_requested.connect(func() -> void:
+		if _player != null and _player.is_fainted:
+			_show_toast("Kamu sedang pingsan! Tidak bisa membuka toko.")
+			return
 		_close_overlays()
 		dim_overlay.visible = true
 		roleplay_panel.open_panel(2)
@@ -436,9 +481,54 @@ func _sync_water_vertical() -> void:
 	if _player != null:
 		_player.set_water_vertical_inputs(btn_swim_up.is_held, btn_dive_down.is_held)
 
+func _on_reconnect_state_changed_hud(is_blocking: bool, _title: String, _subtitle: String, _attempt: int, _retry_sec: float, _recovered: bool) -> void:
+	if is_blocking:
+		_cam_finger_index = -1
+		_cam_mouse_down = false
+		_reset_sprint_hold()
+		if _player != null:
+			_player.set_move_input(Vector2.ZERO)
+
+func _set_chat_open(should_open: bool) -> void:
+	if _chat_open == should_open and chat_panel.visible == should_open:
+		return
+	_chat_open = should_open
+	if _chat_tween != null and _chat_tween.is_valid():
+		_chat_tween.kill()
+	if should_open:
+		chat_panel.visible = true
+		chat_panel.clip_contents = true
+		chat_panel.offset_top = CHAT_HIDDEN_TOP
+		chat_panel.offset_bottom = CHAT_HIDDEN_TOP + CHAT_HEIGHT
+		chat_panel.modulate.a = 0.0
+		_chat_tween = create_tween()
+		_chat_tween.set_parallel(true)
+		_chat_tween.set_trans(Tween.TRANS_CUBIC)
+		_chat_tween.set_ease(Tween.EASE_OUT)
+		_chat_tween.tween_property(chat_panel, "offset_top", CHAT_REST_TOP, 0.36)
+		_chat_tween.tween_property(chat_panel, "offset_bottom", CHAT_REST_TOP + CHAT_HEIGHT, 0.36)
+		_chat_tween.tween_property(chat_panel, "modulate:a", 1.0, 0.28)
+	else:
+		chat_input.release_focus()
+		_chat_tween = create_tween()
+		_chat_tween.set_parallel(true)
+		_chat_tween.set_trans(Tween.TRANS_CUBIC)
+		_chat_tween.set_ease(Tween.EASE_IN)
+		_chat_tween.tween_property(chat_panel, "offset_top", CHAT_HIDDEN_TOP, 0.24)
+		_chat_tween.tween_property(chat_panel, "offset_bottom", CHAT_HIDDEN_TOP + CHAT_HEIGHT, 0.24)
+		_chat_tween.tween_property(chat_panel, "modulate:a", 0.0, 0.20)
+		_chat_tween.finished.connect(func() -> void:
+			if not _chat_open:
+				chat_panel.visible = false
+		)
+
 func _send_chat() -> void:
 	var txt := chat_input.text.strip_edges()
 	if txt.is_empty():
+		return
+	if not NetworkManager.is_online_ready():
+		_show_toast("Koneksi terputus. Menghubungkan ulang ke server...")
+		NetworkManager.retry_reconnect_now()
 		return
 	chat_input.text = ""
 	NetworkManager.send_chat_message(txt)
@@ -568,6 +658,11 @@ func _unhandled_input(event: InputEvent) -> void:
 		if ke.pressed and not ke.echo:
 			if chat_input.has_focus():
 				return
+			if _player != null and _player.is_fainted:
+				if ke.keycode == KEY_TAB or ke.keycode == KEY_I:
+					_toggle_inventory_wheel()
+					get_viewport().set_input_as_handled()
+				return
 			if ke.keycode == KEY_TAB or ke.keycode == KEY_I:
 				_toggle_inventory_wheel()
 				get_viewport().set_input_as_handled()
@@ -656,6 +751,9 @@ func _show_toast(msg: String) -> void:
 	_toast_timer = 2.4
 
 func _on_wheel_item_activated(item_id: String) -> void:
+	if _player != null and _player.is_fainted:
+		_show_toast("Kamu sedang pingsan! Tidak bisa makan, minum, atau memakai barang.")
+		return
 	var def := InventoryManager.get_item_def(item_id)
 	if bool(def.get("consumable", false)):
 		if item_id == "toolkit" or item_id == "jerrycan":
@@ -767,13 +865,16 @@ func _on_spbu_refuel_requested() -> void:
 func _on_rp_item_used(item_id: String) -> void:
 	if _player == null:
 		return
+	if _player.is_fainted:
+		_show_toast("Kamu sedang pingsan! Tidak bisa makan, minum, atau memakai barang.")
+		return
 	match item_id:
 		"water":
-			_player.heal_health(15.0)
-			_show_toast("Air Mineral diminum (+15 HP)")
+			_player.add_thirst(45.0)
+			_show_toast("Air Mineral diminum (+45 Haus)")
 		"nasi_padang":
-			_player.heal_health(45.0)
-			_show_toast("Nasi Padang dimakan (+45 HP)")
+			_player.add_hunger(50.0)
+			_show_toast("Nasi Padang dimakan (+50 Lapar)")
 		"cigarette":
 			_player.add_armor(25.0)
 			_show_toast("Rokok dihisap (+25 Darah Putih / Armor)")
@@ -796,6 +897,8 @@ func _on_rp_item_used(item_id: String) -> void:
 			_try_repair_nearest_vehicle(true)
 
 func _is_any_overlay_open() -> bool:
+	if _fainted_ui_active:
+		return true
 	if inventory_wheel.visible or roleplay_panel.visible or pause_modal.visible or settings_panel.visible or world_map_overlay.visible or info_popup.visible:
 		return true
 	if _smartphone_ui != null and _smartphone_ui.visible:
@@ -873,6 +976,28 @@ func _process(delta: float) -> void:
 		_toast_timer -= delta
 		if _toast_timer <= 0.0:
 			item_toast.visible = false
+
+	if _is_sick_ui and not _fainted_ui_active and _sickness_overlay != null:
+		_sick_pulse_t += delta
+		var mat := _sickness_overlay.material as ShaderMaterial
+		if mat != null:
+			var pulse := 0.55 + 0.35 * sin(_sick_pulse_t * 3.4)
+			mat.set_shader_parameter("intensity", pulse)
+
+	if _fainted_ui_active:
+		_fainted_pulse_t += delta
+		if _fainted_waiting_lbl != null:
+			_fainted_waiting_lbl.modulate.a = 0.55 + 0.45 * absf(sin(_fainted_pulse_t * 2.1))
+		if _player != null and _fainted_signal_btn != null:
+			var cd_sec := ceili(_player.get_faint_signal_cooldown())
+			if cd_sec != _fainted_last_cd_sec:
+				_fainted_last_cd_sec = cd_sec
+				if cd_sec > 0:
+					_fainted_signal_btn.disabled = true
+					_fainted_signal_btn.text = "SINYAL TERKIRIM (%dd)" % cd_sec
+				else:
+					_fainted_signal_btn.disabled = false
+					_fainted_signal_btn.text = "KIRIM SINYAL KE PERAWAT"
 
 	_hud_tick += delta
 	if _hud_tick < 0.10:
@@ -991,6 +1116,12 @@ func _on_vitals_changed(hp_val: float, armor_val: float, o2_val: float, in_w: bo
 	o2_bar.value = o2_val
 	oxygen_row.visible = in_w
 
+func _on_needs_changed(hunger_val: float, thirst_val: float) -> void:
+	if hunger_bar != null:
+		hunger_bar.value = hunger_val
+	if thirst_bar != null:
+		thirst_bar.value = thirst_val
+
 func _on_water_state_changed(in_water: bool, _is_diving: bool, oxygen_pct: float) -> void:
 	water_controls.visible = in_water
 	oxygen_row.visible = in_water
@@ -1099,8 +1230,9 @@ func _on_info_interact_triggered(title: String, message: String) -> void:
 		"RESTO_EAT":
 			if _debit_cash(25000):
 				if _player != null:
-					_player.heal_health(40.0)
-				clean_msg = "Hidangan hangat Nusantara dinikmati! Darah (HP) pulih +40% (Biaya Rp 25.000)."
+					_player.add_hunger(55.0)
+					_player.add_thirst(35.0)
+				clean_msg = "Hidangan hangat Nusantara dinikmati! Lapar +55 & Haus +35 (tidak menambah darah; biaya Rp 25.000)."
 			else:
 				title = "SALDO TIDAK CUKUP"
 				clean_msg = "Uang tunai Anda kurang dari Rp 25.000 untuk memesan makanan."
@@ -1199,6 +1331,8 @@ func _open_pause() -> void:
 func _close_overlays() -> void:
 	dim_overlay.visible = false
 	pause_modal.visible = false
+	if _chat_open:
+		_set_chat_open(false)
 	settings_panel.visible = false
 	roleplay_panel.visible = false
 	inventory_wheel.visible = false
@@ -1235,6 +1369,10 @@ func _set_shop_hud_hidden(hidden: bool) -> void:
 		_hud_doc_row.visible = (not hidden) and RoleplayManager.has_sim()
 
 func _on_android_back() -> void:
+	if _fainted_ui_active:
+		if inventory_wheel.visible:
+			inventory_wheel.close_wheel()
+		return
 	if settings_panel.visible:
 		settings_panel.visible = false
 		pause_modal.visible = true
@@ -1490,6 +1628,296 @@ func _build_combat_and_phone_ui() -> void:
 	_build_sweeper_status_card()
 	if not RoleplayManager.sweeper_job_state.is_empty():
 		_on_sweeper_job_updated(RoleplayManager.sweeper_job_state)
+
+	# 7. Efek Sakit, Layar Full-Blur Pingsan, & Transisi Memudar Spawn/RS
+	_build_medical_status_overlays()
+
+func _build_medical_status_overlays() -> void:
+	# A. Vignette merah lembut berdenyut saat karakter sakit (lapar/haus habis)
+	_sickness_overlay = ColorRect.new()
+	_sickness_overlay.name = "SicknessOverlay"
+	_sickness_overlay.visible = false
+	_sickness_overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_sickness_overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
+	var sick_shader := Shader.new()
+	sick_shader.code = """
+shader_type canvas_item;
+uniform float intensity : hint_range(0.0, 1.0) = 0.6;
+void fragment() {
+	vec2 uv = UV - vec2(0.5);
+	float d = length(uv * vec2(1.18, 1.05));
+	float edge = smoothstep(0.32, 0.78, d);
+	COLOR = vec4(0.68, 0.06, 0.06, edge * 0.44 * intensity);
+}
+"""
+	var sick_mat := ShaderMaterial.new()
+	sick_mat.shader = sick_shader
+	_sickness_overlay.material = sick_mat
+	add_child(_sickness_overlay)
+
+	_sickness_badge = PanelContainer.new()
+	_sickness_badge.name = "SicknessBadge"
+	_sickness_badge.visible = false
+	_sickness_badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_sickness_badge.anchor_left = 0.5
+	_sickness_badge.anchor_right = 0.5
+	_sickness_badge.anchor_top = 0.0
+	_sickness_badge.anchor_bottom = 0.0
+	_sickness_badge.offset_left = -180.0
+	_sickness_badge.offset_right = 180.0
+	_sickness_badge.offset_top = 112.0
+	_sickness_badge.offset_bottom = 148.0
+	var sick_sb := UIThemeHelper.make_panel_style(Color(0.24, 0.04, 0.04, 0.88), Color(0.95, 0.25, 0.22), 10, 1)
+	sick_sb.content_margin_left = 12
+	sick_sb.content_margin_right = 12
+	sick_sb.content_margin_top = 5
+	sick_sb.content_margin_bottom = 5
+	_sickness_badge.add_theme_stylebox_override("panel", sick_sb)
+	_sickness_badge_lbl = Label.new()
+	_sickness_badge_lbl.text = "SAKIT: Kelaparan"
+	_sickness_badge_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_sickness_badge_lbl.add_theme_font_size_override("font_size", 14)
+	_sickness_badge_lbl.add_theme_color_override("font_color", Color(1.0, 0.72, 0.68))
+	_sickness_badge.add_child(_sickness_badge_lbl)
+	add_child(_sickness_badge)
+
+	# B. Full-screen Gaussian Blur Overlay saat pingsan (memblokir semua sentuhan di belakangnya)
+	_fainted_blur_rect = ColorRect.new()
+	_fainted_blur_rect.name = "FaintedBlurOverlay"
+	_fainted_blur_rect.visible = false
+	_fainted_blur_rect.mouse_filter = Control.MOUSE_FILTER_STOP
+	_fainted_blur_rect.set_anchors_preset(Control.PRESET_FULL_RECT)
+	var blur_shader := Shader.new()
+	blur_shader.code = """
+shader_type canvas_item;
+uniform sampler2D screen_tex : hint_screen_texture, filter_linear_mipmap;
+uniform float blur_amount : hint_range(0.0, 5.0) = 3.4;
+void fragment() {
+	vec2 px = SCREEN_PIXEL_SIZE * (blur_amount * 2.6);
+	vec2 px2 = px * 2.2;
+	vec4 col = vec4(0.0);
+	col += textureLod(screen_tex, SCREEN_UV, blur_amount) * 0.18;
+	col += textureLod(screen_tex, SCREEN_UV + vec2(px.x, 0.0), blur_amount) * 0.09;
+	col += textureLod(screen_tex, SCREEN_UV - vec2(px.x, 0.0), blur_amount) * 0.09;
+	col += textureLod(screen_tex, SCREEN_UV + vec2(0.0, px.y), blur_amount) * 0.09;
+	col += textureLod(screen_tex, SCREEN_UV - vec2(0.0, px.y), blur_amount) * 0.09;
+	col += textureLod(screen_tex, SCREEN_UV + px, blur_amount) * 0.055;
+	col += textureLod(screen_tex, SCREEN_UV - px, blur_amount) * 0.055;
+	col += textureLod(screen_tex, SCREEN_UV + vec2(px.x, -px.y), blur_amount) * 0.055;
+	col += textureLod(screen_tex, SCREEN_UV + vec2(-px.x, px.y), blur_amount) * 0.055;
+	col += textureLod(screen_tex, SCREEN_UV + vec2(px2.x, 0.0), blur_amount) * 0.06;
+	col += textureLod(screen_tex, SCREEN_UV - vec2(px2.x, 0.0), blur_amount) * 0.06;
+	col += textureLod(screen_tex, SCREEN_UV + vec2(0.0, px2.y), blur_amount) * 0.06;
+	col += textureLod(screen_tex, SCREEN_UV - vec2(0.0, px2.y), blur_amount) * 0.06;
+	float luma = dot(col.rgb, vec3(0.299, 0.587, 0.114));
+	vec3 desaturated = mix(col.rgb, vec3(luma), 0.55);
+	vec2 uv = UV - vec2(0.5);
+	float vig = smoothstep(0.22, 0.85, length(uv * vec2(1.15, 1.05)));
+	vec3 final_rgb = mix(desaturated * 0.62, vec3(0.09, 0.02, 0.02), vig * 0.72);
+	COLOR = vec4(final_rgb, 1.0);
+}
+"""
+	var blur_mat := ShaderMaterial.new()
+	blur_mat.shader = blur_shader
+	_fainted_blur_rect.material = blur_mat
+	add_child(_fainted_blur_rect)
+
+	_fainted_panel = PanelContainer.new()
+	_fainted_panel.name = "FaintedPanel"
+	_fainted_panel.visible = false
+	_fainted_panel.anchor_left = 0.5
+	_fainted_panel.anchor_right = 0.5
+	_fainted_panel.anchor_top = 0.5
+	_fainted_panel.anchor_bottom = 0.5
+	_fainted_panel.offset_left = -290.0
+	_fainted_panel.offset_right = 290.0
+	_fainted_panel.offset_top = -185.0
+	_fainted_panel.offset_bottom = 185.0
+	var f_sb := UIThemeHelper.make_panel_style(Color(0.05, 0.05, 0.08, 0.86), Color(0.92, 0.24, 0.22, 0.90), 20, 2)
+	f_sb.content_margin_left = 26
+	f_sb.content_margin_right = 26
+	f_sb.content_margin_top = 22
+	f_sb.content_margin_bottom = 22
+	_fainted_panel.add_theme_stylebox_override("panel", f_sb)
+
+	var fv := VBoxContainer.new()
+	fv.add_theme_constant_override("separation", 10)
+	fv.alignment = BoxContainer.ALIGNMENT_CENTER
+	_fainted_panel.add_child(fv)
+
+	var f_title := Label.new()
+	f_title.text = "ANDA PINGSAN"
+	f_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	f_title.add_theme_font_size_override("font_size", 34)
+	f_title.add_theme_color_override("font_color", Color(1.0, 0.34, 0.30))
+	fv.add_child(f_title)
+
+	_fainted_reason_lbl = Label.new()
+	_fainted_reason_lbl.text = "Kehabisan darah"
+	_fainted_reason_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_fainted_reason_lbl.add_theme_font_size_override("font_size", 16)
+	_fainted_reason_lbl.add_theme_color_override("font_color", Color(0.94, 0.92, 0.92))
+	fv.add_child(_fainted_reason_lbl)
+
+	_fainted_waiting_lbl = Label.new()
+	_fainted_waiting_lbl.text = "Menunggu perawat..."
+	_fainted_waiting_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_fainted_waiting_lbl.add_theme_font_size_override("font_size", 15)
+	_fainted_waiting_lbl.add_theme_color_override("font_color", UIThemeHelper.COL_GOLD)
+	fv.add_child(_fainted_waiting_lbl)
+
+	_fainted_timer_lbl = Label.new()
+	_fainted_timer_lbl.text = "05:00"
+	_fainted_timer_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_fainted_timer_lbl.add_theme_font_size_override("font_size", 46)
+	_fainted_timer_lbl.add_theme_color_override("font_color", Color.WHITE)
+	fv.add_child(_fainted_timer_lbl)
+
+	_fainted_status_lbl = Label.new()
+	_fainted_status_lbl.text = "Tidak ada perawat on duty — otomatis spawn ke RS Nusantara"
+	_fainted_status_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_fainted_status_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_fainted_status_lbl.add_theme_font_size_override("font_size", 14)
+	_fainted_status_lbl.add_theme_color_override("font_color", Color(0.80, 0.84, 0.90))
+	fv.add_child(_fainted_status_lbl)
+
+	_fainted_signal_btn = Button.new()
+	_fainted_signal_btn.text = "KIRIM SINYAL KE PERAWAT"
+	_fainted_signal_btn.custom_minimum_size = Vector2(0, 62)
+	_fainted_signal_btn.add_theme_font_size_override("font_size", 19)
+	UIThemeHelper.style_button(_fainted_signal_btn, true)
+	MultiTouchButtonHelper.attach(_fainted_signal_btn)
+	_fainted_signal_btn.pressed.connect(func() -> void:
+		AudioManager.play_ui_click()
+		if _player == null or not _player.is_fainted:
+			return
+		var n_cnt := _player.send_nurse_distress_signal()
+		_fainted_last_cd_sec = -1
+		if n_cnt > 0:
+			_show_toast("Sinyal darurat terkirim ke %d perawat/dokter on duty!" % n_cnt)
+		else:
+			_show_toast("Tidak ada perawat on duty — menunggu timer 5 menit ke RS Nusantara.")
+	)
+	fv.add_child(_fainted_signal_btn)
+
+	var lock_hint := Label.new()
+	lock_hint.text = "Semua gerak & penggunaan item dikunci selama pingsan."
+	lock_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	lock_hint.add_theme_font_size_override("font_size", 12)
+	lock_hint.add_theme_color_override("font_color", Color(0.72, 0.72, 0.78))
+	fv.add_child(lock_hint)
+
+	add_child(_fainted_panel)
+
+	# Pastikan toast tetap terlihat jelas di atas overlay pingsan & inventori bila pemain mencoba makan/minum
+	if inventory_wheel != null:
+		move_child(inventory_wheel, get_child_count() - 1)
+	if item_toast != null:
+		move_child(item_toast, get_child_count() - 1)
+
+	# C. Layar fade-in lembut setiap login / spawn ulang ke RS Nusantara
+	_spawn_fade_rect = ColorRect.new()
+	_spawn_fade_rect.name = "SpawnFadeOverlay"
+	_spawn_fade_rect.color = Color(0.0, 0.0, 0.0, 0.0)
+	_spawn_fade_rect.visible = false
+	_spawn_fade_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_spawn_fade_rect.set_anchors_preset(Control.PRESET_FULL_RECT)
+	add_child(_spawn_fade_rect)
+
+func _trigger_screen_spawn_fade(start_alpha: float = 0.85, duration: float = 1.25) -> void:
+	if _spawn_fade_rect == null:
+		return
+	if _spawn_fade_tween != null and _spawn_fade_tween.is_valid():
+		_spawn_fade_tween.kill()
+	_spawn_fade_rect.visible = true
+	_spawn_fade_rect.color = Color(0.0, 0.0, 0.0, clampf(start_alpha, 0.0, 1.0))
+	_spawn_fade_tween = create_tween()
+	_spawn_fade_tween.set_trans(Tween.TRANS_SINE)
+	_spawn_fade_tween.set_ease(Tween.EASE_OUT)
+	_spawn_fade_tween.tween_property(_spawn_fade_rect, "color:a", 0.0, duration)
+	_spawn_fade_tween.finished.connect(func() -> void:
+		if _spawn_fade_rect != null:
+			_spawn_fade_rect.visible = false
+	)
+
+func _on_player_sickness_changed(is_sick: bool, reason: String) -> void:
+	_is_sick_ui = is_sick
+	if _sickness_overlay != null:
+		_sickness_overlay.visible = is_sick and not _fainted_ui_active
+	if _sickness_badge != null:
+		_sickness_badge.visible = is_sick and not _fainted_ui_active
+	if _sickness_badge_lbl != null and is_sick:
+		_sickness_badge_lbl.text = reason
+
+func _on_player_fainted_started(reason: String, wait_seconds: float, has_nurse: bool) -> void:
+	_close_overlays()
+	_reset_sprint_hold()
+	_cam_finger_index = -1
+	_cam_mouse_down = false
+	_fainted_ui_active = true
+	_fainted_has_nurse = has_nurse
+	_fainted_pulse_t = 0.0
+	_fainted_last_cd_sec = -1
+	touch_layer.visible = false
+	driving_hud.visible = false
+	if _sickness_overlay != null:
+		_sickness_overlay.visible = false
+	if _sickness_badge != null:
+		_sickness_badge.visible = false
+	if _fainted_blur_rect != null:
+		_fainted_blur_rect.visible = true
+	if _fainted_panel != null:
+		_fainted_panel.visible = true
+	if _fainted_reason_lbl != null:
+		_fainted_reason_lbl.text = reason
+	if _fainted_signal_btn != null:
+		_fainted_signal_btn.disabled = false
+		_fainted_signal_btn.text = "KIRIM SINYAL KE PERAWAT"
+	_on_player_fainted_updated(wait_seconds, has_nurse, false)
+
+func _on_player_fainted_updated(remaining_sec: float, has_nurse: bool, signal_sent: bool) -> void:
+	if not _fainted_ui_active:
+		return
+	_fainted_has_nurse = has_nurse
+	var secs := maxi(0, ceili(remaining_sec))
+	var mm := secs / 60
+	var ss := secs % 60
+	if _fainted_timer_lbl != null:
+		_fainted_timer_lbl.visible = true
+		_fainted_timer_lbl.text = "%02d:%02d" % [mm, ss]
+	if _fainted_waiting_lbl != null:
+		_fainted_waiting_lbl.text = "Menunggu perawat..."
+	if _fainted_status_lbl != null:
+		if has_nurse:
+			_fainted_status_lbl.text = "Perawat/dokter sedang on duty — sinyal terkirim, menunggu pertolongan." if signal_sent else "Ada perawat/dokter on duty! Tekan tombol di bawah untuk kirim sinyal."
+		else:
+			_fainted_status_lbl.text = "Tidak ada perawat/dokter on duty — otomatis spawn ke RS Nusantara dalam %02d:%02d." % [mm, ss]
+
+func _on_player_revived(at_hospital: bool, healer_name: String) -> void:
+	_fainted_ui_active = false
+	if _fainted_blur_rect != null:
+		_fainted_blur_rect.visible = false
+	if _fainted_panel != null:
+		_fainted_panel.visible = false
+	var in_veh := (_active_vehicle != null and is_instance_valid(_active_vehicle))
+	touch_layer.visible = not in_veh
+	_reset_sprint_hold()
+	if at_hospital:
+		_trigger_screen_spawn_fade(0.90, 1.40)
+		_show_toast("Tidak ada perawat yang mengobati — Anda langsung dipindahkan ke RS Nusantara.")
+	else:
+		_trigger_screen_spawn_fade(0.45, 0.70)
+		_show_toast("Anda berhasil diselamatkan oleh Perawat %s!" % healer_name)
+
+func _on_medical_distress_received(_sender_id: int, sender_name: String, pos: Vector3, reason: String) -> void:
+	if not RoleplayManager.is_medical_on_duty():
+		return
+	_gps_active = true
+	_gps_target = pos
+	_gps_label = "Pasien Pingsan: " + sender_name
+	_gps_poi_id = ""
+	chat_log.append_text("[color=#ff5a5a][DARURAT MEDIS][/color] %s pingsan (%s)! GPS otomatis diarahkan ke lokasi pasien.\n" % [sender_name, reason])
+	_show_toast("DARURAT MEDIS! %s pingsan — GPS terpasang ke lokasi pasien." % sender_name)
 
 func _on_weapon_state_changed(equipped_id: String, mag_ammo: int, reserve_ammo: int) -> void:
 	var has_pistol := (equipped_id == "pistol_9mm")

@@ -106,11 +106,20 @@ func _mount_badge_hud() -> void:
 		add_child(_badge_hud)
 
 func restart_to_apply() -> void:
+	var tree := get_tree()
+	if tree != null and tree.current_scene != null and GameManager != null:
+		var p := tree.current_scene.find_child("PlayerCharacter", true, false) as PlayerController
+		if p != null and is_instance_valid(p):
+			var veh := p.get_current_vehicle()
+			var save_pos: Vector3 = veh.global_position if (veh != null and is_instance_valid(veh)) else p.global_position
+			var save_yaw: float = veh.global_rotation.y if (veh != null and is_instance_valid(veh)) else (p.visual_root.rotation.y if p.visual_root != null else 0.0)
+			GameManager.save_checkpoint(save_pos, save_yaw, true)
 	_pending_restart = false
 	_next_poll_timer = BACKGROUND_CHECK_INTERVAL_SEC
 	_set_state(UpdateState.IDLE)
-	get_tree().paused = false
-	get_tree().change_scene_to_file("res://scenes/boot/boot_screen.tscn")
+	if tree != null:
+		tree.paused = false
+		tree.change_scene_to_file("res://scenes/boot/boot_screen.tscn")
 
 func check_and_update(silent_background: bool = false) -> void:
 	if is_busy() or _pending_restart:
@@ -148,7 +157,7 @@ func check_and_update(silent_background: bool = false) -> void:
 	var err := _http.request(url, headers, HTTPClient.METHOD_GET)
 	if err != OK:
 		if not silent_background:
-			emit_signal("update_status_changed", "Melewati cek update (offline).", 100.0, false)
+			emit_signal("update_status_changed", "Menunggu koneksi internet untuk cek update...", 0.0, false)
 		_finish_update(false, "request_error_%d" % err)
 
 func _process(delta: float) -> void:
@@ -226,7 +235,7 @@ func _on_http_completed(result: int, response_code: int, _headers: PackedStringA
 func _handle_manifest_response(result: int, response_code: int, body: PackedByteArray) -> void:
 	if result != HTTPRequest.RESULT_SUCCESS or response_code != 200:
 		if not _is_background_mode:
-			emit_signal("update_status_changed", "Mode offline / tidak ada pembaruan.", 100.0, false)
+			emit_signal("update_status_changed", "Tidak ada pembaruan baru / menunggu server...", 100.0, false)
 		_next_poll_timer = RETRY_DELAY_SEC
 		_finish_update(false, "http_%d_%d" % [result, response_code])
 		return

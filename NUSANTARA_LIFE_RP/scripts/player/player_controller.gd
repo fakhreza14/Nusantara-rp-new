@@ -13,7 +13,12 @@ signal vehicle_entered(vehicle: NusantaraVehicle)
 signal vehicle_exited
 signal water_state_changed(in_water: bool, is_diving: bool, oxygen_pct: float)
 signal vitals_changed(hp: float, armor: float, oxygen: float, in_water: bool)
+signal needs_changed(hunger: float, thirst: float)
 signal player_fainted
+signal fainted_started(reason: String, wait_seconds: float, has_nurse: bool)
+signal fainted_updated(remaining_sec: float, has_nurse: bool, signal_sent: bool)
+signal revived(at_hospital: bool, healer_name: String)
+signal sickness_changed(is_sick: bool, reason: String)
 signal underwater_camera_changed(is_underwater: bool)
 signal attack_feedback(msg: String)
 signal weapon_state_changed(equipped_id: String, mag_ammo: int, reserve_ammo: int)
@@ -36,6 +41,7 @@ enum MoveState {
 	DIVE,
 	ENTERING_VEHICLE,
 	EXITING_VEHICLE,
+	FAINTED,
 }
 
 const WALK_SPEED := 2.6
@@ -48,6 +54,7 @@ const DIVE_SPEED := 3.2
 const JUMP_VELOCITY := 6.4
 const GRAVITY := 18.5
 const HOSPITAL_RESPAWN_POS := Vector3(18.0, 0.45, 10.0)
+const FAINTED_WAIT_REALTIME_SEC := 300.0
 
 @onready var standing_col: CollisionShape3D = $StandingCollider
 @onready var crouch_col: CollisionShape3D = $CrouchCollider
@@ -60,6 +67,18 @@ const HOSPITAL_RESPAWN_POS := Vector3(18.0, 0.45, 10.0)
 var current_state: MoveState = MoveState.IDLE
 var health: float = 100.0
 var armor: float = 100.0
+var hunger: float = 100.0
+var thirst: float = 100.0
+var is_fainted: bool = false
+var _faint_reason: String = ""
+var _faint_deadline_unix: float = 0.0
+var _faint_emit_timer: float = 0.0
+var _faint_signal_sent: bool = false
+var _faint_signal_cooldown: float = 0.0
+var _is_sick: bool = false
+var _sickness_reason: String = ""
+var _needs_emit_timer: float = 0.0
+var _starve_dmg_timer: float = 0.0
 
 var _move_input: Vector2 = Vector2.ZERO
 var _sprint_active: bool = false
@@ -133,6 +152,8 @@ func _ready() -> void:
 	if GameManager.current_profile != null:
 		health = clampf(GameManager.current_profile.health, 15.0, 100.0)
 		armor = clampf(GameManager.current_profile.armor, 0.0, 100.0)
+		hunger = clampf(GameManager.current_profile.hunger, 0.0, 100.0)
+		thirst = clampf(GameManager.current_profile.thirst, 0.0, 100.0)
 
 	detector_area.area_entered.connect(_on_detector_area_entered)
 	detector_area.area_exited.connect(_on_detector_area_exited)
@@ -149,14 +170,23 @@ func _ready() -> void:
 		InventoryManager.equipped_changed.connect(_on_inventory_equipped_changed)
 	if not InventoryManager.inventory_changed.is_connected(_on_inventory_changed_weapon):
 		InventoryManager.inventory_changed.connect(_on_inventory_changed_weapon)
+	if not NetworkManager.medical_revive_received.is_connected(_on_medical_revive_received):
+		NetworkManager.medical_revive_received.connect(_on_medical_revive_received)
 	_on_inventory_equipped_changed(InventoryManager.equipped_item_id)
 	_emit_vitals()
+	if visual_root != null:
+		visual_root.call_deferred("trigger_spawn_fade", 1.35)
 
 func _exit_tree() -> void:
 	if InventoryManager.equipped_changed.is_connected(_on_inventory_equipped_changed):
 		InventoryManager.equipped_changed.disconnect(_on_inventory_equipped_changed)
 	if InventoryManager.inventory_changed.is_connected(_on_inventory_changed_weapon):
 		InventoryManager.inventory_changed.disconnect(_on_inventory_changed_weapon)
+	if NetworkManager.medical_revive_received.is_connected(_on_medical_revive_received):
+		NetworkManager.medical_revive_received.disconnect(_on_medical_revive_received)
+
+func _on_medical_revive_received(healer_name: String) -> void:
+	revive_by_nurse(healer_name)
 
 func _on_inventory_equipped_changed(item_id: String) -> void:
 	_equipped_weapon = item_id
@@ -200,12 +230,14 @@ func _load_mag_from_reserve(announce: bool = true) -> bool:
 	return true
 
 func reload_pistol() -> void:
-	if _equipped_weapon != "pistol_9mm":
+	if is_fainted or _equipped_weapon != "pistol_9mm":
 		return
 	_load_mag_from_reserve(true)
 
 func trigger_punch() -> void:
-	if current_state in [MoveState.SIT, MoveState.CLIMB, MoveState.SWIM, MoveState.DIVE, MoveState.ENTERING_VEHICLE, MoveState.EXITING_VEHICLE]:
+	if is_fainted:
+		return
+	if current_state in [MoveState.SIT, MoveState.CLIMB, MoveState.SWIM, MoveState.DIVE, MoveState.ENTERING_VEHICLE, MoveState.EXITING_VEHICLE, MoveState.FAINTED]:
 		return
 	if _attack_timer > 0.08:
 		return
@@ -256,10 +288,12 @@ func trigger_punch() -> void:
 			emit_signal("attack_feedback", "Pukulan kena! (-%d HP)" % roundi(dmg))
 
 func trigger_shoot() -> void:
+	if is_fainted:
+		return
 	if _equipped_weapon != "pistol_9mm":
 		trigger_punch()
 		return
-	if current_state in [MoveState.SIT, MoveState.CLIMB, MoveState.SWIM, MoveState.DIVE, MoveState.ENTERING_VEHICLE, MoveState.EXITING_VEHICLE]:
+	if current_state in [MoveState.SIT, MoveState.CLIMB, MoveState.SWIM, MoveState.DIVE, MoveState.ENTERING_VEHICLE, MoveState.EXITING_VEHICLE, MoveState.FAINTED]:
 		return
 	if _attack_timer > 0.06:
 		return
@@ -351,10 +385,13 @@ func _emit_vitals() -> void:
 	if GameManager.current_profile != null:
 		GameManager.current_profile.health = health
 		GameManager.current_profile.armor = armor
+		GameManager.current_profile.hunger = hunger
+		GameManager.current_profile.thirst = thirst
 	emit_signal("vitals_changed", health, armor, _oxygen, in_w)
+	emit_signal("needs_changed", hunger, thirst)
 
 func apply_damage(amount: float, bypass_armor: bool = false) -> void:
-	if amount <= 0.0:
+	if is_fainted or amount <= 0.0:
 		return
 	var rem := amount
 	if not bypass_armor and armor > 0.0:
@@ -366,12 +403,28 @@ func apply_damage(amount: float, bypass_armor: bool = false) -> void:
 	if health <= 0.0:
 		_handle_fainted()
 
-func heal_health(amount: float) -> void:
+func heal_health(amount: float, allow_while_fainted: bool = false) -> void:
+	if is_fainted and not allow_while_fainted:
+		return
 	health = clampf(health + amount, 0.0, 100.0)
 	_emit_vitals()
 
-func add_armor(amount: float) -> void:
+func add_armor(amount: float, allow_while_fainted: bool = false) -> void:
+	if is_fainted and not allow_while_fainted:
+		return
 	armor = clampf(armor + amount, 0.0, 100.0)
+	_emit_vitals()
+
+func add_hunger(amount: float, allow_while_fainted: bool = false) -> void:
+	if is_fainted and not allow_while_fainted:
+		return
+	hunger = clampf(hunger + amount, 0.0, 100.0)
+	_emit_vitals()
+
+func add_thirst(amount: float, allow_while_fainted: bool = false) -> void:
+	if is_fainted and not allow_while_fainted:
+		return
+	thirst = clampf(thirst + amount, 0.0, 100.0)
 	_emit_vitals()
 
 func refill_oxygen_full() -> void:
@@ -420,26 +473,125 @@ func teleport_to(dest: Vector3, yaw_rad: float) -> void:
 	_refresh_interact_prompt()
 
 func _handle_fainted() -> void:
+	if is_fainted:
+		return
 	if _current_vehicle != null and is_instance_valid(_current_vehicle):
 		_current_vehicle.exit_vehicle()
 		exit_from_vehicle()
+	_clear_transient_states()
+	is_fainted = true
+	health = 0.0
+	velocity = Vector3.ZERO
+	_attack_timer = 0.0
+	_attack_anim_name = ""
+	if hunger <= 0.0 and thirst <= 0.0:
+		_faint_reason = "Kelaparan & Dehidrasi Berat"
+	elif hunger <= 0.0:
+		_faint_reason = "Sakit akibat Kelaparan"
+	elif thirst <= 0.0:
+		_faint_reason = "Sakit akibat Dehidrasi"
+	else:
+		_faint_reason = "Kehabisan Darah (HP 0)"
+	if _is_sick:
+		_is_sick = false
+		_sickness_reason = ""
+		emit_signal("sickness_changed", false, "")
+	_faint_deadline_unix = Time.get_unix_time_from_system() + FAINTED_WAIT_REALTIME_SEC
+	_faint_signal_sent = false
+	_faint_signal_cooldown = 0.0
+	_faint_emit_timer = 0.0
+	current_state = MoveState.FAINTED
+	if visual_root != null:
+		visual_root.clear_jump_context()
+		visual_root.play_animation("fainted")
+	emit_signal("state_changed", "FAINTED")
+	emit_signal("interact_prompt_changed", false, "")
 	emit_signal("player_fainted")
+	emit_signal("fainted_started", _faint_reason, FAINTED_WAIT_REALTIME_SEC, NetworkManager.has_online_medical_on_duty())
+	_emit_vitals()
+
+func get_faint_signal_cooldown() -> float:
+	return _faint_signal_cooldown
+
+func send_nurse_distress_signal() -> int:
+	if not is_fainted:
+		return 0
+	var nurse_count := NetworkManager.count_online_medical_on_duty()
+	NetworkManager.send_medical_distress(global_position, _faint_reason)
+	_faint_signal_sent = true
+	_faint_signal_cooldown = 15.0
+	return nurse_count
+
+func revive_by_nurse(healer_name: String) -> void:
+	if not is_fainted:
+		return
+	is_fainted = false
+	_faint_signal_sent = false
+	_faint_signal_cooldown = 0.0
+	_faint_deadline_unix = 0.0
+	_faint_reason = ""
+	health = 65.0
+	hunger = maxf(hunger, 25.0)
+	thirst = maxf(thirst, 25.0)
+	_oxygen = 100.0
+	_is_sick = false
+	_sickness_reason = ""
+	current_state = MoveState.IDLE
+	velocity = Vector3.ZERO
+	if camera_rig != null:
+		camera_rig.set_vertical_offset(0.0)
+	if visual_root != null:
+		visual_root.clear_jump_context()
+		visual_root.play_animation("idle")
+		visual_root.trigger_spawn_fade(0.75)
+	emit_signal("sickness_changed", false, "")
+	emit_signal("state_changed", "IDLE")
+	emit_signal("revived", false, healer_name)
+	_emit_vitals()
+	_refresh_interact_prompt()
+
+func respawn_at_hospital() -> void:
+	is_fainted = false
+	_faint_signal_sent = false
+	_faint_signal_cooldown = 0.0
+	_faint_deadline_unix = 0.0
+	_faint_reason = ""
+	_is_sick = false
+	_sickness_reason = ""
 	health = 100.0
+	hunger = 100.0
+	thirst = 100.0
 	_oxygen = 100.0
 	teleport_to(HOSPITAL_RESPAWN_POS, visual_root.rotation.y)
+	if visual_root != null:
+		visual_root.play_animation("idle")
+		visual_root.trigger_spawn_fade(1.45)
+	emit_signal("sickness_changed", false, "")
+	emit_signal("revived", true, "")
 
 func set_move_input(vec: Vector2) -> void:
+	if is_fainted:
+		_move_input = Vector2.ZERO
+		return
 	_move_input = vec
 
 func add_camera_look(delta_xy: Vector2) -> void:
+	if is_fainted:
+		return
 	if camera_rig != null:
 		camera_rig.add_look_input(delta_xy)
 
 func set_water_vertical_inputs(swim_up: bool, dive_down: bool) -> void:
+	if is_fainted:
+		_swim_up_held = false
+		_dive_down_held = false
+		return
 	_swim_up_held = swim_up
 	_dive_down_held = dive_down
 
 func request_jump() -> void:
+	if is_fainted:
+		return
 	if current_state == MoveState.ENTERING_VEHICLE or current_state == MoveState.EXITING_VEHICLE:
 		return
 	if current_state == MoveState.SIT:
@@ -455,6 +607,9 @@ func request_jump() -> void:
 	_jump_buffer_timer = 0.14
 
 func toggle_sprint(enabled: bool) -> void:
+	if is_fainted:
+		_sprint_active = false
+		return
 	if current_state == MoveState.ENTERING_VEHICLE or current_state == MoveState.EXITING_VEHICLE:
 		return
 	_sprint_active = enabled
@@ -462,7 +617,9 @@ func toggle_sprint(enabled: bool) -> void:
 		_try_uncrouch()
 
 func toggle_crouch() -> void:
-	if current_state in [MoveState.SIT, MoveState.CLIMB, MoveState.SWIM, MoveState.DIVE, MoveState.ENTERING_VEHICLE, MoveState.EXITING_VEHICLE]:
+	if is_fainted:
+		return
+	if current_state in [MoveState.SIT, MoveState.CLIMB, MoveState.SWIM, MoveState.DIVE, MoveState.ENTERING_VEHICLE, MoveState.EXITING_VEHICLE, MoveState.FAINTED]:
 		return
 	if _crouch_active:
 		_try_uncrouch()
@@ -477,6 +634,8 @@ func toggle_crouch() -> void:
 			camera_rig.set_crouch(true)
 
 func trigger_interact() -> void:
+	if is_fainted:
+		return
 	if current_state == MoveState.ENTERING_VEHICLE or current_state == MoveState.EXITING_VEHICLE:
 		return
 	if current_state == MoveState.SIT:
@@ -641,6 +800,32 @@ func exit_from_vehicle() -> void:
 	_refresh_interact_prompt()
 
 func _physics_process(delta: float) -> void:
+	if is_fainted:
+		velocity.x = 0.0
+		velocity.z = 0.0
+		if not is_on_floor():
+			velocity.y -= GRAVITY * delta
+		else:
+			velocity.y = 0.0
+		move_and_slide()
+		if visual_root != null:
+			visual_root.clear_jump_context()
+			visual_root.play_animation("fainted")
+		if camera_rig != null:
+			camera_rig.set_sprint(false)
+			camera_rig.set_vertical_offset(-0.82)
+			camera_rig.update_follow(global_position, delta)
+		if _faint_signal_cooldown > 0.0:
+			_faint_signal_cooldown = maxf(0.0, _faint_signal_cooldown - delta)
+		var remaining_sec := maxf(0.0, _faint_deadline_unix - Time.get_unix_time_from_system())
+		_faint_emit_timer += delta
+		if _faint_emit_timer >= 0.25 or remaining_sec <= 0.0:
+			_faint_emit_timer = 0.0
+			emit_signal("fainted_updated", remaining_sec, NetworkManager.has_online_medical_on_duty(), _faint_signal_sent)
+		if remaining_sec <= 0.0 and not NetworkManager.is_blocking_reconnect():
+			respawn_at_hospital()
+		return
+
 	if current_state == MoveState.ENTERING_VEHICLE:
 		_process_enter_vehicle_sequence(delta)
 		return
@@ -648,6 +833,47 @@ func _physics_process(delta: float) -> void:
 	if current_state == MoveState.EXITING_VEHICLE:
 		_process_exit_vehicle_sequence(delta)
 		return
+
+	# Penurunan alami lapar & haus saat bermain (berhenti saat sedang reconnect atau pingsan)
+	if health > 0.0 and not NetworkManager.is_blocking_reconnect():
+		var h_rate := 0.08
+		var t_rate := 0.12
+		if current_state == MoveState.SPRINT:
+			h_rate = 0.26
+			t_rate = 0.36
+		elif current_state == MoveState.WALKING or current_state == MoveState.RUNNING or current_state == MoveState.SWIM or current_state == MoveState.DIVE:
+			h_rate = 0.15
+			t_rate = 0.22
+		hunger = maxf(0.0, hunger - h_rate * delta)
+		thirst = maxf(0.0, thirst - t_rate * delta)
+		_needs_emit_timer += delta
+		if _needs_emit_timer >= 0.4:
+			_needs_emit_timer = 0.0
+			if GameManager.current_profile != null:
+				GameManager.current_profile.hunger = hunger
+				GameManager.current_profile.thirst = thirst
+			emit_signal("needs_changed", hunger, thirst)
+		if hunger <= 0.0 or thirst <= 0.0:
+			var sick_reason := "SAKIT: Kelaparan & Dehidrasi"
+			if hunger <= 0.0 and thirst > 0.0:
+				sick_reason = "SAKIT: Kelaparan"
+			elif thirst <= 0.0 and hunger > 0.0:
+				sick_reason = "SAKIT: Dehidrasi"
+			if not _is_sick or _sickness_reason != sick_reason:
+				_is_sick = true
+				_sickness_reason = sick_reason
+				emit_signal("sickness_changed", true, sick_reason)
+			_starve_dmg_timer += delta
+			if _starve_dmg_timer >= 3.5:
+				_starve_dmg_timer = 0.0
+				emit_signal("attack_feedback", "%s! Darah berkurang perlahan." % sick_reason)
+				apply_damage(2.5, true)
+		else:
+			_starve_dmg_timer = 0.0
+			if _is_sick:
+				_is_sick = false
+				_sickness_reason = ""
+				emit_signal("sickness_changed", false, "")
 
 	if _attack_timer > 0.0:
 		_attack_timer = maxf(0.0, _attack_timer - delta)
@@ -1356,7 +1582,7 @@ func _process_exit_vehicle_sequence(delta: float) -> void:
 		camera_rig.update_follow(global_position, delta)
 
 func _refresh_interact_prompt() -> void:
-	if current_state in [MoveState.SIT, MoveState.CLIMB, MoveState.SWIM, MoveState.DIVE, MoveState.ENTERING_VEHICLE, MoveState.EXITING_VEHICLE]:
+	if is_fainted or current_state in [MoveState.SIT, MoveState.CLIMB, MoveState.SWIM, MoveState.DIVE, MoveState.ENTERING_VEHICLE, MoveState.EXITING_VEHICLE, MoveState.FAINTED]:
 		return
 	if _nearby_interactables.size() > 0:
 		_active_interactable = _nearby_interactables[0]

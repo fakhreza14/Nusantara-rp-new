@@ -28,6 +28,11 @@ extends Resource
 @export var level: int = 1
 @export var health: float = 100.0
 @export var armor: float = 100.0
+@export var hunger: float = 100.0
+@export var thirst: float = 100.0
+@export var has_checkpoint: bool = false
+@export var checkpoint_pos: Vector3 = Vector3.ZERO
+@export var checkpoint_yaw: float = 0.0
 @export var is_admin: bool = false
 @export var has_ktp: bool = false
 @export var ktp_nik: String = ""
@@ -112,6 +117,13 @@ func to_dict() -> Dictionary:
 		"level": level,
 		"health": health,
 		"armor": armor,
+		"hunger": hunger,
+		"thirst": thirst,
+		"has_checkpoint": has_checkpoint,
+		"checkpoint_pos_x": checkpoint_pos.x,
+		"checkpoint_pos_y": checkpoint_pos.y,
+		"checkpoint_pos_z": checkpoint_pos.z,
+		"checkpoint_yaw": checkpoint_yaw,
 		"is_admin": is_admin,
 		"has_ktp": has_ktp,
 		"ktp_nik": ktp_nik,
@@ -157,6 +169,15 @@ func from_dict(d: Dictionary) -> void:
 	level = int(d.get("level", level))
 	health = float(d.get("health", health))
 	armor = float(d.get("armor", armor))
+	hunger = float(d.get("hunger", hunger))
+	thirst = float(d.get("thirst", thirst))
+	has_checkpoint = bool(d.get("has_checkpoint", has_checkpoint))
+	checkpoint_pos = Vector3(
+		float(d.get("checkpoint_pos_x", checkpoint_pos.x)),
+		float(d.get("checkpoint_pos_y", checkpoint_pos.y)),
+		float(d.get("checkpoint_pos_z", checkpoint_pos.z))
+	)
+	checkpoint_yaw = float(d.get("checkpoint_yaw", checkpoint_yaw))
 	is_admin = bool(d.get("is_admin", is_admin))
 	has_ktp = bool(d.get("has_ktp", has_ktp))
 	ktp_nik = str(d.get("ktp_nik", ktp_nik))

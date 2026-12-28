@@ -1,4 +1,4 @@
-[gd_scene load_steps=14 format=3]
+[gd_scene load_steps=16 format=3]
 
 [ext_resource type="Script" path="res://scripts/ui/world_hud.gd" id="1_hud"]
 [ext_resource type="Script" path="res://scripts/ui/virtual_joystick.gd" id="2_joy"]
@@ -33,6 +33,20 @@ corner_radius_bottom_left = 4
 
 [sub_resource type="StyleBoxFlat" id="StyleBoxFlat_o2_fill"]
 bg_color = Color(0.14, 0.78, 0.94, 1)
+corner_radius_top_left = 4
+corner_radius_top_right = 4
+corner_radius_bottom_right = 4
+corner_radius_bottom_left = 4
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_hunger_fill"]
+bg_color = Color(0.96, 0.62, 0.08, 1)
+corner_radius_top_left = 4
+corner_radius_top_right = 4
+corner_radius_bottom_right = 4
+corner_radius_bottom_left = 4
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_thirst_fill"]
+bg_color = Color(0.22, 0.74, 0.97, 1)
 corner_radius_top_left = 4
 corner_radius_top_right = 4
 corner_radius_bottom_right = 4
@@ -264,7 +278,7 @@ text = ""
 offset_left = 24.0
 offset_top = 116.0
 offset_right = 252.0
-offset_bottom = 354.0
+offset_bottom = 392.0
 mouse_default_cursor_shape = 2
 
 [node name="Margin" type="MarginContainer" parent="MinimapBox"]
@@ -333,6 +347,52 @@ theme_override_styles/fill = SubResource("StyleBoxFlat_armor_fill")
 value = 100.0
 show_percentage = false
 
+[node name="HungerRow" type="HBoxContainer" parent="MinimapBox/Margin/VBox"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 6
+
+[node name="HungerTag" type="Label" parent="MinimapBox/Margin/VBox/HungerRow"]
+custom_minimum_size = Vector2(54, 0)
+layout_mode = 2
+theme_override_colors/font_color = Color(0.98, 0.72, 0.24, 1)
+theme_override_font_sizes/font_size = 12
+text = "LAPAR"
+
+[node name="HungerBar" type="ProgressBar" parent="MinimapBox/Margin/VBox/HungerRow"]
+custom_minimum_size = Vector2(0, 11)
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 4
+mouse_filter = 2
+theme_override_styles/background = SubResource("StyleBoxFlat_bar_bg")
+theme_override_styles/fill = SubResource("StyleBoxFlat_hunger_fill")
+value = 100.0
+show_percentage = false
+
+[node name="ThirstRow" type="HBoxContainer" parent="MinimapBox/Margin/VBox"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 6
+
+[node name="ThirstTag" type="Label" parent="MinimapBox/Margin/VBox/ThirstRow"]
+custom_minimum_size = Vector2(54, 0)
+layout_mode = 2
+theme_override_colors/font_color = Color(0.32, 0.80, 0.99, 1)
+theme_override_font_sizes/font_size = 12
+text = "HAUS"
+
+[node name="ThirstBar" type="ProgressBar" parent="MinimapBox/Margin/VBox/ThirstRow"]
+custom_minimum_size = Vector2(0, 11)
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 4
+mouse_filter = 2
+theme_override_styles/background = SubResource("StyleBoxFlat_bar_bg")
+theme_override_styles/fill = SubResource("StyleBoxFlat_thirst_fill")
+value = 100.0
+show_percentage = false
+
 [node name="OxygenRow" type="HBoxContainer" parent="MinimapBox/Margin/VBox"]
 visible = false
 layout_mode = 2
@@ -359,9 +419,9 @@ show_percentage = false
 
 [node name="ClockBadge" type="PanelContainer" parent="."]
 offset_left = 24.0
-offset_top = 360.0
+offset_top = 398.0
 offset_right = 252.0
-offset_bottom = 422.0
+offset_bottom = 460.0
 mouse_filter = 2
 
 [node name="VBox" type="VBoxContainer" parent="ClockBadge"]

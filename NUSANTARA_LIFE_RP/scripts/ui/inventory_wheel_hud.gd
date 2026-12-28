@@ -226,6 +226,18 @@ class _VectorIcon extends Control:
 					c + Vector2(s*0.14, s*0.04),
 					c + Vector2(-s*0.14, s*0.04),
 				]), icon_color)
+			"food":
+				# Bowl + warm steam lines for hunger icon
+				draw_arc(c + Vector2(0, s*0.04), s*0.22, 0.0, PI, 16, icon_color, w * 1.15, true)
+				draw_colored_polygon(PackedVector2Array([
+					c + Vector2(-s*0.23, s*0.03),
+					c + Vector2(s*0.23, s*0.03),
+					c + Vector2(s*0.15, s*0.22),
+					c + Vector2(-s*0.15, s*0.22),
+				]), icon_color)
+				draw_line(c + Vector2(-s*0.09, -s*0.06), c + Vector2(-s*0.09, -s*0.21), icon_color, w * 0.8, true)
+				draw_line(c + Vector2(s*0.0, -s*0.08), c + Vector2(s*0.0, -s*0.25), icon_color, w * 0.8, true)
+				draw_line(c + Vector2(s*0.09, -s*0.06), c + Vector2(s*0.09, -s*0.21), icon_color, w * 0.8, true)
 
 func _ready() -> void:
 	visible = false
@@ -413,6 +425,8 @@ func _ensure_valid_selection() -> void:
 	if not _selected_id.is_empty():
 		if _selected_source == "drop":
 			has_sel = InventoryManager.get_drop_qty(_selected_id) > 0
+		elif _selected_source == "worn":
+			has_sel = not _find_worn_item(_selected_id).is_empty()
 		else:
 			has_sel = InventoryManager.get_item_qty(_selected_id) > 0
 	if not has_sel:
@@ -421,13 +435,18 @@ func _ensure_valid_selection() -> void:
 			_selected_id = carried[0]
 			_selected_source = "inv"
 		else:
-			var dropped := InventoryManager.get_drop_item_ids()
-			if not dropped.is_empty():
-				_selected_id = dropped[0]
-				_selected_source = "drop"
+			var worn := _get_worn_character_items()
+			if not worn.is_empty():
+				_selected_id = str(worn[0]["id"])
+				_selected_source = "worn"
 			else:
-				_selected_id = ""
-				_selected_source = "inv"
+				var dropped := InventoryManager.get_drop_item_ids()
+				if not dropped.is_empty():
+					_selected_id = dropped[0]
+					_selected_source = "drop"
+				else:
+					_selected_id = ""
+					_selected_source = "inv"
 
 func _unhandled_input(event: InputEvent) -> void:
 	if not visible:
@@ -652,25 +671,163 @@ func _rebuild_fast_slots() -> void:
 		var slot := _create_item_slot(fid, qty, "fast", i + 1, Vector2(0, 112))
 		fast_slots_row.add_child(slot)
 
+func _get_palette_name(palette: Array, idx: int) -> String:
+	if palette.is_empty():
+		return ""
+	var entry: Dictionary = palette[clampi(idx, 0, palette.size() - 1)]
+	return str(entry.get("name", ""))
+
+func _get_style_name(styles: Array, idx: int, fallback: String) -> String:
+	if styles.is_empty():
+		return fallback
+	var entry: Dictionary = styles[clampi(idx, 0, styles.size() - 1)]
+	return str(entry.get("name", fallback))
+
+func _get_worn_character_items() -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	var p := GameManager.current_profile
+	if p == null:
+		return out
+	var shirt_nm := _get_style_name(WardrobeCatalog.SHIRT_STYLES, p.shirt_style_index, "Baju")
+	var shirt_col_nm := _get_palette_name(WardrobeCatalog.SHIRT_COLORS, p.shirt_color_index)
+	out.append({"id": "worn_shirt", "icon": "shirt", "short": shirt_nm, "name": shirt_nm, "cat": "Pakaian Karakter", "meta": "Dipakai • Warna %s" % shirt_col_nm, "slot": "shirt"})
+
+	var pants_nm := _get_style_name(WardrobeCatalog.PANTS_STYLES, p.pants_style_index, "Celana")
+	var pants_col_nm := _get_palette_name(WardrobeCatalog.PANTS_COLORS, p.pants_color_index)
+	out.append({"id": "worn_pants", "icon": "pants", "short": pants_nm, "name": pants_nm, "cat": "Pakaian Karakter", "meta": "Dipakai • Warna %s" % pants_col_nm, "slot": "pants"})
+
+	var shoe_nm := _get_style_name(WardrobeCatalog.SHOE_STYLES, p.shoe_style_index, "Sepatu")
+	var shoe_col_nm := _get_palette_name(WardrobeCatalog.SHOE_COLORS, p.shoe_color_index)
+	out.append({"id": "worn_shoes", "icon": "shoes", "short": shoe_nm, "name": shoe_nm, "cat": "Pakaian Karakter", "meta": "Dipakai • Warna %s" % shoe_col_nm, "slot": "shoes"})
+
+	if p.hat_index > 0:
+		var hat_nm := _get_style_name(WardrobeCatalog.HAT_STYLES, p.hat_index, "Topi")
+		out.append({"id": "worn_hat", "icon": "hat", "short": hat_nm, "name": hat_nm, "cat": "Aksesoris Karakter", "meta": "Dipakai di Kepala", "slot": "hat"})
+	if p.glasses_index > 0:
+		var gl_nm := _get_style_name(WardrobeCatalog.GLASSES_STYLES, p.glasses_index, "Kacamata")
+		out.append({"id": "worn_glasses", "icon": "glasses", "short": gl_nm, "name": gl_nm, "cat": "Aksesoris Karakter", "meta": "Dipakai di Wajah", "slot": "glasses"})
+	if p.bag_index > 0:
+		var bag_nm := _get_style_name(WardrobeCatalog.BAG_STYLES, p.bag_index, "Tas")
+		out.append({"id": "worn_bag", "icon": "bag", "short": bag_nm, "name": bag_nm, "cat": "Aksesoris Karakter", "meta": "Dipakai di Punggung", "slot": "bag"})
+	return out
+
+func _find_worn_item(worn_id: String) -> Dictionary:
+	for w: Dictionary in _get_worn_character_items():
+		if str(w["id"]) == worn_id:
+			return w
+	return {}
+
+func _create_worn_item_slot(data: Dictionary, min_sz: Vector2 = Vector2(0, 148)) -> Button:
+	var wid := str(data["id"])
+	var is_sel := (_selected_id == wid and _selected_source == "worn")
+	var btn := Button.new()
+	btn.custom_minimum_size = min_sz
+	btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	btn.focus_mode = Control.FOCUS_NONE
+	btn.action_mode = BaseButton.ACTION_MODE_BUTTON_RELEASE
+	btn.text = ""
+	btn.mouse_filter = Control.MOUSE_FILTER_PASS
+
+	var bg: Color = GLASS_SLOT_SEL if is_sel else Color(0.05, 0.14, 0.18, 0.78)
+	var bdr: Color = SKY_GLOW if is_sel else EMERALD
+	btn.add_theme_stylebox_override("normal", _make_glass_style(bg, bdr, 10, 3 if is_sel else 2, 4))
+	btn.add_theme_stylebox_override("hover", _make_glass_style(bg.lightened(0.08), SKY_GLOW, 10, 2, 4))
+	btn.add_theme_stylebox_override("pressed", _make_glass_style(GLASS_SLOT_SEL, SKY_GLOW, 10, 3, 4))
+
+	var ico := _VectorIcon.new(str(data["icon"]), Color(0.92, 0.99, 0.96, 0.95))
+	ico.set_anchors_preset(Control.PRESET_CENTER)
+	ico.offset_left = -30
+	ico.offset_top = -36
+	ico.offset_right = 30
+	ico.offset_bottom = 24
+	btn.add_child(ico)
+
+	var tl_lbl := Label.new()
+	tl_lbl.set_anchors_preset(Control.PRESET_TOP_LEFT)
+	tl_lbl.offset_left = 7
+	tl_lbl.offset_top = 4
+	tl_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	tl_lbl.add_theme_font_size_override("font_size", 13)
+	tl_lbl.text = "BADAN"
+	tl_lbl.add_theme_color_override("font_color", Color(0.68, 0.90, 0.84, 0.88))
+	btn.add_child(tl_lbl)
+
+	var tr_lbl := Label.new()
+	tr_lbl.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	tr_lbl.offset_left = -64
+	tr_lbl.offset_right = -7
+	tr_lbl.offset_top = 4
+	tr_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	tr_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	tr_lbl.add_theme_font_size_override("font_size", 13)
+	tr_lbl.text = "PAKAI"
+	tr_lbl.add_theme_color_override("font_color", EMERALD)
+	btn.add_child(tr_lbl)
+
+	var bot_lbl := Label.new()
+	bot_lbl.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
+	bot_lbl.offset_left = 5
+	bot_lbl.offset_right = -5
+	bot_lbl.offset_top = -27
+	bot_lbl.offset_bottom = -4
+	bot_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	bot_lbl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	bot_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	bot_lbl.add_theme_font_size_override("font_size", 16)
+	bot_lbl.text = str(data["short"])
+	bot_lbl.add_theme_color_override("font_color", Color(0.95, 0.98, 1.0, 0.96))
+	btn.add_child(bot_lbl)
+
+	var cap_id := wid
+	btn.pressed.connect(func() -> void:
+		AudioManager.play_ui_click()
+		if _selected_id == cap_id and _selected_source == "worn":
+			close_wheel()
+			emit_signal("open_shop_requested")
+		else:
+			_selected_id = cap_id
+			_selected_source = "worn"
+			_queue_refresh()
+	)
+	return btn
+
 func _rebuild_inv_grid() -> void:
 	for c: Node in inv_grid.get_children():
 		c.queue_free()
+	var entries: Array[Dictionary] = []
 	var carried := InventoryManager.get_carried_item_ids()
-	var filtered: Array[String] = []
+	# Pastikan item yang sedang dipegang karakter selalu ikut tampil di grid inventory
+	var eq_id := InventoryManager.equipped_item_id
+	if not eq_id.is_empty() and eq_id != "unarmed" and not carried.has(eq_id) and InventoryManager.ITEM_DEFS.has(eq_id):
+		carried.insert(0, eq_id)
 	for id_s: String in carried:
 		if _inv_filter.is_empty():
-			filtered.append(id_s)
+			entries.append({"kind": "inv", "id": id_s})
 		else:
 			var def := InventoryManager.get_item_def(id_s)
 			var hay := (str(def.get("name", "")) + " " + str(def.get("short", "")) + " " + id_s).to_lower()
 			if hay.contains(_inv_filter):
-				filtered.append(id_s)
-	var total_cells := maxi(16, int(ceil(float(filtered.size()) / 4.0)) * 4)
+				entries.append({"kind": "inv", "id": id_s})
+
+	# Tampilkan juga seluruh pakaian/aksesoris yang sedang dipakai di tubuh karakter
+	for w: Dictionary in _get_worn_character_items():
+		if _inv_filter.is_empty():
+			entries.append({"kind": "worn", "data": w})
+		else:
+			var hay_w := (str(w["name"]) + " " + str(w["cat"]) + " " + str(w["meta"]) + " pakaian pakai").to_lower()
+			if hay_w.contains(_inv_filter):
+				entries.append({"kind": "worn", "data": w})
+
+	var total_cells := maxi(16, int(ceil(float(entries.size()) / 4.0)) * 4)
 	for i in range(total_cells):
-		if i < filtered.size():
-			var id_s := filtered[i]
-			var q := InventoryManager.get_item_qty(id_s)
-			inv_grid.add_child(_create_item_slot(id_s, q, "inv", -1, Vector2(0, 148)))
+		if i < entries.size():
+			var ent := entries[i]
+			if str(ent["kind"]) == "worn":
+				inv_grid.add_child(_create_worn_item_slot(ent["data"] as Dictionary, Vector2(0, 148)))
+			else:
+				var id_s := str(ent["id"])
+				var q := maxi(1, InventoryManager.get_item_qty(id_s)) if id_s == eq_id else InventoryManager.get_item_qty(id_s)
+				inv_grid.add_child(_create_item_slot(id_s, q, "inv", -1, Vector2(0, 148)))
 		else:
 			inv_grid.add_child(_create_item_slot("", 0, "inv", -1, Vector2(0, 148)))
 
@@ -772,6 +929,15 @@ func _on_clothes_slot_tap(slot_key: String) -> void:
 			_selected_id = InventoryManager.equipped_item_id
 			_selected_source = "inv"
 			_refresh_action_strip()
+		"shirt", "pants", "shoes", "hat", "glasses", "bag":
+			var wid := "worn_" + slot_key
+			if not _find_worn_item(wid).is_empty():
+				_selected_id = wid
+				_selected_source = "worn"
+				_queue_refresh()
+			else:
+				close_wheel()
+				emit_signal("open_shop_requested")
 
 func _rebuild_clothes_rails() -> void:
 	for c: Node in left_rail.get_children():
@@ -781,10 +947,12 @@ func _rebuild_clothes_rails() -> void:
 
 	var p := GameManager.current_profile
 	var hat_idx: int = p.hat_index if p != null else 0
-	var shirt_txt: String = ("Baju #%d" % (p.shirt_style_index + 1)) if p != null else "Baju"
-	var pants_txt: String = ("Celana #%d" % (p.pants_style_index + 1)) if p != null else "Celana"
-	var shoe_txt: String = ("Sepatu #%d" % (p.shoe_style_index + 1)) if p != null else "Sepatu"
+	var hat_txt: String = _get_style_name(WardrobeCatalog.HAT_STYLES, hat_idx, "Topi") if hat_idx > 0 else "Kosong"
+	var shirt_txt: String = _get_style_name(WardrobeCatalog.SHIRT_STYLES, p.shirt_style_index, "Baju") if p != null else "Baju"
+	var pants_txt: String = _get_style_name(WardrobeCatalog.PANTS_STYLES, p.pants_style_index, "Celana") if p != null else "Celana"
+	var shoe_txt: String = _get_style_name(WardrobeCatalog.SHOE_STYLES, p.shoe_style_index, "Sepatu") if p != null else "Sepatu"
 	var glasses_idx: int = p.glasses_index if p != null else 0
+	var gl_txt: String = _get_style_name(WardrobeCatalog.GLASSES_STYLES, glasses_idx, "Kacamata") if glasses_idx > 0 else "Kosong"
 	var bag_idx: int = p.bag_index if p != null else 0
 	var armor_val: float = _read_player_float("armor", 0.0)
 	var has_ktp: bool = RoleplayManager.has_ktp()
@@ -792,7 +960,7 @@ func _rebuild_clothes_rails() -> void:
 	var eq_def := InventoryManager.get_equipped_def()
 
 	var left_defs: Array[Dictionary] = [
-		{"key": "hat", "icon": "hat", "lbl": "Topi", "val": ("Topi #%d" % hat_idx) if hat_idx > 0 else "Kosong", "active": hat_idx > 0},
+		{"key": "hat", "icon": "hat", "lbl": "Topi", "val": hat_txt, "active": hat_idx > 0},
 		{"key": "shirt", "icon": "shirt", "lbl": "Baju", "val": shirt_txt, "active": true},
 		{"key": "vest", "icon": "vest", "lbl": "Rompi", "val": "%d%%" % roundi(armor_val), "active": armor_val > 1.0},
 		{"key": "pants", "icon": "pants", "lbl": "Celana", "val": pants_txt, "active": true},
@@ -801,8 +969,8 @@ func _rebuild_clothes_rails() -> void:
 	]
 	var right_defs: Array[Dictionary] = [
 		{"key": "mask", "icon": "mask", "lbl": "Masker", "val": "Kosong", "active": false},
-		{"key": "glasses", "icon": "glasses", "lbl": "Kacamata", "val": ("Kaca #%d" % glasses_idx) if glasses_idx > 0 else "Kosong", "active": glasses_idx > 0},
-		{"key": "bag", "icon": "bag", "lbl": "Tas", "val": ("Tas #%d" % bag_idx) if bag_idx > 0 else ("%.1f KG" % total_w), "active": true},
+		{"key": "glasses", "icon": "glasses", "lbl": "Kacamata", "val": gl_txt, "active": glasses_idx > 0},
+		{"key": "bag", "icon": "bag", "lbl": "Tas", "val": _get_style_name(WardrobeCatalog.BAG_STYLES, bag_idx, "Tas") if bag_idx > 0 else ("%.1f KG" % total_w), "active": true},
 		{"key": "ktp", "icon": "id", "lbl": "KTP", "val": "Aktif" if has_ktp else "Belum", "active": has_ktp},
 		{"key": "phone", "icon": "phone", "lbl": "HP", "val": "Smart HP", "active": true},
 		{"key": "hand", "icon": "gun", "lbl": "Tangan", "val": str(eq_def.get("short", "Tangan")), "active": InventoryManager.equipped_item_id != "unarmed"},
@@ -815,7 +983,7 @@ func _rebuild_clothes_rails() -> void:
 
 func _make_status_chip(icon_kind: String, col: Color, pct: float) -> PanelContainer:
 	var chip := PanelContainer.new()
-	chip.custom_minimum_size = Vector2(72, 72)
+	chip.custom_minimum_size = Vector2(60, 68)
 	chip.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	chip.add_theme_stylebox_override("panel", _make_glass_style(Color(0.04, 0.07, 0.12, 0.76), BORDER_SUBTLE, 11, 1, 6))
 
@@ -844,10 +1012,14 @@ func _rebuild_status_chips() -> void:
 		c.queue_free()
 	var hp: float = _read_player_float("health", 100.0)
 	var armor: float = _read_player_float("armor", 0.0)
+	var hunger: float = _read_player_float("hunger", 100.0)
+	var thirst: float = _read_player_float("thirst", 100.0)
 	var oxy: float = _read_player_float("_oxygen", 100.0)
 	status_row.add_child(_make_status_chip("heart", Color(0.95, 0.34, 0.38), hp))
 	status_row.add_child(_make_status_chip("shield", SKY, armor))
-	status_row.add_child(_make_status_chip("drop", Color(0.24, 0.86, 0.96), oxy))
+	status_row.add_child(_make_status_chip("food", Color(0.96, 0.62, 0.08), hunger))
+	status_row.add_child(_make_status_chip("drop", Color(0.22, 0.74, 0.97), thirst))
+	status_row.add_child(_make_status_chip("drop", Color(0.24, 0.92, 0.82), oxy))
 
 func _refresh_action_strip() -> void:
 	if _selected_id.is_empty():
@@ -859,13 +1031,30 @@ func _refresh_action_strip() -> void:
 		btn_transfer.disabled = true
 		return
 
+	if _selected_source == "worn":
+		var w := _find_worn_item(_selected_id)
+		sel_icon.texture = null
+		if not w.is_empty():
+			sel_name.text = "%s (Dipakai)" % str(w["name"])
+			sel_meta.text = "%s  •  %s" % [str(w["cat"]), str(w["meta"])]
+			btn_use_equip.text = "GANTI"
+			btn_use_equip.disabled = false
+		else:
+			sel_name.text = "Pakaian"
+			sel_meta.text = "Tidak ditemukan"
+			btn_use_equip.disabled = true
+		btn_fast.disabled = true
+		btn_transfer.text = "BUANG"
+		btn_transfer.disabled = true
+		return
+
 	var def := InventoryManager.get_item_def(_selected_id)
 	var is_drop := (_selected_source == "drop")
 	var q: int = InventoryManager.get_drop_qty(_selected_id) if is_drop else InventoryManager.get_item_qty(_selected_id)
-	var w := InventoryManager.get_item_weight(_selected_id)
+	var w_kg := InventoryManager.get_item_weight(_selected_id)
 	sel_icon.texture = InventoryManager.get_item_texture(_selected_id)
 	sel_name.text = "%s (%dx)" % [str(def.get("name", _selected_id)), q]
-	sel_meta.text = "%s  •  %.2f KG/pcs" % [str(def.get("category", "")), w]
+	sel_meta.text = "%s  •  %.2f KG/pcs" % [str(def.get("category", "")), w_kg]
 
 	if is_drop:
 		btn_use_equip.text = "AMBIL"
@@ -886,6 +1075,10 @@ func _on_use_pressed() -> void:
 	if _selected_id.is_empty():
 		return
 	AudioManager.play_ui_click()
+	if _selected_source == "worn":
+		close_wheel()
+		emit_signal("open_shop_requested")
+		return
 	if _selected_source == "drop":
 		InventoryManager.pickup_drop_item(_selected_id, 1)
 		if InventoryManager.get_drop_qty(_selected_id) <= 0:
@@ -896,7 +1089,7 @@ func _on_use_pressed() -> void:
 	_queue_refresh()
 
 func _on_fast_assign_pressed() -> void:
-	if _selected_id.is_empty() or _selected_source == "drop":
+	if _selected_id.is_empty() or _selected_source != "inv":
 		return
 	AudioManager.play_ui_click()
 	InventoryManager.set_fast_slot(_fast_cursor, _selected_id)
@@ -904,7 +1097,7 @@ func _on_fast_assign_pressed() -> void:
 	_queue_refresh()
 
 func _on_transfer_pressed() -> void:
-	if _selected_id.is_empty():
+	if _selected_id.is_empty() or _selected_source == "worn":
 		return
 	AudioManager.play_ui_click()
 	if _selected_source == "drop":

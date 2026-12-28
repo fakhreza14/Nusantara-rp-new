@@ -363,6 +363,13 @@ func save_profile() -> void:
 	cfg.set_value(sec, "level", current_profile.level)
 	cfg.set_value(sec, "health", current_profile.health)
 	cfg.set_value(sec, "armor", current_profile.armor)
+	cfg.set_value(sec, "hunger", current_profile.hunger)
+	cfg.set_value(sec, "thirst", current_profile.thirst)
+	cfg.set_value(sec, "has_checkpoint", current_profile.has_checkpoint)
+	cfg.set_value(sec, "checkpoint_pos_x", current_profile.checkpoint_pos.x)
+	cfg.set_value(sec, "checkpoint_pos_y", current_profile.checkpoint_pos.y)
+	cfg.set_value(sec, "checkpoint_pos_z", current_profile.checkpoint_pos.z)
+	cfg.set_value(sec, "checkpoint_yaw", current_profile.checkpoint_yaw)
 	cfg.set_value(sec, "is_admin", current_profile.is_admin)
 	cfg.set_value(sec, "has_ktp", current_profile.has_ktp)
 	cfg.set_value(sec, "ktp_nik", current_profile.ktp_nik)
@@ -474,6 +481,15 @@ func _load_character_appearance_for_user(username: String) -> void:
 	current_profile.level = int(cfg.get_value(sec, "level", 1))
 	current_profile.health = float(cfg.get_value(sec, "health", 100.0))
 	current_profile.armor = float(cfg.get_value(sec, "armor", 100.0))
+	current_profile.hunger = float(cfg.get_value(sec, "hunger", 100.0))
+	current_profile.thirst = float(cfg.get_value(sec, "thirst", 100.0))
+	current_profile.has_checkpoint = bool(cfg.get_value(sec, "has_checkpoint", false))
+	current_profile.checkpoint_pos = Vector3(
+		float(cfg.get_value(sec, "checkpoint_pos_x", 0.0)),
+		float(cfg.get_value(sec, "checkpoint_pos_y", 0.0)),
+		float(cfg.get_value(sec, "checkpoint_pos_z", 0.0))
+	)
+	current_profile.checkpoint_yaw = float(cfg.get_value(sec, "checkpoint_yaw", 0.0))
 	current_profile.is_admin = (username.to_lower() == ADMIN_USERNAME and bool(cfg.get_value(sec, "is_admin", false)))
 	current_profile.has_ktp = bool(cfg.get_value(sec, "has_ktp", false))
 	current_profile.ktp_nik = str(cfg.get_value(sec, "ktp_nik", ""))
@@ -636,3 +652,75 @@ func format_rupiah(amount: int) -> String:
 	if amount < 0:
 		return "-Rp " + out
 	return "Rp " + out
+
+func save_checkpoint(pos: Vector3, yaw: float, from_update: bool = false) -> void:
+	if not is_finite(pos.x) or not is_finite(pos.y) or not is_finite(pos.z):
+		return
+	if absf(pos.x) > 4850.0 or absf(pos.z) > 4850.0 or pos.y < -5.0:
+		return
+	var cfg := ConfigFile.new()
+	cfg.load(PROFILE_SAVE_PATH)
+	var uname := current_profile.username if current_profile != null else "guest"
+	var sec := "checkpoint_" + uname
+	cfg.set_value(sec, "valid", true)
+	cfg.set_value(sec, "x", pos.x)
+	cfg.set_value(sec, "y", pos.y)
+	cfg.set_value(sec, "z", pos.z)
+	cfg.set_value(sec, "yaw", yaw)
+	if from_update:
+		cfg.set_value("session", "post_update_flag", true)
+		cfg.set_value("session", "auto_enter_world_after_update", true)
+	if current_profile != null:
+		current_profile.has_checkpoint = true
+		current_profile.checkpoint_pos = pos
+		current_profile.checkpoint_yaw = yaw
+		var psec := "profile_" + uname
+		cfg.set_value(psec, "has_checkpoint", true)
+		cfg.set_value(psec, "checkpoint_pos_x", pos.x)
+		cfg.set_value(psec, "checkpoint_pos_y", pos.y)
+		cfg.set_value(psec, "checkpoint_pos_z", pos.z)
+		cfg.set_value(psec, "checkpoint_yaw", yaw)
+		cfg.set_value(psec, "hunger", current_profile.hunger)
+		cfg.set_value(psec, "thirst", current_profile.thirst)
+		cfg.set_value(psec, "health", current_profile.health)
+		cfg.set_value(psec, "armor", current_profile.armor)
+	cfg.save(PROFILE_SAVE_PATH)
+
+func get_saved_checkpoint() -> Dictionary:
+	var uname := current_profile.username if current_profile != null else "guest"
+	var cfg := ConfigFile.new()
+	if cfg.load(PROFILE_SAVE_PATH) != OK:
+		return {"valid": false}
+	var sec := "checkpoint_" + uname
+	if cfg.has_section(sec) and bool(cfg.get_value(sec, "valid", false)):
+		var px := float(cfg.get_value(sec, "x", 0.0))
+		var py := float(cfg.get_value(sec, "y", 0.0))
+		var pz := float(cfg.get_value(sec, "z", 0.0))
+		var yaw := float(cfg.get_value(sec, "yaw", 0.0))
+		if is_finite(px) and is_finite(py) and is_finite(pz) and absf(px) < 4850.0 and absf(pz) < 4850.0 and py > -5.0:
+			return {"valid": true, "pos": Vector3(px, py, pz), "yaw": yaw}
+	if current_profile != null and current_profile.has_checkpoint:
+		var cp := current_profile.checkpoint_pos
+		if is_finite(cp.x) and is_finite(cp.y) and is_finite(cp.z) and absf(cp.x) < 4850.0 and absf(cp.z) < 4850.0 and cp.y > -5.0:
+			return {"valid": true, "pos": cp, "yaw": current_profile.checkpoint_yaw}
+	return {"valid": false}
+
+func consume_post_update_flag() -> bool:
+	var cfg := ConfigFile.new()
+	if cfg.load(PROFILE_SAVE_PATH) != OK:
+		return false
+	var flag := bool(cfg.get_value("session", "post_update_flag", false))
+	if flag:
+		cfg.set_value("session", "post_update_flag", false)
+		cfg.save(PROFILE_SAVE_PATH)
+	return flag
+
+func consume_auto_enter_world_after_update() -> bool:
+	var cfg := ConfigFile.new()
+	if cfg.load(PROFILE_SAVE_PATH) != OK:
+		return false
+	var flag := bool(cfg.get_value("session", "auto_enter_world_after_update", false))
+	if flag:
+		cfg.set_value("session", "auto_enter_world_after_update", false)
+		cfg.save(PROFILE_SAVE_PATH)
+	return flag

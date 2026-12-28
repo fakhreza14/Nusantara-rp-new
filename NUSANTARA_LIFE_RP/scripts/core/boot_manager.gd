@@ -23,6 +23,7 @@ var _bg_download_ver: String = ""
 var _ready_to_transition: bool = false
 var _post_delay_timer: float = 0.0
 var _transition_started: bool = false
+var _waiting_online: bool = false
 
 func _ready() -> void:
 	GameManager.current_state = GameManager.GameState.BOOT
@@ -40,6 +41,7 @@ func _ready() -> void:
 	UpdateManager.update_progress_changed.connect(_on_update_progress_changed)
 	UpdateManager.update_finished.connect(_on_update_finished)
 	UpdateManager.background_download_started.connect(_on_bg_download_started)
+	NetworkManager.connection_state_changed.connect(_on_network_connection_changed)
 	UpdateManager.check_and_update(false)
 
 func _exit_tree() -> void:
@@ -51,6 +53,17 @@ func _exit_tree() -> void:
 		UpdateManager.update_finished.disconnect(_on_update_finished)
 	if UpdateManager.background_download_started.is_connected(_on_bg_download_started):
 		UpdateManager.background_download_started.disconnect(_on_bg_download_started)
+	if NetworkManager.connection_state_changed.is_connected(_on_network_connection_changed):
+		NetworkManager.connection_state_changed.disconnect(_on_network_connection_changed)
+
+func _on_network_connection_changed(is_online_now: bool, _status_text: String) -> void:
+	if is_online_now and _waiting_online:
+		_waiting_online = false
+		status_label.text = "Terhubung! Menyiapkan Nusantara Life RP..."
+	elif not is_online_now and _ready_to_transition:
+		_waiting_online = true
+		status_label.text = "Tidak ada koneksi internet. Auto-reconnect berjalan..."
+		update_bar_row.visible = false
 
 func _on_update_status_changed(text: String, progress_pct: float, show_bar: bool) -> void:
 	status_label.text = text
@@ -96,6 +109,17 @@ func _process(delta: float) -> void:
 			_post_delay_timer = 0.0
 
 	if _ready_to_transition:
+		if not NetworkManager.is_online_ready():
+			if not _waiting_online:
+				_waiting_online = true
+				status_label.text = "Tidak ada koneksi internet. Auto-reconnect berjalan..."
+				update_bar_row.visible = false
+				NetworkManager.retry_reconnect_now()
+			return
+		elif _waiting_online:
+			_waiting_online = false
+			status_label.text = "Terhubung! Menyiapkan Nusantara Life RP..."
+
 		if _post_delay_timer > 0.0:
 			_post_delay_timer -= delta
 			return
@@ -104,13 +128,17 @@ func _process(delta: float) -> void:
 			_go_to_loading()
 
 func _go_to_loading() -> void:
+	var resume_world := GameManager.consume_auto_enter_world_after_update() and GameManager.is_logged_in
+	var target_scene := GameManager.WORLD_SCENE_PATH if resume_world else GameManager.MAIN_MENU_SCENE_PATH
 	var tween := create_tween()
 	tween.tween_property(logo_box, "modulate:a", 0.0, 0.35)
 	tween.finished.connect(func() -> void:
 		var tip := "Tips: Gunakan preset MEDIUM atau LOW pada HP dengan RAM 4GB agar suhu tetap stabil."
-		if _bg_download_active:
+		if resume_world:
+			tip = "Pembaruan selesai! Mengembalikan karakter ke koordinat terakhir..."
+		elif _bg_download_active:
 			tip = "Update v%s sedang diunduh otomatis di latar belakang. Kamu bisa tetap bermain!" % _bg_download_ver
 		elif _did_update:
 			tip = "Pembaruan %s berhasil dipasang! Selamat bermain di Nusantara Life RP." % UpdateManager.get_version_label()
-		GameManager.load_scene_async(GameManager.MAIN_MENU_SCENE_PATH, tip)
+		GameManager.load_scene_async(target_scene, tip)
 	)

@@ -8,7 +8,7 @@ extends CanvasLayer
 ## sehingga tidak bertabrakan dengan joystick, tombol aksi, maupun panel chat.
 
 const BADGE_SIZE := 94.0
-const BADGE_POS := Vector2(24.0, 438.0)
+const BADGE_POS := Vector2(24.0, 474.0)
 const CARD_WIDTH := 406.0
 const TOAST_DURATION_SEC := 4.8
 const ERROR_HIDE_DELAY_SEC := 8.0

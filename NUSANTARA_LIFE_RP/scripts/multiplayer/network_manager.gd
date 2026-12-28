@@ -1,43 +1,343 @@
 extends Node
 
-## Pengelola Jaringan Client-Server Nyata menggunakan ENetMultiplayerPeer (Godot 4).
-## Mendukung Host Server Lokal/Cloud, Join IP:Port, Sinkronisasi Pemain/Kendaraan, dan Chat RP.
+## Pengelola Jaringan Online-Only & Auto-Reconnect Nusantara Life RP (Godot 4.3).
+## - Wajib online: tidak mengizinkan bermain offline.
+## - Saat masuk tanpa internet: auto-reconnect terus-menerus hingga terhubung.
+## - Saat sinyal tiba-tiba hilang di dalam game: menahan gameplay dengan overlay reconnect
+##   tanpa keluar dari game / tanpa menghapus posisi karakter, lalu otomatis lanjut saat sinyal kembali.
+## - Juga mendukung ENetMultiplayerPeer Host/Client untuk sinkronisasi pemain/kendaraan, chat RP, & suara.
 
 signal connection_state_changed(is_online: bool, status_text: String)
+signal reconnect_state_changed(is_blocking: bool, title: String, subtitle: String, attempt: int, retry_sec: float, recovered: bool)
 signal peer_spawned(peer_id: int, profile_dict: Dictionary)
 signal peer_removed(peer_id: int)
 signal peer_transform_received(peer_id: int, pos: Vector3, rot_y: float, anim_name: String, in_vehicle: bool, veh_type: int)
 signal chat_received(sender_name: String, message: String)
 signal shared_document_received(doc_kind: String, doc_data: Dictionary, visibility: String, sender_name: String)
 signal voice_packet_received(sender_id: int, mulaw_data: PackedByteArray, range_mode: int, sender_pos: Vector3)
+signal medical_distress_received(sender_id: int, sender_name: String, pos: Vector3, reason: String)
+signal medical_revive_received(healer_name: String)
+
+enum ConnectionPhase {
+	CHECKING_INITIAL,
+	ONLINE,
+	RECONNECTING,
+	RECOVERED,
+}
 
 const DEFAULT_PORT := 7777
 const MAX_CLIENTS := 32
+const CONNECTION_OVERLAY_SCRIPT := "res://scripts/ui/connection_overlay.gd"
+
+const PROBE_URLS: Array[String] = [
+	"https://clients3.google.com/generate_204",
+	"https://www.gstatic.com/generate_204",
+	"https://connectivitycheck.gstatic.com/generate_204",
+	"https://cp.cloudflare.com/generate_204",
+]
+const PROBE_TIMEOUT_SEC := 3.8
+const HEARTBEAT_INTERVAL_SEC := 5.0
+const CONFIRM_FAIL_DELAY_SEC := 1.0
+const RETRY_BASE_DELAY_SEC := 2.0
+const RETRY_MAX_DELAY_SEC := 3.5
+const RECOVERED_FLASH_SEC := 1.05
 
 var peer: ENetMultiplayerPeer = null
 var remote_players: Dictionary = {} # peer_id -> profile_dict
-var status_message: String = "Offline (Mode Solo)"
+var status_message: String = "Menghubungkan ke server online..."
+
+var is_internet_online: bool = false
+var connection_phase: int = ConnectionPhase.CHECKING_INITIAL
+var reconnect_attempt: int = 0
+var next_retry_in: float = 0.0
+var last_ping_ms: int = -1
+var offline_elapsed_sec: float = 0.0
+
+var _is_headless: bool = false
+var _probe_http: HTTPRequest = null
+var _probe_in_flight: bool = false
+var _probe_url_idx: int = 0
+var _probe_start_msec: int = 0
+var _heartbeat_timer: float = 0.0
+var _confirm_fail_pending: bool = false
+var _confirm_fail_timer: float = 0.0
+var _recovered_timer: float = 0.0
+var _was_ever_online: bool = false
+var _overlay_ui: CanvasLayer = null
+
+var _last_enet_host: String = ""
+var _last_enet_port: int = DEFAULT_PORT
+var _auto_reconnect_enet: bool = false
+var _enet_disconnecting_intentionally: bool = false
+var _enet_reconnect_pending: bool = false
+var _enet_retry_timer: float = 0.0
+var _last_ui_emit_sec: float = -1.0
 
 func _ready() -> void:
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	_is_headless = DisplayServer.get_name().contains("headless")
+
 	multiplayer.peer_connected.connect(_on_peer_connected)
 	multiplayer.peer_disconnected.connect(_on_peer_disconnected)
 	multiplayer.connected_to_server.connect(_on_connected_to_server)
 	multiplayer.connection_failed.connect(_on_connection_failed)
 	multiplayer.server_disconnected.connect(_on_server_disconnected)
 
+	if _is_headless:
+		is_internet_online = true
+		connection_phase = ConnectionPhase.ONLINE
+		status_message = "Online (Dedicated Server)"
+		return
+
+	_ensure_probe_http()
+	_mount_connection_overlay()
+	_start_internet_probe()
+
 func is_online() -> bool:
 	return peer != null and multiplayer.has_multiplayer_peer() and multiplayer.multiplayer_peer.get_connection_status() == MultiplayerPeer.CONNECTION_CONNECTED
 
+func is_online_ready() -> bool:
+	if _is_headless:
+		return true
+	return is_internet_online and not _enet_reconnect_pending
+
+func is_blocking_reconnect() -> bool:
+	if _is_headless:
+		return false
+	if connection_phase == ConnectionPhase.RECONNECTING:
+		return true
+	if _enet_reconnect_pending:
+		return true
+	if connection_phase == ConnectionPhase.CHECKING_INITIAL and not is_internet_online:
+		# Di luar BOOT (mis. sudah masuk lobi/dunia), blok penuh jika status masih cek awal
+		if GameManager != null and GameManager.current_state != GameManager.GameState.BOOT:
+			return true
+	return false
+
+func get_connection_status_text() -> String:
+	return status_message
+
+func retry_reconnect_now() -> void:
+	if _is_headless:
+		return
+	next_retry_in = 0.0
+	_confirm_fail_pending = false
+	if _enet_reconnect_pending and not _last_enet_host.is_empty():
+		_attempt_enet_reconnect()
+	if not _probe_in_flight:
+		reconnect_attempt = maxi(1, reconnect_attempt + 1)
+		_start_internet_probe()
+	_emit_reconnect_ui(true)
+
+func _ensure_probe_http() -> void:
+	if _probe_http != null and is_instance_valid(_probe_http):
+		return
+	_probe_http = HTTPRequest.new()
+	_probe_http.name = "OnlineHeartbeatHTTP"
+	_probe_http.process_mode = Node.PROCESS_MODE_ALWAYS
+	_probe_http.use_threads = true
+	_probe_http.timeout = PROBE_TIMEOUT_SEC
+	_probe_http.max_redirects = 2
+	_probe_http.request_completed.connect(_on_probe_completed)
+	add_child(_probe_http)
+
+func _mount_connection_overlay() -> void:
+	if _overlay_ui != null and is_instance_valid(_overlay_ui):
+		return
+	if not ResourceLoader.exists(CONNECTION_OVERLAY_SCRIPT):
+		return
+	var scr: Script = load(CONNECTION_OVERLAY_SCRIPT) as Script
+	if scr == null:
+		return
+	var inst: Node = scr.new()
+	if inst is CanvasLayer:
+		_overlay_ui = inst as CanvasLayer
+		add_child(_overlay_ui)
+
+func _start_internet_probe() -> void:
+	if _is_headless or _probe_in_flight:
+		return
+	_ensure_probe_http()
+	var url := PROBE_URLS[_probe_url_idx % PROBE_URLS.size()]
+	_probe_url_idx = (_probe_url_idx + 1) % PROBE_URLS.size()
+	var sep := "&" if url.contains("?") else "?"
+	var final_url := "%s%st=%d" % [url, sep, Time.get_ticks_msec()]
+	var headers := PackedStringArray([
+		"Cache-Control: no-cache, no-store",
+		"Pragma: no-cache",
+	])
+	_probe_in_flight = true
+	_probe_start_msec = Time.get_ticks_msec()
+	var err := _probe_http.request(final_url, headers, HTTPClient.METHOD_GET)
+	if err != OK:
+		_probe_in_flight = false
+		_handle_probe_failure("request_err_%d" % err)
+
+func _on_probe_completed(result: int, response_code: int, _headers: PackedStringArray, _body: PackedByteArray) -> void:
+	_probe_in_flight = false
+	var rtt := maxi(1, Time.get_ticks_msec() - _probe_start_msec)
+	var ok := (result == HTTPRequest.RESULT_SUCCESS and response_code >= 200 and response_code < 400)
+	if ok:
+		last_ping_ms = rtt
+		_handle_probe_success()
+	else:
+		_handle_probe_failure("http_%d_%d" % [result, response_code])
+
+func _handle_probe_success() -> void:
+	_confirm_fail_pending = false
+	_confirm_fail_timer = 0.0
+	var was_offline := (not is_internet_online) or (connection_phase == ConnectionPhase.RECONNECTING)
+	is_internet_online = true
+	offline_elapsed_sec = 0.0
+	_heartbeat_timer = HEARTBEAT_INTERVAL_SEC
+
+	if _enet_reconnect_pending:
+		# Internet kembali, tapi sesi ENet masih menunggu reconnect selesai
+		status_message = "Internet kembali — menyambungkan ulang ke room..."
+		_enet_retry_timer = minf(_enet_retry_timer, 0.25)
+		_emit_reconnect_ui(true)
+		return
+
+	if was_offline and _was_ever_online:
+		reconnect_attempt = 0
+		next_retry_in = 0.0
+		connection_phase = ConnectionPhase.RECOVERED
+		_recovered_timer = RECOVERED_FLASH_SEC
+		status_message = "Terhubung Kembali (%d ms)" % last_ping_ms
+		emit_signal("connection_state_changed", true, status_message)
+		_emit_reconnect_ui(true)
+	else:
+		_was_ever_online = true
+		reconnect_attempt = 0
+		next_retry_in = 0.0
+		connection_phase = ConnectionPhase.ONLINE
+		status_message = "Online (%d ms)" % last_ping_ms
+		emit_signal("connection_state_changed", true, status_message)
+		_emit_reconnect_ui(true)
+
+func _handle_probe_failure(_reason: String) -> void:
+	# Saat sebelumnya sudah online, lakukan 1 cek konfirmasi cepat (1.0 detik) agar tidak false-positive blip
+	if is_internet_online and not _confirm_fail_pending and connection_phase == ConnectionPhase.ONLINE:
+		_confirm_fail_pending = true
+		_confirm_fail_timer = CONFIRM_FAIL_DELAY_SEC
+		return
+
+	_confirm_fail_pending = false
+	var newly_dropped := is_internet_online or (connection_phase != ConnectionPhase.RECONNECTING)
+	is_internet_online = false
+	connection_phase = ConnectionPhase.RECONNECTING
+	reconnect_attempt += 1
+	next_retry_in = minf(RETRY_MAX_DELAY_SEC, RETRY_BASE_DELAY_SEC + float(mini(reconnect_attempt - 1, 3)) * 0.5)
+	status_message = "Sinyal terputus — mencoba hubungkan ulang..."
+
+	if newly_dropped:
+		_save_safety_checkpoint()
+		emit_signal("connection_state_changed", false, status_message)
+	_emit_reconnect_ui(true)
+
+func _save_safety_checkpoint() -> void:
+	if GameManager == null:
+		return
+	var tree := get_tree()
+	if tree == null or tree.current_scene == null:
+		return
+	var p := tree.current_scene.find_child("PlayerCharacter", true, false) as PlayerController
+	if p != null and is_instance_valid(p):
+		var veh := p.get_current_vehicle()
+		var save_pos: Vector3 = veh.global_position if (veh != null and is_instance_valid(veh)) else p.global_position
+		var save_yaw: float = veh.global_rotation.y if (veh != null and is_instance_valid(veh)) else (p.visual_root.rotation.y if p.visual_root != null else 0.0)
+		GameManager.save_checkpoint(save_pos, save_yaw, false)
+
+func _process(delta: float) -> void:
+	if _is_headless:
+		return
+
+	if connection_phase == ConnectionPhase.RECOVERED:
+		_recovered_timer -= delta
+		if _recovered_timer <= 0.0:
+			connection_phase = ConnectionPhase.ONLINE
+			_emit_reconnect_ui(true)
+		return
+
+	if _confirm_fail_pending:
+		_confirm_fail_timer -= delta
+		if _confirm_fail_timer <= 0.0 and not _probe_in_flight:
+			_start_internet_probe()
+		return
+
+	if connection_phase == ConnectionPhase.ONLINE and not _enet_reconnect_pending:
+		_heartbeat_timer -= delta
+		if _heartbeat_timer <= 0.0 and not _probe_in_flight:
+			_heartbeat_timer = HEARTBEAT_INTERVAL_SEC
+			_start_internet_probe()
+		return
+
+	if connection_phase == ConnectionPhase.RECONNECTING or _enet_reconnect_pending:
+		offline_elapsed_sec += delta
+		if not _probe_in_flight and connection_phase == ConnectionPhase.RECONNECTING:
+			next_retry_in = maxf(0.0, next_retry_in - delta)
+			if next_retry_in <= 0.0:
+				_start_internet_probe()
+		if _enet_reconnect_pending and is_internet_online:
+			_enet_retry_timer = maxf(0.0, _enet_retry_timer - delta)
+			if _enet_retry_timer <= 0.0:
+				_attempt_enet_reconnect()
+		if absf(offline_elapsed_sec - _last_ui_emit_sec) >= 0.2:
+			_last_ui_emit_sec = offline_elapsed_sec
+			_emit_reconnect_ui(false)
+
+func _emit_reconnect_ui(_force: bool) -> void:
+	var in_world := (GameManager != null and GameManager.current_state == GameManager.GameState.IN_WORLD)
+	var recovered := (connection_phase == ConnectionPhase.RECOVERED)
+	var blocking := is_blocking_reconnect()
+
+	var title := "MENGHUBUNGKAN KE SERVER"
+	var sub := "Memeriksa koneksi internet online Nusantara Life RP..."
+	if recovered:
+		title = "TERHUBUNG KEMBALI!"
+		sub = "Sinyal stabil (%d ms). Melanjutkan permainan Anda..." % maxi(1, last_ping_ms)
+	elif _enet_reconnect_pending and is_internet_online:
+		title = "MENYAMBUNGKAN ULANG KE ROOM"
+		sub = "Sesi multiplayer terputus. Tetap di dalam game tanpa keluar — posisi karakter Anda aman."
+	elif in_world and blocking:
+		title = "SINYAL TERPUTUS"
+		sub = "Tetap di dalam game. Menghubungkan ulang otomatis tanpa keluar & posisi karakter Anda aman."
+	elif blocking:
+		title = "KONEKSI INTERNET DIPERLUKAN"
+		sub = "Tidak ada sinyal saat masuk. Auto-reconnect sedang berjalan — game ini khusus online."
+
+	emit_signal("reconnect_state_changed", blocking or recovered, title, sub, reconnect_attempt, next_retry_in, recovered)
+
+func _attempt_enet_reconnect() -> void:
+	if _last_enet_host.is_empty():
+		_enet_reconnect_pending = false
+		return
+	reconnect_attempt += 1
+	_enet_retry_timer = minf(RETRY_MAX_DELAY_SEC, RETRY_BASE_DELAY_SEC + 0.5)
+	_close_peer_only()
+	peer = ENetMultiplayerPeer.new()
+	var err := peer.create_client(_last_enet_host, _last_enet_port)
+	if err != OK:
+		peer = null
+		status_message = "Menyambung ulang ke %s:%d gagal..." % [_last_enet_host, _last_enet_port]
+		_emit_reconnect_ui(true)
+		return
+	multiplayer.multiplayer_peer = peer
+	status_message = "Menyambung ulang ke %s:%d..." % [_last_enet_host, _last_enet_port]
+	_emit_reconnect_ui(true)
+
 func host_server(port: int = DEFAULT_PORT) -> Dictionary:
-	disconnect_session()
+	disconnect_session(true)
 	peer = ENetMultiplayerPeer.new()
 	var err := peer.create_server(port, MAX_CLIENTS)
 	if err != OK:
 		peer = null
 		status_message = "Gagal membuat server di port %d (kode %d)" % [port, err]
-		emit_signal("connection_state_changed", false, status_message)
+		emit_signal("connection_state_changed", is_online_ready(), status_message)
 		return {"ok": false, "error": status_message}
 
+	_auto_reconnect_enet = false
+	_enet_reconnect_pending = false
 	multiplayer.multiplayer_peer = peer
 	status_message = "Server Aktif (Host Port %d)" % port
 	emit_signal("connection_state_changed", true, status_message)
@@ -48,21 +348,26 @@ func join_server(host_ip: String, port: int = DEFAULT_PORT) -> Dictionary:
 	if clean_ip.is_empty():
 		return {"ok": false, "error": "Alamat IP server wajib diisi."}
 
-	disconnect_session()
+	disconnect_session(true)
+	_last_enet_host = clean_ip
+	_last_enet_port = port
+	_auto_reconnect_enet = true
+	_enet_reconnect_pending = false
+
 	peer = ENetMultiplayerPeer.new()
 	var err := peer.create_client(clean_ip, port)
 	if err != OK:
 		peer = null
 		status_message = "Gagal menghubungi %s:%d" % [clean_ip, port]
-		emit_signal("connection_state_changed", false, status_message)
+		emit_signal("connection_state_changed", is_online_ready(), status_message)
 		return {"ok": false, "error": status_message}
 
 	multiplayer.multiplayer_peer = peer
 	status_message = "Menghubungkan ke %s:%d..." % [clean_ip, port]
-	emit_signal("connection_state_changed", false, status_message)
+	emit_signal("connection_state_changed", is_online_ready(), status_message)
 	return {"ok": true, "error": ""}
 
-func disconnect_session() -> void:
+func _close_peer_only() -> void:
 	for pid in remote_players.keys():
 		emit_signal("peer_removed", int(pid))
 	remote_players.clear()
@@ -70,8 +375,22 @@ func disconnect_session() -> void:
 		peer.close()
 		peer = null
 	multiplayer.multiplayer_peer = null
-	status_message = "Offline (Mode Solo)"
-	emit_signal("connection_state_changed", false, status_message)
+
+func disconnect_session(intentional: bool = true) -> void:
+	if intentional:
+		_enet_disconnecting_intentionally = true
+		_auto_reconnect_enet = false
+		_enet_reconnect_pending = false
+		_last_enet_host = ""
+	_close_peer_only()
+	if is_internet_online:
+		status_message = "Online (%d ms)" % maxi(1, last_ping_ms) if last_ping_ms > 0 else "Online"
+	else:
+		status_message = "Sinyal terputus — menghubungkan ulang..."
+	emit_signal("connection_state_changed", is_online_ready(), status_message)
+	if intentional:
+		_enet_disconnecting_intentionally = false
+		_emit_reconnect_ui(true)
 
 func send_local_transform(pos: Vector3, rot_y: float, anim_name: String, in_vehicle: bool, veh_type: int = -1) -> void:
 	if not is_online():
@@ -85,9 +404,12 @@ func send_chat_message(msg: String) -> void:
 	var clean := msg.strip_edges()
 	if clean.is_empty():
 		return
+	if not is_online_ready():
+		retry_reconnect_now()
+		return
 	var my_name := GameManager.current_profile.character_name if GameManager.current_profile != null else "Warga"
 	if not is_online():
-		emit_signal("chat_received", my_name + " (Lokal)", clean)
+		emit_signal("chat_received", my_name, clean)
 		return
 	if multiplayer.is_server():
 		emit_signal("chat_received", my_name, clean)
@@ -107,22 +429,52 @@ func _build_local_profile_dict() -> Dictionary:
 		"pants": p.pants_color_index,
 		"hair": p.hair_style_index,
 		"is_police": RoleplayManager.is_police_officer(),
+		"is_medical": RoleplayManager.is_medical_on_duty(),
 	}
 
 func _on_connected_to_server() -> void:
-	status_message = "Terhubung ke Server"
+	_enet_reconnect_pending = false
+	reconnect_attempt = 0
+	next_retry_in = 0.0
+	status_message = "Terhubung ke Server (%s)" % _last_enet_host
+	connection_phase = ConnectionPhase.RECOVERED if _was_ever_online else ConnectionPhase.ONLINE
+	_was_ever_online = true
+	if connection_phase == ConnectionPhase.RECOVERED:
+		_recovered_timer = RECOVERED_FLASH_SEC
 	emit_signal("connection_state_changed", true, status_message)
+	_emit_reconnect_ui(true)
 	rpc_register_player.rpc_id(1, _build_local_profile_dict())
 
 func _on_connection_failed() -> void:
-	disconnect_session()
-	status_message = "Koneksi Server Gagal"
-	emit_signal("connection_state_changed", false, status_message)
+	if _enet_disconnecting_intentionally:
+		return
+	_close_peer_only()
+	if _auto_reconnect_enet and not _last_enet_host.is_empty():
+		_enet_reconnect_pending = true
+		_enet_retry_timer = RETRY_BASE_DELAY_SEC
+		status_message = "Koneksi room gagal — mencoba ulang otomatis..."
+		_save_safety_checkpoint()
+		emit_signal("connection_state_changed", false, status_message)
+		_emit_reconnect_ui(true)
+	else:
+		status_message = "Koneksi Server Gagal"
+		emit_signal("connection_state_changed", is_online_ready(), status_message)
 
 func _on_server_disconnected() -> void:
-	disconnect_session()
-	status_message = "Terputus dari Server"
-	emit_signal("connection_state_changed", false, status_message)
+	if _enet_disconnecting_intentionally:
+		return
+	_close_peer_only()
+	if _auto_reconnect_enet and not _last_enet_host.is_empty():
+		_enet_reconnect_pending = true
+		_enet_retry_timer = 1.2
+		reconnect_attempt = 1
+		status_message = "Terputus dari room — menyambung ulang tanpa keluar game..."
+		_save_safety_checkpoint()
+		emit_signal("connection_state_changed", false, status_message)
+		_emit_reconnect_ui(true)
+	else:
+		status_message = "Terputus dari Server"
+		emit_signal("connection_state_changed", is_online_ready(), status_message)
 
 func _on_peer_connected(peer_id: int) -> void:
 	if multiplayer.is_server():
@@ -212,10 +564,13 @@ func rpc_broadcast_voice(sender_id: int, mulaw_data: PackedByteArray, range_mode
 	emit_signal("voice_packet_received", sender_id, mulaw_data, clampi(range_mode, 0, 3), sender_pos)
 
 func broadcast_document(doc_kind: String, doc_data: Dictionary, visibility: String) -> void:
+	if not is_online_ready():
+		retry_reconnect_now()
+		return
 	var my_name := GameManager.current_profile.character_name if GameManager.current_profile != null else "Warga"
 	if not is_online():
 		if visibility == "ALL" or RoleplayManager.is_police_officer():
-			emit_signal("shared_document_received", doc_kind, doc_data, visibility, my_name + " (Lokal)")
+			emit_signal("shared_document_received", doc_kind, doc_data, visibility, my_name)
 		return
 	if multiplayer.is_server():
 		if visibility == "ALL":
@@ -276,3 +631,103 @@ func rpc_sync_police_status(is_pol: bool) -> void:
 		var pd := remote_players[sender_id] as Dictionary
 		pd["is_police"] = is_pol
 		remote_players[sender_id] = pd
+
+func sync_medical_status() -> void:
+	if not is_online():
+		return
+	var med_flag := RoleplayManager.is_medical_on_duty()
+	if multiplayer.is_server():
+		if remote_players.has(1):
+			(remote_players[1] as Dictionary)["is_medical"] = med_flag
+	else:
+		rpc_sync_medical_status.rpc_id(1, med_flag)
+
+@rpc("any_peer", "call_remote", "reliable")
+func rpc_sync_medical_status(is_med: bool) -> void:
+	if not multiplayer.is_server():
+		return
+	var sender_id := multiplayer.get_remote_sender_id()
+	if remote_players.has(sender_id):
+		var pd := remote_players[sender_id] as Dictionary
+		pd["is_medical"] = is_med
+		remote_players[sender_id] = pd
+
+func has_online_medical_on_duty() -> bool:
+	return count_online_medical_on_duty() > 0
+
+func count_online_medical_on_duty() -> int:
+	if not is_online():
+		return 0
+	var my_id := multiplayer.get_unique_id()
+	var cnt := 0
+	for pid_v: Variant in remote_players.keys():
+		if int(pid_v) == my_id:
+			continue
+		var pd: Dictionary = remote_players[pid_v] as Dictionary
+		if bool(pd.get("is_medical", false)):
+			cnt += 1
+	return cnt
+
+func send_medical_distress(pos: Vector3, reason: String = "Pingsan") -> int:
+	var my_name := GameManager.current_profile.character_name if GameManager.current_profile != null else "Warga"
+	var med_count := count_online_medical_on_duty()
+	if not is_online():
+		return 0
+	if multiplayer.is_server():
+		for pid_v: Variant in remote_players.keys():
+			var pid := int(pid_v)
+			var pd: Dictionary = remote_players[pid_v] as Dictionary
+			if bool(pd.get("is_medical", false)):
+				rpc_receive_medical_distress.rpc_id(pid, 1, my_name, pos, reason)
+	else:
+		rpc_send_medical_distress.rpc_id(1, pos, reason)
+	return med_count
+
+@rpc("any_peer", "call_remote", "reliable")
+func rpc_send_medical_distress(pos: Vector3, reason: String) -> void:
+	if not multiplayer.is_server():
+		return
+	var sender_id := multiplayer.get_remote_sender_id()
+	var p_name := str(remote_players.get(sender_id, {}).get("name", "Pemain_%d" % sender_id))
+	if RoleplayManager.is_medical_on_duty() and not _is_headless:
+		emit_signal("medical_distress_received", sender_id, p_name, pos, reason)
+	for pid_v: Variant in remote_players.keys():
+		var pid := int(pid_v)
+		if pid == sender_id:
+			continue
+		var pd: Dictionary = remote_players[pid_v] as Dictionary
+		if bool(pd.get("is_medical", false)):
+			rpc_receive_medical_distress.rpc_id(pid, sender_id, p_name, pos, reason)
+
+@rpc("authority", "call_remote", "reliable")
+func rpc_receive_medical_distress(sender_id: int, sender_name: String, pos: Vector3, reason: String) -> void:
+	if not RoleplayManager.is_medical_on_duty():
+		return
+	emit_signal("medical_distress_received", sender_id, sender_name, pos, reason)
+
+func send_medical_revive(target_peer_id: int) -> void:
+	if not is_online() or not RoleplayManager.is_medical_on_duty():
+		return
+	var my_name := GameManager.current_profile.character_name if GameManager.current_profile != null else "Perawat"
+	if multiplayer.is_server():
+		rpc_receive_medical_revive.rpc_id(target_peer_id, my_name)
+	else:
+		rpc_send_medical_revive.rpc_id(1, target_peer_id)
+
+@rpc("any_peer", "call_remote", "reliable")
+func rpc_send_medical_revive(target_peer_id: int) -> void:
+	if not multiplayer.is_server():
+		return
+	var sender_id := multiplayer.get_remote_sender_id()
+	var healer_pd: Dictionary = remote_players.get(sender_id, {}) as Dictionary
+	if not bool(healer_pd.get("is_medical", false)):
+		return
+	var h_name := str(healer_pd.get("name", "Perawat"))
+	if target_peer_id == 1 and not _is_headless:
+		emit_signal("medical_revive_received", h_name)
+	else:
+		rpc_receive_medical_revive.rpc_id(target_peer_id, h_name)
+
+@rpc("authority", "call_remote", "reliable")
+func rpc_receive_medical_revive(healer_name: String) -> void:
+	emit_signal("medical_revive_received", healer_name)

@@ -18,153 +18,371 @@ anchor_right = 1.0
 anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
-color = Color(0.02, 0.03, 0.05, 0.56)
+color = Color(0.02, 0.04, 0.07, 0.42)
 
-[node name="TopRightStrip" type="PanelContainer" parent="."]
-layout_mode = 1
-anchors_preset = 1
-anchor_left = 1.0
-anchor_right = 1.0
-offset_left = -430.0
-offset_top = 104.0
-offset_right = -24.0
-offset_bottom = 246.0
-grow_horizontal = 0
-
-[node name="VBox" type="VBoxContainer" parent="TopRightStrip"]
-layout_mode = 2
-theme_override_constants/separation = 4
-
-[node name="NameLabel" type="Label" parent="TopRightStrip/VBox"]
-layout_mode = 2
-theme_override_colors/font_color = Color(0.960784, 0.619608, 0.0431373, 1)
-theme_override_font_sizes/font_size = 16
-text = "WARGA NUSANTARA"
-horizontal_alignment = 2
-
-[node name="CashLabel" type="Label" parent="TopRightStrip/VBox"]
-layout_mode = 2
-theme_override_colors/font_color = Color(0.16, 0.90, 0.56, 1)
-theme_override_font_sizes/font_size = 20
-text = "TUNAI   Rp 500.000"
-horizontal_alignment = 2
-
-[node name="BankLabel" type="Label" parent="TopRightStrip/VBox"]
-layout_mode = 2
-theme_override_colors/font_color = Color(0.42, 0.82, 0.98, 1)
-theme_override_font_sizes/font_size = 17
-text = "BANK    Rp 1.000.000"
-horizontal_alignment = 2
-
-[node name="EquippedLabel" type="Label" parent="TopRightStrip/VBox"]
-layout_mode = 2
-theme_override_colors/font_color = Color(0.84, 0.88, 0.94, 1)
-theme_override_font_sizes/font_size = 14
-text = "TERPASANG: TANGAN"
-horizontal_alignment = 2
-
-[node name="CenterAnchor" type="CenterContainer" parent="."]
+[node name="MainMargin" type="MarginContainer" parent="."]
 layout_mode = 1
 anchors_preset = 15
 anchor_right = 1.0
 anchor_bottom = 1.0
-offset_bottom = -70.0
 grow_horizontal = 2
 grow_vertical = 2
-mouse_filter = 2
+theme_override_constants/margin_left = 14
+theme_override_constants/margin_top = 14
+theme_override_constants/margin_right = 14
+theme_override_constants/margin_bottom = 14
 
-[node name="WheelCanvas" type="Control" parent="CenterAnchor"]
-custom_minimum_size = Vector2(580, 580)
+[node name="ColumnsHBox" type="HBoxContainer" parent="MainMargin"]
 layout_mode = 2
-pivot_offset = Vector2(290, 290)
+size_flags_horizontal = 3
+size_flags_vertical = 3
+theme_override_constants/separation = 10
 
-[node name="CenterInfo" type="VBoxContainer" parent="CenterAnchor/WheelCanvas"]
-layout_mode = 1
-anchors_preset = 8
-anchor_left = 0.5
-anchor_top = 0.5
-anchor_right = 0.5
-anchor_bottom = 0.5
-offset_left = -104.0
-offset_top = -84.0
-offset_right = 104.0
-offset_bottom = 86.0
-grow_horizontal = 2
-grow_vertical = 2
-mouse_filter = 2
-theme_override_constants/separation = 4
+[node name="LeftPanel" type="PanelContainer" parent="MainMargin/ColumnsHBox"]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+size_flags_stretch_ratio = 1.22
+
+[node name="LeftVBox" type="VBoxContainer" parent="MainMargin/ColumnsHBox/LeftPanel"]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+theme_override_constants/separation = 7
+
+[node name="InvHeader" type="HBoxContainer" parent="MainMargin/ColumnsHBox/LeftPanel/LeftVBox"]
+layout_mode = 2
+theme_override_constants/separation = 8
 alignment = 1
 
-[node name="TitleLabel" type="Label" parent="CenterAnchor/WheelCanvas/CenterInfo"]
+[node name="InvBadge" type="Control" parent="MainMargin/ColumnsHBox/LeftPanel/LeftVBox/InvHeader"]
+custom_minimum_size = Vector2(34, 34)
 layout_mode = 2
-theme_override_colors/font_color = Color(1, 1, 1, 1)
-theme_override_font_sizes/font_size = 16
-text = "TANGAN KOSONG"
-horizontal_alignment = 1
-autowrap_mode = 2
+mouse_filter = 2
 
-[node name="MetaLabel" type="Label" parent="CenterAnchor/WheelCanvas/CenterInfo"]
+[node name="InvTitleBox" type="VBoxContainer" parent="MainMargin/ColumnsHBox/LeftPanel/LeftVBox/InvHeader"]
 layout_mode = 2
-theme_override_colors/font_color = Color(0.960784, 0.619608, 0.0431373, 1)
-theme_override_font_sizes/font_size = 12
-text = "AKSI DASAR • TERSEDIA"
-horizontal_alignment = 1
+size_flags_horizontal = 3
+theme_override_constants/separation = 0
 
-[node name="DescLabel" type="Label" parent="CenterAnchor/WheelCanvas/CenterInfo"]
+[node name="InvTitle" type="Label" parent="MainMargin/ColumnsHBox/LeftPanel/LeftVBox/InvHeader/InvTitleBox"]
 layout_mode = 2
-theme_override_colors/font_color = Color(0.78, 0.84, 0.92, 1)
+theme_override_colors/font_color = Color(0.96, 0.98, 1, 1)
+theme_override_font_sizes/font_size = 14
+text = "YOUR INVENTORY"
+
+[node name="InvSub" type="Label" parent="MainMargin/ColumnsHBox/LeftPanel/LeftVBox/InvHeader/InvTitleBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.62, 0.7, 0.8, 1)
+theme_override_font_sizes/font_size = 10
+text = "Items you carry with you."
+
+[node name="InvWeightLabel" type="Label" parent="MainMargin/ColumnsHBox/LeftPanel/LeftVBox/InvHeader"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.86, 0.92, 0.98, 1)
 theme_override_font_sizes/font_size = 11
-text = "Mode bebas tanpa perlengkapan."
-horizontal_alignment = 1
-autowrap_mode = 2
+text = "0.00 / 40 KG"
+horizontal_alignment = 2
 
-[node name="StatsCanvas" type="Control" parent="CenterAnchor/WheelCanvas/CenterInfo"]
-custom_minimum_size = Vector2(196, 46)
+[node name="BtnInvSearch" type="Button" parent="MainMargin/ColumnsHBox/LeftPanel/LeftVBox/InvHeader"]
+custom_minimum_size = Vector2(30, 30)
 layout_mode = 2
-mouse_filter = 2
+tooltip_text = "Cari item"
 
-[node name="BottomDock" type="HBoxContainer" parent="."]
-layout_mode = 1
-anchors_preset = 7
-anchor_left = 0.5
-anchor_top = 1.0
-anchor_right = 0.5
-anchor_bottom = 1.0
-offset_left = -410.0
-offset_top = -88.0
-offset_right = 410.0
-offset_bottom = -20.0
-grow_horizontal = 2
-grow_vertical = 0
-theme_override_constants/separation = 12
+[node name="InvWeightBar" type="ProgressBar" parent="MainMargin/ColumnsHBox/LeftPanel/LeftVBox"]
+custom_minimum_size = Vector2(0, 4)
+layout_mode = 2
+max_value = 40.0
+show_percentage = false
+
+[node name="InvSearchInput" type="LineEdit" parent="MainMargin/ColumnsHBox/LeftPanel/LeftVBox"]
+visible = false
+custom_minimum_size = Vector2(0, 30)
+layout_mode = 2
+theme_override_font_sizes/font_size = 12
+placeholder_text = "Cari nama barang..."
+clear_button_enabled = true
+
+[node name="FastHeader" type="HBoxContainer" parent="MainMargin/ColumnsHBox/LeftPanel/LeftVBox"]
+layout_mode = 2
+
+[node name="FastTitle" type="Label" parent="MainMargin/ColumnsHBox/LeftPanel/LeftVBox/FastHeader"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_colors/font_color = Color(0.92, 0.96, 1, 1)
+theme_override_font_sizes/font_size = 11
+text = "FAST SLOTS"
+
+[node name="FastHint" type="Label" parent="MainMargin/ColumnsHBox/LeftPanel/LeftVBox/FastHeader"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.55, 0.64, 0.74, 1)
+theme_override_font_sizes/font_size = 9
+text = "Akses cepat slot 1-5"
+horizontal_alignment = 2
+
+[node name="FastSlotsRow" type="HBoxContainer" parent="MainMargin/ColumnsHBox/LeftPanel/LeftVBox"]
+layout_mode = 2
+theme_override_constants/separation = 6
+
+[node name="InvScroll" type="ScrollContainer" parent="MainMargin/ColumnsHBox/LeftPanel/LeftVBox"]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+horizontal_scroll_mode = 0
+
+[node name="InvGrid" type="GridContainer" parent="MainMargin/ColumnsHBox/LeftPanel/LeftVBox/InvScroll"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/h_separation = 6
+theme_override_constants/v_separation = 6
+columns = 5
+
+[node name="ActionStrip" type="PanelContainer" parent="MainMargin/ColumnsHBox/LeftPanel/LeftVBox"]
+layout_mode = 2
+
+[node name="ActionHBox" type="HBoxContainer" parent="MainMargin/ColumnsHBox/LeftPanel/LeftVBox/ActionStrip"]
+layout_mode = 2
+theme_override_constants/separation = 6
 alignment = 1
 
-[node name="BtnPrevSub" type="Button" parent="BottomDock"]
-custom_minimum_size = Vector2(116, 58)
+[node name="SelIcon" type="TextureRect" parent="MainMargin/ColumnsHBox/LeftPanel/LeftVBox/ActionStrip/ActionHBox"]
+custom_minimum_size = Vector2(36, 36)
 layout_mode = 2
-theme_override_font_sizes/font_size = 16
-text = "< GANTI"
+mouse_filter = 2
+expand_mode = 1
+stretch_mode = 5
 
-[node name="BtnUseEquip" type="Button" parent="BottomDock"]
-custom_minimum_size = Vector2(220, 58)
+[node name="SelInfo" type="VBoxContainer" parent="MainMargin/ColumnsHBox/LeftPanel/LeftVBox/ActionStrip/ActionHBox"]
 layout_mode = 2
-theme_override_font_sizes/font_size = 18
-text = "PAKAI / LENGKAPI"
+size_flags_horizontal = 3
+theme_override_constants/separation = 0
 
-[node name="BtnNextSub" type="Button" parent="BottomDock"]
-custom_minimum_size = Vector2(116, 58)
+[node name="SelName" type="Label" parent="MainMargin/ColumnsHBox/LeftPanel/LeftVBox/ActionStrip/ActionHBox/SelInfo"]
 layout_mode = 2
-theme_override_font_sizes/font_size = 16
-text = "GANTI >"
+theme_override_colors/font_color = Color(0.98, 0.99, 1, 1)
+theme_override_font_sizes/font_size = 12
+text = "Pilih barang"
+text_overrun_behavior = 3
 
-[node name="BtnShop" type="Button" parent="BottomDock"]
-custom_minimum_size = Vector2(128, 58)
+[node name="SelMeta" type="Label" parent="MainMargin/ColumnsHBox/LeftPanel/LeftVBox/ActionStrip/ActionHBox/SelInfo"]
 layout_mode = 2
-theme_override_font_sizes/font_size = 16
+theme_override_colors/font_color = Color(0.58, 0.72, 0.86, 1)
+theme_override_font_sizes/font_size = 9
+text = "Tap item di tas atau drop"
+text_overrun_behavior = 3
+
+[node name="BtnUseEquip" type="Button" parent="MainMargin/ColumnsHBox/LeftPanel/LeftVBox/ActionStrip/ActionHBox"]
+custom_minimum_size = Vector2(72, 34)
+layout_mode = 2
+theme_override_font_sizes/font_size = 11
+text = "PAKAI"
+
+[node name="BtnFast" type="Button" parent="MainMargin/ColumnsHBox/LeftPanel/LeftVBox/ActionStrip/ActionHBox"]
+custom_minimum_size = Vector2(56, 34)
+layout_mode = 2
+theme_override_font_sizes/font_size = 10
+text = "FAST"
+
+[node name="BtnTransfer" type="Button" parent="MainMargin/ColumnsHBox/LeftPanel/LeftVBox/ActionStrip/ActionHBox"]
+custom_minimum_size = Vector2(64, 34)
+layout_mode = 2
+theme_override_font_sizes/font_size = 11
+text = "BUANG"
+
+[node name="BtnShop" type="Button" parent="MainMargin/ColumnsHBox/LeftPanel/LeftVBox/ActionStrip/ActionHBox"]
+custom_minimum_size = Vector2(52, 34)
+layout_mode = 2
+theme_override_font_sizes/font_size = 10
 text = "TOKO"
 
-[node name="BtnClose" type="Button" parent="BottomDock"]
-custom_minimum_size = Vector2(128, 58)
+[node name="PocketsHeader" type="HBoxContainer" parent="MainMargin/ColumnsHBox/LeftPanel/LeftVBox"]
 layout_mode = 2
-theme_override_font_sizes/font_size = 16
-text = "TUTUP"
+theme_override_constants/separation = 6
+
+[node name="PocketBadge" type="Control" parent="MainMargin/ColumnsHBox/LeftPanel/LeftVBox/PocketsHeader"]
+custom_minimum_size = Vector2(18, 18)
+layout_mode = 2
+mouse_filter = 2
+
+[node name="PocketTitle" type="Label" parent="MainMargin/ColumnsHBox/LeftPanel/LeftVBox/PocketsHeader"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_colors/font_color = Color(0.92, 0.96, 1, 1)
+theme_override_font_sizes/font_size = 11
+text = "POCKETS"
+
+[node name="PocketCashLabel" type="Label" parent="MainMargin/ColumnsHBox/LeftPanel/LeftVBox/PocketsHeader"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.24, 0.88, 0.6, 1)
+theme_override_font_sizes/font_size = 10
+text = "Rp 0"
+horizontal_alignment = 2
+
+[node name="PocketsRow" type="HBoxContainer" parent="MainMargin/ColumnsHBox/LeftPanel/LeftVBox"]
+layout_mode = 2
+theme_override_constants/separation = 6
+
+[node name="CenterPanel" type="Control" parent="MainMargin/ColumnsHBox"]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+size_flags_stretch_ratio = 0.88
+mouse_filter = 2
+
+[node name="CenterVBox" type="VBoxContainer" parent="MainMargin/ColumnsHBox/CenterPanel"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+theme_override_constants/separation = 10
+
+[node name="ClothesHeader" type="HBoxContainer" parent="MainMargin/ColumnsHBox/CenterPanel/CenterVBox"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 8
+alignment = 1
+
+[node name="ClothesBadge" type="Control" parent="MainMargin/ColumnsHBox/CenterPanel/CenterVBox/ClothesHeader"]
+custom_minimum_size = Vector2(32, 32)
+layout_mode = 2
+mouse_filter = 2
+
+[node name="ClothesTitle" type="Label" parent="MainMargin/ColumnsHBox/CenterPanel/CenterVBox/ClothesHeader"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.96, 0.98, 1, 1)
+theme_override_font_sizes/font_size = 14
+text = "YOUR CLOTHES"
+
+[node name="ClothesBody" type="HBoxContainer" parent="MainMargin/ColumnsHBox/CenterPanel/CenterVBox"]
+layout_mode = 2
+size_flags_vertical = 3
+mouse_filter = 2
+theme_override_constants/separation = 8
+
+[node name="LeftRail" type="VBoxContainer" parent="MainMargin/ColumnsHBox/CenterPanel/CenterVBox/ClothesBody"]
+layout_mode = 2
+size_flags_vertical = 4
+mouse_filter = 2
+theme_override_constants/separation = 8
+
+[node name="LiveViewSpacer" type="Control" parent="MainMargin/ColumnsHBox/CenterPanel/CenterVBox/ClothesBody"]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+mouse_filter = 2
+
+[node name="RightRail" type="VBoxContainer" parent="MainMargin/ColumnsHBox/CenterPanel/CenterVBox/ClothesBody"]
+layout_mode = 2
+size_flags_vertical = 4
+mouse_filter = 2
+theme_override_constants/separation = 8
+
+[node name="StatusRow" type="HBoxContainer" parent="MainMargin/ColumnsHBox/CenterPanel/CenterVBox"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 8
+alignment = 1
+
+[node name="RightPanel" type="PanelContainer" parent="MainMargin/ColumnsHBox"]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+size_flags_stretch_ratio = 1.12
+
+[node name="RightVBox" type="VBoxContainer" parent="MainMargin/ColumnsHBox/RightPanel"]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+theme_override_constants/separation = 7
+
+[node name="DropHeader" type="HBoxContainer" parent="MainMargin/ColumnsHBox/RightPanel/RightVBox"]
+layout_mode = 2
+theme_override_constants/separation = 8
+alignment = 1
+
+[node name="DropBadge" type="Control" parent="MainMargin/ColumnsHBox/RightPanel/RightVBox/DropHeader"]
+custom_minimum_size = Vector2(34, 34)
+layout_mode = 2
+mouse_filter = 2
+
+[node name="DropTitleBox" type="VBoxContainer" parent="MainMargin/ColumnsHBox/RightPanel/RightVBox/DropHeader"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 0
+
+[node name="DropTitle" type="Label" parent="MainMargin/ColumnsHBox/RightPanel/RightVBox/DropHeader/DropTitleBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.96, 0.98, 1, 1)
+theme_override_font_sizes/font_size = 14
+text = "DROP"
+
+[node name="DropSub" type="Label" parent="MainMargin/ColumnsHBox/RightPanel/RightVBox/DropHeader/DropTitleBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.62, 0.7, 0.8, 1)
+theme_override_font_sizes/font_size = 10
+text = "Items available here."
+
+[node name="DropWeightLabel" type="Label" parent="MainMargin/ColumnsHBox/RightPanel/RightVBox/DropHeader"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.86, 0.92, 0.98, 1)
+theme_override_font_sizes/font_size = 11
+text = "0.00 / 40 KG"
+horizontal_alignment = 2
+
+[node name="BtnDropSearch" type="Button" parent="MainMargin/ColumnsHBox/RightPanel/RightVBox/DropHeader"]
+custom_minimum_size = Vector2(30, 30)
+layout_mode = 2
+tooltip_text = "Cari drop"
+
+[node name="BtnClose" type="Button" parent="MainMargin/ColumnsHBox/RightPanel/RightVBox/DropHeader"]
+custom_minimum_size = Vector2(30, 30)
+layout_mode = 2
+theme_override_font_sizes/font_size = 14
+text = "X"
+
+[node name="DropWeightBar" type="ProgressBar" parent="MainMargin/ColumnsHBox/RightPanel/RightVBox"]
+custom_minimum_size = Vector2(0, 4)
+layout_mode = 2
+max_value = 40.0
+show_percentage = false
+
+[node name="DropSearchInput" type="LineEdit" parent="MainMargin/ColumnsHBox/RightPanel/RightVBox"]
+visible = false
+custom_minimum_size = Vector2(0, 30)
+layout_mode = 2
+theme_override_font_sizes/font_size = 12
+placeholder_text = "Cari item di tanah..."
+clear_button_enabled = true
+
+[node name="DropHintRow" type="HBoxContainer" parent="MainMargin/ColumnsHBox/RightPanel/RightVBox"]
+layout_mode = 2
+
+[node name="DropHintLabel" type="Label" parent="MainMargin/ColumnsHBox/RightPanel/RightVBox/DropHintRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_colors/font_color = Color(0.56, 0.66, 0.76, 1)
+theme_override_font_sizes/font_size = 10
+text = "Tap item di tas lalu BUANG untuk menjatuhkan ke sini."
+
+[node name="DropScroll" type="ScrollContainer" parent="MainMargin/ColumnsHBox/RightPanel/RightVBox"]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+horizontal_scroll_mode = 0
+
+[node name="DropGrid" type="GridContainer" parent="MainMargin/ColumnsHBox/RightPanel/RightVBox/DropScroll"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/h_separation = 6
+theme_override_constants/v_separation = 6
+columns = 5
+
+[node name="DropFooter" type="Label" parent="MainMargin/ColumnsHBox/RightPanel/RightVBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.58, 0.68, 0.8, 1)
+theme_override_font_sizes/font_size = 10
+text = "Bank: Rp 0  •  Terpasang: Tangan Kosong"
+horizontal_alignment = 2

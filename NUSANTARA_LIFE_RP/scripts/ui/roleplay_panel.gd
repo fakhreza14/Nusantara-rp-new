@@ -43,6 +43,7 @@ var _cooldown_tick: float = 0.0
 func _ready() -> void:
 	add_theme_stylebox_override("panel", UIThemeHelper.make_panel_style(UIThemeHelper.COL_PANEL, UIThemeHelper.COL_GOLD, 18, 2))
 	UIThemeHelper.style_button(btn_close, false)
+	TouchScrollHelper.attach($Margin/VBox/ScrollContainer as ScrollContainer, false)
 
 	_build_extra_tabs()
 

@@ -78,6 +78,7 @@ func _init() -> void:
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	root_v.add_child(scroll)
+	TouchScrollHelper.attach(scroll, false)
 
 	_body_box = VBoxContainer.new()
 	_body_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL

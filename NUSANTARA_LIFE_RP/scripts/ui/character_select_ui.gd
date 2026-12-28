@@ -114,6 +114,7 @@ func _build_modular_ui() -> void:
 	_slot_row = HBoxContainer.new()
 	_slot_row.add_theme_constant_override("separation", 8)
 	slot_scroll.add_child(_slot_row)
+	TouchScrollHelper.attach(slot_scroll, true)
 	_slot_bar_wrap.add_child(slot_scroll)
 
 	_delete_confirm_row = HBoxContainer.new()
@@ -159,11 +160,13 @@ func _build_modular_ui() -> void:
 	_tab_row = HBoxContainer.new()
 	_tab_row.add_theme_constant_override("separation", 6)
 	_tab_scroll.add_child(_tab_row)
+	TouchScrollHelper.attach(_tab_scroll, true)
 	vbox.add_child(_tab_scroll)
 	vbox.move_child(_tab_scroll, 2)
 
 	# 3. Konten Dinamis Lobi di dalam OptionsVBox
 	_legacy_scroll = $Margin/VBox/ScrollContainer
+	TouchScrollHelper.attach(_legacy_scroll, false)
 	_content_box = VBoxContainer.new()
 	_content_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_content_box.add_theme_constant_override("separation", 10)
@@ -199,6 +202,7 @@ func _build_modular_ui() -> void:
 	left_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	left_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	left_v.add_child(left_scroll)
+	TouchScrollHelper.attach(left_scroll, false)
 
 	_wardrobe_cat_list = VBoxContainer.new()
 	_wardrobe_cat_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -264,6 +268,7 @@ func _build_modular_ui() -> void:
 	right_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	right_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	right_v.add_child(right_scroll)
+	TouchScrollHelper.attach(right_scroll, false)
 
 	_wardrobe_table_rows = VBoxContainer.new()
 	_wardrobe_table_rows.size_flags_horizontal = Control.SIZE_EXPAND_FILL

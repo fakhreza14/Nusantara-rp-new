@@ -119,13 +119,7 @@ var _sim_polisi_modal: PanelContainer = null
 var _sim_modal_content: VBoxContainer = null
 var _sim_modal_feedback: Label = null
 var _sim_selected_type_idx: int = 0
-var _clothing_shop_modal: PanelContainer = null
-var _clothing_shop_cat: String = "rambut"
-var _clothing_shop_cats_box: VBoxContainer = null
-var _clothing_shop_rows_box: VBoxContainer = null
-var _clothing_shop_cash_lbl: Label = null
-var _clothing_shop_feedback_lbl: Label = null
-var _clothing_shop_right_title: Label = null
+var _clothing_shop_modal: NusantaraClothingShopUI = null
 var _bus_terminal_modal: PanelContainer = null
 var _bus_modal_content: VBoxContainer = null
 var _bus_modal_feedback: Label = null
@@ -795,8 +789,33 @@ func _on_rp_item_used(item_id: String) -> void:
 		"toolkit":
 			_try_repair_nearest_vehicle(true)
 
+func _is_any_overlay_open() -> bool:
+	if inventory_wheel.visible or roleplay_panel.visible or pause_modal.visible or settings_panel.visible or world_map_overlay.visible or info_popup.visible:
+		return true
+	if _smartphone_ui != null and _smartphone_ui.visible:
+		return true
+	if _wardrobe_panel != null and _wardrobe_panel.visible:
+		return true
+	if _gun_shop_modal != null and _gun_shop_modal.visible:
+		return true
+	if _ktp_modal != null and _ktp_modal.visible:
+		return true
+	if _item_shop_modal != null and _item_shop_modal.visible:
+		return true
+	if _identity_card_hud != null and _identity_card_hud.visible:
+		return true
+	if _sim_polisi_modal != null and _sim_polisi_modal.visible:
+		return true
+	if _clothing_shop_modal != null and _clothing_shop_modal.visible:
+		return true
+	if _bus_terminal_modal != null and _bus_terminal_modal.visible:
+		return true
+	if _sweeper_depot_modal != null and _sweeper_depot_modal.visible:
+		return true
+	return false
+
 func _on_camera_zone_input(event: InputEvent) -> void:
-	if _player == null:
+	if _player == null or _is_any_overlay_open():
 		return
 	if event is InputEventScreenTouch:
 		var st := event as InputEventScreenTouch
@@ -810,6 +829,10 @@ func _on_camera_zone_input(event: InputEvent) -> void:
 			_cam_mouse_down = true
 
 func _input(event: InputEvent) -> void:
+	if _is_any_overlay_open():
+		_cam_finger_index = -1
+		_cam_mouse_down = false
+		return
 	# Semua perpindahan & pelepasan kamera aktif diproses di SATU jalur (_input)
 	# agar tidak double-fire atau nyangkut saat jari bergeser melewati tepi zona.
 	if _cam_finger_index != -1:
@@ -940,8 +963,8 @@ func _refresh_profile_bar() -> void:
 		cash_lbl.text = "Rp 500.000"
 	if _shop_cash_lbl != null and GameManager.current_profile != null:
 		_shop_cash_lbl.text = "Saldo Tunai Anda: " + GameManager.format_rupiah(GameManager.current_profile.cash)
-	if _clothing_shop_cash_lbl != null and GameManager.current_profile != null:
-		_clothing_shop_cash_lbl.text = "Tunai: %s  |  Bank: %s" % [GameManager.format_rupiah(GameManager.current_profile.cash), GameManager.format_rupiah(GameManager.current_profile.bank_balance)]
+	if _clothing_shop_modal != null and _clothing_shop_modal.visible:
+		_clothing_shop_modal._refresh_all()
 	_refresh_doc_hud_buttons()
 
 func _on_player_state_changed(state_name: String) -> void:
@@ -1181,12 +1204,21 @@ func _close_overlays() -> void:
 		_identity_card_hud.visible = false
 	if _sim_polisi_modal != null:
 		_sim_polisi_modal.visible = false
-	if _clothing_shop_modal != null:
-		_clothing_shop_modal.visible = false
+	if _clothing_shop_modal != null and _clothing_shop_modal.visible:
+		_clothing_shop_modal.close_shop(true)
 	if _bus_terminal_modal != null:
 		_bus_terminal_modal.visible = false
 	if _sweeper_depot_modal != null:
 		_sweeper_depot_modal.visible = false
+
+func _set_shop_hud_hidden(hidden: bool) -> void:
+	var in_veh := (_active_vehicle != null and is_instance_valid(_active_vehicle))
+	top_bar.visible = not hidden
+	minimap_box.visible = not hidden
+	clock_badge.visible = not hidden
+	touch_layer.visible = (not hidden) and (not in_veh)
+	if _hud_doc_row != null:
+		_hud_doc_row.visible = (not hidden) and RoleplayManager.has_sim()
 
 func _on_android_back() -> void:
 	if settings_panel.visible:
@@ -1194,7 +1226,9 @@ func _on_android_back() -> void:
 		pause_modal.visible = true
 	elif _smartphone_ui != null and _smartphone_ui.visible:
 		_smartphone_ui.close_phone()
-	elif (_identity_card_hud != null and _identity_card_hud.visible) or (_sim_polisi_modal != null and _sim_polisi_modal.visible) or (_gun_shop_modal != null and _gun_shop_modal.visible) or (_ktp_modal != null and _ktp_modal.visible) or (_item_shop_modal != null and _item_shop_modal.visible) or (_clothing_shop_modal != null and _clothing_shop_modal.visible) or (_bus_terminal_modal != null and _bus_terminal_modal.visible) or (_sweeper_depot_modal != null and _sweeper_depot_modal.visible):
+	elif _clothing_shop_modal != null and _clothing_shop_modal.visible:
+		_clothing_shop_modal.close_shop(true)
+	elif (_identity_card_hud != null and _identity_card_hud.visible) or (_sim_polisi_modal != null and _sim_polisi_modal.visible) or (_gun_shop_modal != null and _gun_shop_modal.visible) or (_ktp_modal != null and _ktp_modal.visible) or (_item_shop_modal != null and _item_shop_modal.visible) or (_bus_terminal_modal != null and _bus_terminal_modal.visible) or (_sweeper_depot_modal != null and _sweeper_depot_modal.visible):
 		_close_overlays()
 	elif world_map_overlay.visible:
 		world_map_overlay.close_map()
@@ -1624,6 +1658,7 @@ func _build_item_shop_modal() -> void:
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	mv.add_child(scroll)
+	TouchScrollHelper.attach(scroll, false)
 
 	var list_v := VBoxContainer.new()
 	list_v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -1705,339 +1740,16 @@ const CLOTHING_CATEGORIES: Array = [
 func _open_clothing_shop_modal() -> void:
 	_close_overlays()
 	if _clothing_shop_modal == null:
-		_build_clothing_shop_modal()
-	_clothing_shop_cat = "rambut"
-	_clothing_shop_feedback_lbl.text = ""
-	_refresh_profile_bar()
-	_refresh_clothing_shop_modal()
-	dim_overlay.visible = true
-	_clothing_shop_modal.visible = true
-
-func _build_clothing_shop_modal() -> void:
-	_clothing_shop_modal = PanelContainer.new()
-	_clothing_shop_modal.name = "ClothingShopModal"
-	_clothing_shop_modal.visible = false
-	_clothing_shop_modal.custom_minimum_size = Vector2(920, 560)
-	_clothing_shop_modal.anchors_preset = Control.PRESET_CENTER
-	_clothing_shop_modal.anchor_left = 0.5
-	_clothing_shop_modal.anchor_top = 0.5
-	_clothing_shop_modal.anchor_right = 0.5
-	_clothing_shop_modal.anchor_bottom = 0.5
-	_clothing_shop_modal.offset_left = -460.0
-	_clothing_shop_modal.offset_top = -280.0
-	_clothing_shop_modal.offset_right = 460.0
-	_clothing_shop_modal.offset_bottom = 280.0
-	_clothing_shop_modal.add_theme_stylebox_override("panel", UIThemeHelper.make_panel_style(UIThemeHelper.COL_PANEL, UIThemeHelper.COL_GOLD, 18, 2))
-
-	var mv := VBoxContainer.new()
-	mv.add_theme_constant_override("separation", 10)
-	_clothing_shop_modal.add_child(mv)
-
-	var hdr := HBoxContainer.new()
-	hdr.add_theme_constant_override("separation", 12)
-	var title := Label.new()
-	title.text = "TOKO PAKAIAN & AKSESORIS NUSANTARA"
-	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	title.add_theme_font_size_override("font_size", 20)
-	title.add_theme_color_override("font_color", UIThemeHelper.COL_GOLD)
-	hdr.add_child(title)
-
-	_clothing_shop_cash_lbl = Label.new()
-	_clothing_shop_cash_lbl.add_theme_font_size_override("font_size", 13)
-	_clothing_shop_cash_lbl.add_theme_color_override("font_color", UIThemeHelper.COL_EMERALD)
-	hdr.add_child(_clothing_shop_cash_lbl)
-
-	var btn_close := Button.new()
-	btn_close.text = "TUTUP"
-	btn_close.custom_minimum_size = Vector2(96, 40)
-	UIThemeHelper.style_button(btn_close, false, true)
-	btn_close.pressed.connect(func() -> void:
-		AudioManager.play_ui_click()
-		_close_overlays()
-	)
-	hdr.add_child(btn_close)
-	mv.add_child(hdr)
-
-	var split := HBoxContainer.new()
-	split.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	split.add_theme_constant_override("separation", 14)
-	mv.add_child(split)
-
-	# Kiri: Katalog Menurun
-	var left_panel := PanelContainer.new()
-	left_panel.custom_minimum_size = Vector2(210, 0)
-	left_panel.add_theme_stylebox_override("panel", UIThemeHelper.make_panel_style(Color(0.06, 0.08, 0.13, 0.90), UIThemeHelper.COL_BORDER, 12, 1))
-	var left_m := MarginContainer.new()
-	left_m.add_theme_constant_override("margin_left", 10)
-	left_m.add_theme_constant_override("margin_right", 10)
-	left_m.add_theme_constant_override("margin_top", 10)
-	left_m.add_theme_constant_override("margin_bottom", 10)
-	left_panel.add_child(left_m)
-	var left_v := VBoxContainer.new()
-	left_v.add_theme_constant_override("separation", 8)
-	left_m.add_child(left_v)
-
-	var cat_hdr := Label.new()
-	cat_hdr.text = "KATALOG TOKO"
-	cat_hdr.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	cat_hdr.add_theme_font_size_override("font_size", 14)
-	cat_hdr.add_theme_color_override("font_color", UIThemeHelper.COL_GOLD)
-	left_v.add_child(cat_hdr)
-
-	var left_scroll := ScrollContainer.new()
-	left_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	left_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	left_v.add_child(left_scroll)
-
-	_clothing_shop_cats_box = VBoxContainer.new()
-	_clothing_shop_cats_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_clothing_shop_cats_box.add_theme_constant_override("separation", 6)
-	left_scroll.add_child(_clothing_shop_cats_box)
-	split.add_child(left_panel)
-
-	# Kanan: Tabel Barang & Harga
-	var right_panel := PanelContainer.new()
-	right_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	right_panel.add_theme_stylebox_override("panel", UIThemeHelper.make_panel_style(Color(0.06, 0.08, 0.13, 0.90), UIThemeHelper.COL_BORDER, 12, 1))
-	var right_m := MarginContainer.new()
-	right_m.add_theme_constant_override("margin_left", 12)
-	right_m.add_theme_constant_override("margin_right", 12)
-	right_m.add_theme_constant_override("margin_top", 10)
-	right_m.add_theme_constant_override("margin_bottom", 10)
-	right_panel.add_child(right_m)
-	var right_v := VBoxContainer.new()
-	right_v.add_theme_constant_override("separation", 8)
-	right_m.add_child(right_v)
-
-	_clothing_shop_right_title = Label.new()
-	_clothing_shop_right_title.text = "DAFTAR KOLEKSI"
-	_clothing_shop_right_title.add_theme_font_size_override("font_size", 15)
-	_clothing_shop_right_title.add_theme_color_override("font_color", UIThemeHelper.COL_EMERALD)
-	right_v.add_child(_clothing_shop_right_title)
-
-	var tbl_hdr_panel := PanelContainer.new()
-	tbl_hdr_panel.add_theme_stylebox_override("panel", UIThemeHelper.make_panel_style(Color(0.11, 0.15, 0.23, 0.95), UIThemeHelper.COL_BORDER, 8, 1))
-	var tbl_hdr := HBoxContainer.new()
-	tbl_hdr.add_theme_constant_override("separation", 8)
-	var hi := Label.new()
-	hi.text = "ITEM / MODEL"
-	hi.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	hi.add_theme_font_size_override("font_size", 13)
-	hi.add_theme_color_override("font_color", UIThemeHelper.COL_GOLD)
-	var hk := Label.new()
-	hk.text = "JENIS"
-	hk.custom_minimum_size = Vector2(88, 0)
-	hk.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	hk.add_theme_font_size_override("font_size", 13)
-	hk.add_theme_color_override("font_color", UIThemeHelper.COL_GOLD)
-	var hp := Label.new()
-	hp.text = "HARGA"
-	hp.custom_minimum_size = Vector2(110, 0)
-	hp.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	hp.add_theme_font_size_override("font_size", 13)
-	hp.add_theme_color_override("font_color", UIThemeHelper.COL_GOLD)
-	var ha := Label.new()
-	ha.text = "AKSI"
-	ha.custom_minimum_size = Vector2(116, 0)
-	ha.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	ha.add_theme_font_size_override("font_size", 13)
-	ha.add_theme_color_override("font_color", UIThemeHelper.COL_GOLD)
-	tbl_hdr.add_child(hi)
-	tbl_hdr.add_child(hk)
-	tbl_hdr.add_child(hp)
-	tbl_hdr.add_child(ha)
-	tbl_hdr_panel.add_child(tbl_hdr)
-	right_v.add_child(tbl_hdr_panel)
-
-	var r_scroll := ScrollContainer.new()
-	r_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	r_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	right_v.add_child(r_scroll)
-
-	_clothing_shop_rows_box = VBoxContainer.new()
-	_clothing_shop_rows_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_clothing_shop_rows_box.add_theme_constant_override("separation", 6)
-	r_scroll.add_child(_clothing_shop_rows_box)
-	split.add_child(right_panel)
-
-	_clothing_shop_feedback_lbl = Label.new()
-	_clothing_shop_feedback_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_clothing_shop_feedback_lbl.add_theme_font_size_override("font_size", 13)
-	mv.add_child(_clothing_shop_feedback_lbl)
-
-	add_child(_clothing_shop_modal)
-
-func _refresh_clothing_shop_modal() -> void:
-	if _clothing_shop_cats_box == null or _clothing_shop_rows_box == null:
-		return
-	for c: Node in _clothing_shop_cats_box.get_children():
-		c.queue_free()
-	for cat_d: Dictionary in CLOTHING_CATEGORIES:
-		var cid := str(cat_d["id"])
-		var b := Button.new()
-		b.text = str(cat_d["label"])
-		b.custom_minimum_size = Vector2(0, 44)
-		b.add_theme_font_size_override("font_size", 14)
-		UIThemeHelper.style_button(b, cid == _clothing_shop_cat)
-		b.pressed.connect(func() -> void:
-			AudioManager.play_ui_click()
-			_clothing_shop_cat = cid
-			_clothing_shop_feedback_lbl.text = ""
-			_refresh_clothing_shop_modal()
+		_clothing_shop_modal = NusantaraClothingShopUI.new()
+		_clothing_shop_modal.closed.connect(func() -> void:
+			_set_shop_hud_hidden(false)
+			_refresh_profile_bar()
 		)
-		_clothing_shop_cats_box.add_child(b)
-
-	for c: Node in _clothing_shop_rows_box.get_children():
-		c.queue_free()
-	var cur_gender := GameManager.current_profile.gender if GameManager.current_profile != null else "Pria"
-	_clothing_shop_right_title.text = "KOLEKSI %s (%s) — BELI & LANGSUNG PAKAI" % [_clothing_shop_cat.to_upper(), cur_gender.to_upper()]
-
-	match _clothing_shop_cat:
-		"rambut":
-			var hair_items := WardrobeCatalog.get_hair_styles_for_gender(cur_gender)
-			_append_shop_wardrobe_rows("hair_style", "Model", hair_items, false)
-			_append_shop_wardrobe_rows("hair_color", "Warna", WardrobeCatalog.HAIR_COLORS, true)
-		"baju":
-			_append_shop_wardrobe_rows("shirt_style", "Model", WardrobeCatalog.SHIRT_STYLES, false)
-			_append_shop_wardrobe_rows("shirt_color", "Warna", WardrobeCatalog.SHIRT_COLORS, true)
-		"celana":
-			_append_shop_wardrobe_rows("pants_style", "Model", WardrobeCatalog.PANTS_STYLES, false)
-			_append_shop_wardrobe_rows("pants_color", "Warna", WardrobeCatalog.PANTS_COLORS, true)
-		"sepatu":
-			_append_shop_wardrobe_rows("shoe_style", "Model", WardrobeCatalog.SHOE_STYLES, false)
-			_append_shop_wardrobe_rows("shoe_color", "Warna", WardrobeCatalog.SHOE_COLORS, true)
-		"kacamata":
-			_append_shop_wardrobe_rows("glasses", "Aksesori", WardrobeCatalog.GLASSES_STYLES, false)
-		"topi":
-			_append_shop_wardrobe_rows("hat", "Aksesori", WardrobeCatalog.HAT_STYLES, false)
-		"tas":
-			_append_shop_wardrobe_rows("bag", "Aksesori", WardrobeCatalog.BAG_STYLES, false)
-
-func _get_equipped_wardrobe_index(category: String) -> int:
-	var p := GameManager.current_profile
-	if p == null:
-		return -1
-	match category:
-		"hair_style":
-			return p.hair_style_index
-		"hair_color":
-			return p.hair_color_index
-		"shirt_style":
-			return p.shirt_style_index
-		"shirt_color":
-			return p.shirt_color_index
-		"pants_style":
-			return p.pants_style_index
-		"pants_color":
-			return p.pants_color_index
-		"shoe_style":
-			return p.shoe_style_index
-		"shoe_color":
-			return p.shoe_color_index
-		"glasses":
-			return p.glasses_index
-		"hat":
-			return p.hat_index
-		"bag":
-			return p.bag_index
-		_:
-			return -1
-
-func _append_shop_wardrobe_rows(category: String, kind_label: String, items: Array, is_color: bool) -> void:
-	var equipped_idx := _get_equipped_wardrobe_index(category)
-	for i in range(items.size()):
-		var entry: Dictionary = items[i]
-		var owned := RoleplayManager.owns_wardrobe_item(category, i)
-		var is_equipped := owned and (i == equipped_idx)
-		var price := WardrobeCatalog.get_price(category, i)
-		var row_panel := PanelContainer.new()
-		row_panel.add_theme_stylebox_override("panel", UIThemeHelper.make_panel_style(
-			Color(0.11, 0.16, 0.24, 0.92) if is_equipped else Color(0.09, 0.13, 0.19, 0.88),
-			UIThemeHelper.COL_GOLD if is_equipped else (UIThemeHelper.COL_EMERALD if owned else Color(1, 1, 1, 0.12)),
-			8,
-			2 if is_equipped else 1
-		))
-		var row := HBoxContainer.new()
-		row.add_theme_constant_override("separation", 8)
-
-		var name_box := HBoxContainer.new()
-		name_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		name_box.add_theme_constant_override("separation", 8)
-		if is_color:
-			var sw := ColorRect.new()
-			sw.color = entry.get("color", Color.WHITE)
-			sw.custom_minimum_size = Vector2(22, 22)
-			sw.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-			name_box.add_child(sw)
-		var nm := Label.new()
-		nm.text = str(entry.get("name", "?"))
-		nm.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-		nm.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		nm.add_theme_font_size_override("font_size", 14)
-		nm.add_theme_color_override("font_color", UIThemeHelper.COL_GOLD if is_equipped else UIThemeHelper.COL_TEXT_PRIMARY)
-		name_box.add_child(nm)
-		row.add_child(name_box)
-
-		var kd := Label.new()
-		kd.text = kind_label
-		kd.custom_minimum_size = Vector2(88, 0)
-		kd.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		kd.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-		kd.add_theme_font_size_override("font_size", 12)
-		kd.add_theme_color_override("font_color", UIThemeHelper.COL_TEXT_MUTED)
-		row.add_child(kd)
-
-		var pr := Label.new()
-		pr.text = "DIMILIKI" if owned else ("GRATIS" if price <= 0 else GameManager.format_rupiah(price))
-		pr.custom_minimum_size = Vector2(110, 0)
-		pr.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		pr.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-		pr.add_theme_font_size_override("font_size", 13)
-		pr.add_theme_color_override("font_color", UIThemeHelper.COL_EMERALD if (owned or price <= 0) else UIThemeHelper.COL_GOLD)
-		row.add_child(pr)
-
-		var btn := Button.new()
-		btn.custom_minimum_size = Vector2(124, 36)
-		btn.add_theme_font_size_override("font_size", 12)
-		var cap_cat := category
-		var cap_idx := i
-		var cap_name := str(entry.get("name", "Item"))
-		if is_equipped:
-			btn.text = "DIPAKAI"
-			btn.disabled = true
-			UIThemeHelper.style_button(btn, true)
-		elif owned:
-			btn.text = "PAKAI"
-			UIThemeHelper.style_button(btn, false)
-			btn.pressed.connect(func() -> void:
-				AudioManager.play_ui_click()
-				var res := RoleplayManager.equip_owned_wardrobe_item(cap_cat, cap_idx, true)
-				if bool(res.get("ok", false)):
-					_clothing_shop_feedback_lbl.add_theme_color_override("font_color", UIThemeHelper.COL_EMERALD)
-					_clothing_shop_feedback_lbl.text = "Memakai '%s'!" % cap_name
-					_refresh_clothing_shop_modal()
-				else:
-					_clothing_shop_feedback_lbl.add_theme_color_override("font_color", UIThemeHelper.COL_DANGER)
-					_clothing_shop_feedback_lbl.text = str(res.get("error", "Gagal memakai item."))
-			)
-		else:
-			btn.text = "BELI & PAKAI"
-			UIThemeHelper.style_button(btn, true)
-			btn.pressed.connect(func() -> void:
-				AudioManager.play_ui_click()
-				var res := RoleplayManager.buy_wardrobe_item(cap_cat, cap_idx, true)
-				if bool(res.get("ok", false)):
-					_clothing_shop_feedback_lbl.add_theme_color_override("font_color", UIThemeHelper.COL_EMERALD)
-					_clothing_shop_feedback_lbl.text = "Berhasil membeli & memakai '%s'! Bisa diganti ulang di Ruang Ganti." % cap_name
-					_refresh_profile_bar()
-					_refresh_clothing_shop_modal()
-				else:
-					_clothing_shop_feedback_lbl.add_theme_color_override("font_color", UIThemeHelper.COL_DANGER)
-					_clothing_shop_feedback_lbl.text = str(res.get("error", "Gagal membeli."))
-			)
-		row.add_child(btn)
-		row_panel.add_child(row)
-		_clothing_shop_rows_box.add_child(row_panel)
+		add_child(_clothing_shop_modal)
+	_reset_sprint_hold()
+	dim_overlay.visible = false
+	_set_shop_hud_hidden(true)
+	_clothing_shop_modal.open_shop(_player)
 
 # ===================== HANDLER PERINTAH ADMIN =====================
 
@@ -2212,6 +1924,7 @@ func _build_sim_polisi_modal() -> void:
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	mv.add_child(scroll)
+	TouchScrollHelper.attach(scroll, false)
 
 	_sim_modal_content = VBoxContainer.new()
 	_sim_modal_content.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -2576,6 +2289,7 @@ func _build_bus_terminal_modal() -> void:
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	mv.add_child(scroll)
+	TouchScrollHelper.attach(scroll, false)
 
 	_bus_modal_content = VBoxContainer.new()
 	_bus_modal_content.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -2840,6 +2554,7 @@ func _build_sweeper_depot_modal() -> void:
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	mv.add_child(scroll)
+	TouchScrollHelper.attach(scroll, false)
 
 	_sweeper_modal_content = VBoxContainer.new()
 	_sweeper_modal_content.size_flags_horizontal = Control.SIZE_EXPAND_FILL

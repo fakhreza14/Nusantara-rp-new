@@ -97,6 +97,9 @@ func _ready() -> void:
 	map_canvas.draw.connect(_on_map_draw)
 	map_canvas.gui_input.connect(_on_map_gui_input)
 	backdrop.gui_input.connect(_on_backdrop_input)
+	var poi_scroll := get_node_or_null("FramePanel/Margin/RootVBox/BodyHBox/SidebarPanel/SideMargin/SideVBox/PoiScroll") as ScrollContainer
+	if poi_scroll != null:
+		TouchScrollHelper.attach(poi_scroll, false)
 
 	btn_close.pressed.connect(func() -> void:
 		AudioManager.play_ui_click()

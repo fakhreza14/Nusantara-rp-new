@@ -18,6 +18,8 @@ const CHECK_FAILSAFE_SEC := 10.0
 var _elapsed: float = 0.0
 var _update_done: bool = false
 var _did_update: bool = false
+var _bg_download_active: bool = false
+var _bg_download_ver: String = ""
 var _ready_to_transition: bool = false
 var _post_delay_timer: float = 0.0
 var _transition_started: bool = false
@@ -37,7 +39,8 @@ func _ready() -> void:
 	UpdateManager.update_status_changed.connect(_on_update_status_changed)
 	UpdateManager.update_progress_changed.connect(_on_update_progress_changed)
 	UpdateManager.update_finished.connect(_on_update_finished)
-	UpdateManager.check_and_update()
+	UpdateManager.background_download_started.connect(_on_bg_download_started)
+	UpdateManager.check_and_update(false)
 
 func _exit_tree() -> void:
 	if UpdateManager.update_status_changed.is_connected(_on_update_status_changed):
@@ -46,6 +49,8 @@ func _exit_tree() -> void:
 		UpdateManager.update_progress_changed.disconnect(_on_update_progress_changed)
 	if UpdateManager.update_finished.is_connected(_on_update_finished):
 		UpdateManager.update_finished.disconnect(_on_update_finished)
+	if UpdateManager.background_download_started.is_connected(_on_bg_download_started):
+		UpdateManager.background_download_started.disconnect(_on_bg_download_started)
 
 func _on_update_status_changed(text: String, progress_pct: float, show_bar: bool) -> void:
 	status_label.text = text
@@ -59,6 +64,13 @@ func _on_update_progress_changed(progress_pct: float, _downloaded: int, _total: 
 	var p := clampf(progress_pct, 0.0, 100.0)
 	update_progress.value = p
 	update_percent.text = "%d%%" % int(round(p))
+
+func _on_bg_download_started(remote_ver: String, _total_bytes: int) -> void:
+	_bg_download_active = true
+	_bg_download_ver = remote_ver
+	status_label.text = "Update v%s sedang diunduh di latar belakang..." % remote_ver
+	_ready_to_transition = true
+	_post_delay_timer = 0.25
 
 func _on_update_finished(did_update: bool, _reason: String) -> void:
 	_update_done = true
@@ -96,7 +108,9 @@ func _go_to_loading() -> void:
 	tween.tween_property(logo_box, "modulate:a", 0.0, 0.35)
 	tween.finished.connect(func() -> void:
 		var tip := "Tips: Gunakan preset MEDIUM atau LOW pada HP dengan RAM 4GB agar suhu tetap stabil."
-		if _did_update:
+		if _bg_download_active:
+			tip = "Update v%s sedang diunduh otomatis di latar belakang. Kamu bisa tetap bermain!" % _bg_download_ver
+		elif _did_update:
 			tip = "Pembaruan %s berhasil dipasang! Selamat bermain di Nusantara Life RP." % UpdateManager.get_version_label()
 		GameManager.load_scene_async(GameManager.MAIN_MENU_SCENE_PATH, tip)
 	)

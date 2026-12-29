@@ -7,6 +7,8 @@ extends Node
 ##   tanpa keluar dari game / tanpa menghapus posisi karakter, lalu otomatis lanjut saat sinyal kembali.
 ## - Juga mendukung ENetMultiplayerPeer Host/Client untuk sinkronisasi pemain/kendaraan, chat RP, & suara.
 
+const DiagLog := preload("res://scripts/core/diag_log.gd")
+
 signal connection_state_changed(is_online: bool, status_text: String)
 signal reconnect_state_changed(is_blocking: bool, title: String, subtitle: String, attempt: int, retry_sec: float, recovered: bool)
 signal peer_spawned(peer_id: int, profile_dict: Dictionary)
@@ -200,6 +202,8 @@ func _handle_probe_success() -> void:
 	is_internet_online = true
 	offline_elapsed_sec = 0.0
 	_heartbeat_timer = HEARTBEAT_INTERVAL_SEC
+	if was_offline:
+		DiagLog.info("Network", "Probe online sukses (%d ms)." % last_ping_ms)
 
 	if _enet_reconnect_pending:
 		# Internet kembali, tapi sesi ENet masih menunggu reconnect selesai
@@ -225,11 +229,12 @@ func _handle_probe_success() -> void:
 		emit_signal("connection_state_changed", true, status_message)
 		_emit_reconnect_ui(true)
 
-func _handle_probe_failure(_reason: String) -> void:
+func _handle_probe_failure(reason: String) -> void:
 	# Saat sebelumnya sudah online, lakukan 1 cek konfirmasi cepat (1.0 detik) agar tidak false-positive blip
 	if is_internet_online and not _confirm_fail_pending and connection_phase == ConnectionPhase.ONLINE:
 		_confirm_fail_pending = true
 		_confirm_fail_timer = CONFIRM_FAIL_DELAY_SEC
+		DiagLog.warn("Network", "Probe gagal sementara (%s), menunggu cek konfirmasi." % reason)
 		return
 
 	_confirm_fail_pending = false
@@ -239,6 +244,7 @@ func _handle_probe_failure(_reason: String) -> void:
 	reconnect_attempt += 1
 	next_retry_in = minf(RETRY_MAX_DELAY_SEC, RETRY_BASE_DELAY_SEC + float(mini(reconnect_attempt - 1, 3)) * 0.5)
 	status_message = "Sinyal terputus — mencoba hubungkan ulang..."
+	DiagLog.warn("Network", "Probe gagal (%s) | percobaan #%d | retry %.1fs" % [reason, reconnect_attempt, next_retry_in])
 
 	if newly_dropped:
 		_save_safety_checkpoint()

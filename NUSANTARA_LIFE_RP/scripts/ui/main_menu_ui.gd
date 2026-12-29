@@ -4,6 +4,8 @@ extends Control
 ## Mengikuti tata letak referensi: pill minimalis di atas, kartu profil vertikal ramping di kiri,
 ## serta dok slot karakter kompak di tengah bawah dengan tombol aksi hijau emerald.
 
+const DiagLog := preload("res://scripts/core/diag_log.gd")
+
 @onready var city_bg: TextureRect = $CityBgClip/CityBgTexture
 
 @onready var brand_pill: PanelContainer = $TopBar/TopHBox/BrandPill
@@ -76,6 +78,8 @@ const CAMERA_PRESETS: Array[Dictionary] = [
 	{"name": "Panorama Skyline", "offset": Vector2(-10.0, 28.0)},
 ]
 
+const DIAG_MODE_ENABLED := true
+
 var _pending_exit: bool = false
 var _entering_world: bool = false
 var _active_asset_tab: String = "properties"
@@ -85,21 +89,40 @@ var _current_bg_offset: Vector2 = Vector2(30.0, 8.0)
 var _last_fps_shown: int = -1
 var _last_slot_tap_idx: int = -1
 var _last_slot_tap_msec: int = 0
+var _last_discovered_count: int = 0
+
+var _diag_btn: Button = null
+var _diag_dot: ColorRect = null
+var _diag_modal: PanelContainer = null
+var _diag_tab_trace: Button = null
+var _diag_tab_godot: Button = null
+var _diag_text: TextEdit = null
+var _diag_status_lbl: Label = null
+var _diag_active_tab: String = "trace"
+var _godot_log_has_err: bool = false
 
 func _ready() -> void:
 	GameManager.current_state = GameManager.GameState.MAIN_MENU
 	get_tree().paused = false
 	_apply_styles()
+	_build_diag_ui()
 	_connect_signals()
 	TouchScrollHelper.attach(asset_scroll, false)
 	TouchScrollHelper.attach(slots_scroll, true)
 	version_watermark.text = "Nusantara Life RP • %s" % UpdateManager.get_version_label()
 	_close_all_modals()
 	_update_camera_label()
+	DiagLog.info("Lobby", "Lobi siap. logged_in=%s, online_ready=%s" % [str(GameManager.is_logged_in), str(NetworkManager.is_online_ready())])
+	_godot_log_has_err = DiagLog.godot_log_has_errors()
+	if _godot_log_has_err:
+		DiagLog.warn("Lobby", "Ditemukan ERROR/SCRIPT ERROR di user://logs/godot.log — ketuk LOG untuk melihat.")
 	_refresh_hud()
+	_update_diag_badge()
 
 	if not GameManager.is_logged_in:
 		var discovered := GameManager.discover_all_saved_slots()
+		_last_discovered_count = discovered.size()
+		DiagLog.info("Lobby", "Karakter tersimpan terdeteksi: %d" % _last_discovered_count)
 		if discovered.is_empty():
 			_open_modal(login_panel)
 		else:
@@ -319,10 +342,13 @@ func _refresh_hud() -> void:
 	server_value_lbl.text = srv_short
 
 	var logged_in_ready := (GameManager.is_logged_in and GameManager.current_profile != null)
-	var slots: Array[PlayerProfile] = GameManager.get_character_slots() if logged_in_ready else []
+	var slots: Array[PlayerProfile] = []
+	if logged_in_ready:
+		slots = GameManager.get_character_slots()
 	var discovered_entries: Array[Dictionary] = []
 	if not logged_in_ready:
 		discovered_entries = GameManager.discover_all_saved_slots()
+	_last_discovered_count = discovered_entries.size()
 	var shown_count := slots.size() if logged_in_ready else discovered_entries.size()
 	var max_slots := WardrobeCatalog.MAX_CHARACTER_SLOTS
 	slot_count_lbl.text = "%d / %d SLOTS" % [shown_count, max_slots]
@@ -406,6 +432,7 @@ func _refresh_asset_list() -> void:
 	btn_tab_vehicles.text = "Kendaraan  %d" % veh_count
 
 	for ch: Node in asset_list.get_children():
+		asset_list.remove_child(ch)
 		ch.queue_free()
 
 	if _active_asset_tab == "properties":
@@ -672,23 +699,42 @@ func _close_all_modals() -> void:
 	server_panel.visible = false
 	settings_panel.visible = false
 	info_modal.visible = false
+	if _diag_modal != null:
+		_diag_modal.visible = false
 
 func _on_play_world_pressed() -> void:
+	DiagLog.info("PlayBtn", "Tombol Masuk Kota ditekan (entering=%s, logged_in=%s, online_ready=%s)." % [
+		str(_entering_world),
+		str(GameManager.is_logged_in),
+		str(NetworkManager.is_online_ready()),
+	])
 	if _entering_world:
+		DiagLog.warn("PlayBtn", "Diabaikan karena transisi sedang berjalan (_entering_world=true).")
+		hint_lbl.text = "Sedang memproses transisi — ketuk LOG jika macet."
+		_update_diag_badge()
 		return
 	AudioManager.play_ui_click()
 	if not NetworkManager.is_online_ready():
+		var net_msg := "Koneksi belum siap (phase=%d, attempt=%d) — mencoba ulang..." % [NetworkManager.connection_phase, NetworkManager.reconnect_attempt]
+		DiagLog.warn("PlayBtn", net_msg)
 		hint_lbl.text = "Koneksi belum siap — mencoba ulang..."
 		account_type_lbl.text = "Menghubungkan..."
+		btn_play_world.text = "Menunggu Koneksi..."
 		NetworkManager.retry_reconnect_now()
+		_update_diag_badge()
 		return
 	if not GameManager.is_logged_in or GameManager.current_profile == null:
 		var discovered := GameManager.discover_all_saved_slots()
+		_last_discovered_count = discovered.size()
+		DiagLog.info("PlayBtn", "Belum login; karakter tersimpan=%d" % discovered.size())
 		if not discovered.is_empty():
-			GameManager.activate_discovered_character(discovered[0])
+			var ok_act := GameManager.activate_discovered_character(discovered[0])
+			DiagLog.info("PlayBtn", "Auto-aktifkan karakter[0] -> ok=%s" % str(ok_act))
 		else:
+			DiagLog.warn("PlayBtn", "Tidak ada karakter ditemukan — membuka panel login.")
 			hint_lbl.text = "Masuk akun atau Guest terlebih dahulu."
 			_open_modal(login_panel)
+			_update_diag_badge()
 			return
 
 	_close_all_modals()
@@ -696,6 +742,7 @@ func _on_play_world_pressed() -> void:
 	btn_play_world.disabled = true
 	btn_play_world.text = "Memasuki Kota..."
 	hint_lbl.text = "Menyiapkan dunia Nusantara Life RP..."
+	DiagLog.info("PlayBtn", "Memanggil load_scene_async('%s')..." % GameManager.WORLD_SCENE_PATH)
 
 	var started := GameManager.load_scene_async(
 		GameManager.WORLD_SCENE_PATH,
@@ -703,8 +750,14 @@ func _on_play_world_pressed() -> void:
 	)
 	if not started:
 		_entering_world = false
-		hint_lbl.text = "Gagal membuka dunia — periksa file scene di Godot."
-		_refresh_hud()
+		DiagLog.error("PlayBtn", "load_scene_async mengembalikan false!")
+		hint_lbl.text = "Gagal membuka dunia — ketuk LOG untuk detail error."
+		btn_play_world.disabled = false
+		btn_play_world.text = "▶ Gagal — Cek LOG"
+		_update_diag_badge()
+		_open_diag_modal("trace")
+	else:
+		_update_diag_badge()
 
 func _on_exit_pressed() -> void:
 	AudioManager.play_ui_click()
@@ -719,7 +772,228 @@ func _on_exit_pressed() -> void:
 	info_modal.visible = true
 
 func _on_android_back() -> void:
-	if login_panel.visible or character_panel.visible or server_panel.visible or settings_panel.visible or info_modal.visible:
+	if login_panel.visible or character_panel.visible or server_panel.visible or settings_panel.visible or info_modal.visible or (_diag_modal != null and _diag_modal.visible):
 		_close_all_modals()
 	else:
 		_on_exit_pressed()
+
+func _build_diag_ui() -> void:
+	if not DIAG_MODE_ENABLED:
+		return
+	var top_hbox := $TopBar/TopHBox as HBoxContainer
+	if top_hbox != null:
+		var pill := PanelContainer.new()
+		pill.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		pill.add_theme_stylebox_override("panel", _make_style(COL_GLASS_PILL, COL_BORDER_SOFT, 10, 1, 8, 8, 4, 4))
+		var hbox := HBoxContainer.new()
+		hbox.add_theme_constant_override("separation", 6)
+		hbox.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_diag_dot = ColorRect.new()
+		_diag_dot.custom_minimum_size = Vector2(9, 9)
+		_diag_dot.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		_diag_dot.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_diag_dot.color = COL_MINT
+		_diag_btn = Button.new()
+		_diag_btn.text = "LOG"
+		_diag_btn.flat = true
+		_diag_btn.focus_mode = Control.FOCUS_NONE
+		_diag_btn.custom_minimum_size = Vector2(54, 28)
+		_diag_btn.add_theme_font_size_override("font_size", 14)
+		_diag_btn.add_theme_color_override("font_color", Color(0.92, 0.96, 1.0))
+		_diag_btn.pressed.connect(func() -> void:
+			AudioManager.play_ui_click()
+			_open_diag_modal("godot" if _godot_log_has_err and DiagLog.get_max_level() == DiagLog.Level.INFO else _diag_active_tab)
+		)
+		hbox.add_child(_diag_dot)
+		hbox.add_child(_diag_btn)
+		pill.add_child(hbox)
+		top_hbox.add_child(pill)
+		var slot_idx := slot_count_pill.get_index()
+		top_hbox.move_child(pill, maxi(0, slot_idx))
+
+	_diag_modal = PanelContainer.new()
+	_diag_modal.visible = false
+	_diag_modal.set_anchors_preset(Control.PRESET_CENTER)
+	_diag_modal.custom_minimum_size = Vector2(1180, 680)
+	_diag_modal.offset_left = -590.0
+	_diag_modal.offset_top = -340.0
+	_diag_modal.offset_right = 590.0
+	_diag_modal.offset_bottom = 340.0
+	_diag_modal.add_theme_stylebox_override("panel", _make_style(Color(0.04, 0.06, 0.09, 0.96), COL_MINT, 16, 2, 20, 20, 18, 18))
+
+	var vb := VBoxContainer.new()
+	vb.add_theme_constant_override("separation", 12)
+	_diag_modal.add_child(vb)
+
+	var hdr := HBoxContainer.new()
+	hdr.add_theme_constant_override("separation", 12)
+	var title := Label.new()
+	title.text = "DIAGNOSTIK & LOG GODOT (ANDROID)"
+	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	title.add_theme_font_size_override("font_size", 22)
+	title.add_theme_color_override("font_color", COL_MINT)
+	var btn_x := Button.new()
+	btn_x.text = "TUTUP"
+	btn_x.custom_minimum_size = Vector2(116, 42)
+	btn_x.focus_mode = Control.FOCUS_NONE
+	_style_btn(btn_x, Color(1, 1, 1, 0.08), COL_BORDER_SOFT, Color(0.95, 0.98, 1.0), 8, 1, 12, 6)
+	btn_x.pressed.connect(func() -> void:
+		AudioManager.play_ui_click()
+		_close_all_modals()
+	)
+	hdr.add_child(title)
+	hdr.add_child(btn_x)
+	vb.add_child(hdr)
+
+	var tab_row := HBoxContainer.new()
+	tab_row.add_theme_constant_override("separation", 10)
+	_diag_tab_trace = Button.new()
+	_diag_tab_trace.text = "Jejak Transisi & Status"
+	_diag_tab_trace.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_diag_tab_trace.custom_minimum_size = Vector2(0, 44)
+	_diag_tab_trace.focus_mode = Control.FOCUS_NONE
+	_diag_tab_trace.pressed.connect(func() -> void:
+		AudioManager.play_ui_click()
+		_diag_active_tab = "trace"
+		_refresh_diag_modal()
+	)
+	_diag_tab_godot = Button.new()
+	_diag_tab_godot.text = "Error Godot (godot.log)"
+	_diag_tab_godot.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_diag_tab_godot.custom_minimum_size = Vector2(0, 44)
+	_diag_tab_godot.focus_mode = Control.FOCUS_NONE
+	_diag_tab_godot.pressed.connect(func() -> void:
+		AudioManager.play_ui_click()
+		_diag_active_tab = "godot"
+		_refresh_diag_modal()
+	)
+	tab_row.add_child(_diag_tab_trace)
+	tab_row.add_child(_diag_tab_godot)
+	vb.add_child(tab_row)
+
+	_diag_text = TextEdit.new()
+	_diag_text.editable = false
+	_diag_text.wrap_mode = TextEdit.LINE_WRAPPING_BOUNDARY
+	_diag_text.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_diag_text.add_theme_font_size_override("font_size", 15)
+	_diag_text.add_theme_color_override("font_readonly_color", Color(0.92, 0.96, 1.0, 1.0))
+	_diag_text.add_theme_color_override("background_color", Color(0.02, 0.03, 0.05, 0.96))
+	vb.add_child(_diag_text)
+
+	_diag_status_lbl = Label.new()
+	_diag_status_lbl.text = ""
+	_diag_status_lbl.add_theme_font_size_override("font_size", 14)
+	_diag_status_lbl.add_theme_color_override("font_color", COL_MINT)
+	vb.add_child(_diag_status_lbl)
+
+	var act_row := HBoxContainer.new()
+	act_row.add_theme_constant_override("separation", 12)
+	var btn_copy := Button.new()
+	btn_copy.text = "SALIN LOG"
+	btn_copy.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	btn_copy.custom_minimum_size = Vector2(0, 48)
+	btn_copy.focus_mode = Control.FOCUS_NONE
+	_style_btn(btn_copy, COL_MINT, Color(0.35, 0.98, 0.76, 0.95), COL_MINT_DARK, 10, 1, 14, 8)
+	btn_copy.pressed.connect(func() -> void:
+		AudioManager.play_ui_click()
+		DisplayServer.clipboard_set(_diag_text.text)
+		_diag_status_lbl.text = "Log disalin ke clipboard — silakan tempel untuk dianalisis."
+	)
+	var btn_refresh := Button.new()
+	btn_refresh.text = "SEGAR"
+	btn_refresh.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	btn_refresh.custom_minimum_size = Vector2(0, 48)
+	btn_refresh.focus_mode = Control.FOCUS_NONE
+	_style_btn(btn_refresh, Color(0.11, 0.15, 0.20, 0.95), COL_BORDER_SOFT, Color(0.94, 0.97, 1.0), 10, 1, 14, 8)
+	btn_refresh.pressed.connect(func() -> void:
+		AudioManager.play_ui_click()
+		_godot_log_has_err = DiagLog.godot_log_has_errors()
+		_refresh_diag_modal()
+		_update_diag_badge()
+		_diag_status_lbl.text = "Log diperbarui."
+	)
+	var btn_clear := Button.new()
+	btn_clear.text = "BERSIHKAN"
+	btn_clear.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	btn_clear.custom_minimum_size = Vector2(0, 48)
+	btn_clear.focus_mode = Control.FOCUS_NONE
+	_style_btn(btn_clear, Color(0.90, 0.28, 0.30, 0.20), Color(0.90, 0.28, 0.30, 0.45), Color(1.0, 0.84, 0.84), 10, 1, 14, 8)
+	btn_clear.pressed.connect(func() -> void:
+		AudioManager.play_ui_click()
+		DiagLog.clear()
+		_refresh_diag_modal()
+		_update_diag_badge()
+		_diag_status_lbl.text = "Jejak transisi dibersihkan."
+	)
+	var btn_retry := Button.new()
+	btn_retry.text = "UJI MASUK KOTA"
+	btn_retry.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	btn_retry.custom_minimum_size = Vector2(0, 48)
+	btn_retry.focus_mode = Control.FOCUS_NONE
+	_style_btn(btn_retry, Color(0.14, 0.22, 0.32, 0.95), Color(0.32, 0.65, 0.96, 0.65), Color(0.92, 0.97, 1.0), 10, 1, 14, 8)
+	btn_retry.pressed.connect(func() -> void:
+		AudioManager.play_ui_click()
+		_entering_world = false
+		_close_all_modals()
+		_on_play_world_pressed()
+	)
+	act_row.add_child(btn_copy)
+	act_row.add_child(btn_refresh)
+	act_row.add_child(btn_clear)
+	act_row.add_child(btn_retry)
+	vb.add_child(act_row)
+
+	add_child(_diag_modal)
+
+func _open_diag_modal(tab_name: String = "trace") -> void:
+	if _diag_modal == null:
+		return
+	_diag_active_tab = tab_name
+	_close_all_modals()
+	dim_overlay.visible = true
+	_diag_modal.visible = true
+	_diag_status_lbl.text = ""
+	_refresh_diag_modal()
+
+func _refresh_diag_modal() -> void:
+	if _diag_modal == null or _diag_text == null:
+		return
+	var trace_on := (_diag_active_tab == "trace")
+	_style_btn(
+		_diag_tab_trace,
+		Color(0.09, 0.91, 0.62, 0.18) if trace_on else Color(1, 1, 1, 0.05),
+		Color(0.09, 0.91, 0.62, 0.55) if trace_on else COL_BORDER_SOFT,
+		COL_MINT if trace_on else Color(0.75, 0.82, 0.88),
+		8, 1, 12, 6
+	)
+	_style_btn(
+		_diag_tab_godot,
+		Color(0.09, 0.91, 0.62, 0.18) if not trace_on else Color(1, 1, 1, 0.05),
+		Color(0.09, 0.91, 0.62, 0.55) if not trace_on else COL_BORDER_SOFT,
+		COL_MINT if not trace_on else Color(0.75, 0.82, 0.88),
+		8, 1, 12, 6
+	)
+	if trace_on:
+		var snap := DiagLog.build_lobby_snapshot(
+			GameManager,
+			NetworkManager,
+			UpdateManager,
+			_last_discovered_count,
+			_entering_world,
+			GameManager.WORLD_SCENE_PATH,
+			GameManager.LOADING_SCENE_PATH
+		)
+		_diag_text.text = "=== STATUS LOBI SAAT INI ===\n%s\n\n=== JEJAK TRANSISI ===\n%s" % [snap, DiagLog.get_lines_text()]
+	else:
+		_diag_text.text = DiagLog.read_godot_log_tail(100)
+
+func _update_diag_badge() -> void:
+	if _diag_dot == null:
+		return
+	var lvl := DiagLog.get_max_level()
+	if lvl == DiagLog.Level.ERROR or _godot_log_has_err:
+		_diag_dot.color = Color(0.98, 0.36, 0.36, 1.0)
+	elif lvl == DiagLog.Level.WARN:
+		_diag_dot.color = Color(0.98, 0.72, 0.22, 1.0)
+	else:
+		_diag_dot.color = COL_MINT

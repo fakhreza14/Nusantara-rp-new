@@ -109,6 +109,7 @@ export interface MinimapEntity {
 
 export interface HudSnapshot {
   fps: number;
+  pingMs: number | null;
   frameTimeMs: number;
   drawCalls: number;
   triangles: number;

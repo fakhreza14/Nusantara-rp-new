@@ -25,6 +25,8 @@ import {
   Smartphone,
   Crosshair,
   X,
+  WifiOff,
+  RefreshCw,
 } from 'lucide-react';
 import { auth, signInWithGoogle, logOut, testConnection } from './lib/firebase.ts';
 import {
@@ -74,7 +76,10 @@ import type {
 
 type DockTab = 'qc' | 'graphics' | 'garage' | 'roleplay' | 'assets' | 'chat';
 
-const ADMIN_EMAIL = 'fakhrezaagumirianda14@gmail.com';
+const ADMIN_EMAILS = [
+  'fakhrezaagumirianda14@gmail.com',
+  'fakhreza14@gmail.com',
+];
 
 const PAINT_SWATCHES = [
   { name: 'Merah Nusantara', hex: '#b91c1c' },
@@ -87,6 +92,7 @@ const PAINT_SWATCHES = [
 
 const INITIAL_HUD: HudSnapshot = {
   fps: 60,
+  pingMs: null,
   frameTimeMs: 16.6,
   drawCalls: 0,
   triangles: 0,
@@ -138,6 +144,11 @@ export default function App() {
   const [loginError, setLoginError] = useState<string | null>(null);
   const [nameDraft, setNameDraft] = useState('');
   const [nameEdited, setNameEdited] = useState(false);
+  const [isOffline, setIsOffline] = useState(() =>
+    typeof navigator !== 'undefined' ? !navigator.onLine : false,
+  );
+  const [checkingNet, setCheckingNet] = useState(false);
+  const [reconnectAttempt, setReconnectAttempt] = useState(0);
 
   const [hud, setHud] = useState<HudSnapshot>(INITIAL_HUD);
   const [dockOpen, setDockOpen] = useState(false);
@@ -173,7 +184,7 @@ export default function App() {
   const [savedModels, setSavedModels] = useState<SavedModelRecord[]>([]);
 
   const isAdmin = Boolean(
-    user?.email && user.emailVerified && user.email.toLowerCase() === ADMIN_EMAIL,
+    user?.email && user.emailVerified && ADMIN_EMAILS.includes(user.email.toLowerCase()),
   );
 
   const noticeTimerRef = useRef<number | null>(null);
@@ -241,13 +252,81 @@ export default function App() {
     }
   }, [dockOpen, dockTab, user]);
 
+  const checkLobbyConnection = async (isRetry = false): Promise<boolean> => {
+    setCheckingNet(true);
+    if (isRetry) {
+      setReconnectAttempt((prev) => prev + 1);
+    }
+    if (typeof navigator !== 'undefined' && !navigator.onLine) {
+      setIsOffline(true);
+      setCheckingNet(false);
+      return false;
+    }
+    const ctrl = new AbortController();
+    const timeout = window.setTimeout(() => ctrl.abort(), 4000);
+    try {
+      const resp = await fetch(`/api/health?t=${Date.now()}`, {
+        cache: 'no-store',
+        signal: ctrl.signal,
+      });
+      const ok = resp.ok;
+      setIsOffline(!ok);
+      if (ok) setReconnectAttempt(0);
+      return ok;
+    } catch {
+      setIsOffline(true);
+      return false;
+    } finally {
+      window.clearTimeout(timeout);
+      setCheckingNet(false);
+    }
+  };
+
+  useEffect(() => {
+    if (enteredCity) return;
+    void checkLobbyConnection(false);
+
+    const handleOffline = () => {
+      setIsOffline(true);
+      setLoginError(null);
+    };
+    const handleOnline = () => {
+      void checkLobbyConnection(true);
+    };
+    window.addEventListener('offline', handleOffline);
+    window.addEventListener('online', handleOnline);
+    return () => {
+      window.removeEventListener('offline', handleOffline);
+      window.removeEventListener('online', handleOnline);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [enteredCity]);
+
+  useEffect(() => {
+    if (enteredCity || !isOffline) return;
+    const timer = window.setInterval(() => {
+      void checkLobbyConnection(true);
+    }, 3000);
+    return () => window.clearInterval(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [enteredCity, isOffline]);
+
   const handleEnterCity = async () => {
+    const connected = await checkLobbyConnection(false);
+    if (!connected) {
+      setLoginError('Tidak ada koneksi internet. Menunggu jaringan tersambung kembali...');
+      return;
+    }
+
     if (!user) {
       setLoginBusy(true);
       setLoginError(null);
       try {
         await signInWithGoogle();
       } catch (e) {
+        if (typeof navigator !== 'undefined' && !navigator.onLine) {
+          setIsOffline(true);
+        }
         setLoginError(e instanceof Error ? e.message : 'Gagal masuk dengan akun Google.');
       } finally {
         setLoginBusy(false);
@@ -270,7 +349,12 @@ export default function App() {
       }
       setEnteredCity(true);
     } catch (e) {
-      setLoginError('Gagal memuat data karakter dari database. Coba beberapa saat lagi.');
+      const stillOnline = await checkLobbyConnection(false);
+      if (!stillOnline) {
+        setLoginError('Koneksi internet terputus saat memuat karakter.');
+      } else {
+        setLoginError('Gagal memuat data karakter dari database. Coba beberapa saat lagi.');
+      }
       console.error(e);
     } finally {
       setLoginBusy(false);
@@ -894,6 +978,39 @@ export default function App() {
               </div>
             )}
           </div>
+
+          {isOffline && (
+            <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm">
+              <div className="w-full max-w-sm border border-red-500/50 bg-neutral-900 p-6 text-center shadow-2xl">
+                <div className="mx-auto flex h-12 w-12 items-center justify-center border border-red-500/40 bg-red-950/60 text-red-400">
+                  <WifiOff className="h-6 w-6" />
+                </div>
+                <h2 className="mt-4 text-lg font-bold text-white">
+                  Koneksi Terputus
+                </h2>
+                <p className="mt-1.5 text-sm text-neutral-400 leading-relaxed">
+                  Tidak ada koneksi internet atau server tidak terjangkau. Mencoba menghubungkan ulang otomatis hingga jaringan tersambung...
+                </p>
+                <div className="mt-4 flex items-center justify-center gap-2 text-xs text-amber-300">
+                  <RefreshCw className={`h-3.5 w-3.5 ${checkingNet ? 'animate-spin' : ''}`} />
+                  <span>
+                    {checkingNet
+                      ? 'Memeriksa koneksi...'
+                      : `Reconnecting${reconnectAttempt > 0 ? ` (percobaan #${reconnectAttempt})` : '...'}`}
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => void checkLobbyConnection(true)}
+                  disabled={checkingNet}
+                  className="mt-5 flex w-full items-center justify-center gap-2 bg-amber-600 px-4 py-2 text-sm font-semibold text-white transition hover:bg-amber-500 disabled:opacity-60"
+                >
+                  <RefreshCw className={`h-4 w-4 ${checkingNet ? 'animate-spin' : ''}`} />
+                  Coba Hubungkan Ulang
+                </button>
+              </div>
+            </div>
+          )}
         </div>
       )}
 
@@ -959,7 +1076,21 @@ export default function App() {
               </span>
             </div>
             <div className="border border-neutral-800/80 bg-neutral-950/75 px-2 py-0.5 font-mono text-[10px] text-neutral-400 sm:text-[11px]">
-              {hud.fps} FPS · {hud.frameTimeMs}ms · {hud.drawCalls} DC · LOD{hud.activeLodLevel}
+              {hud.fps} FPS ·{' '}
+              <span
+                className={
+                  hud.pingMs === null
+                    ? 'text-red-400'
+                    : hud.pingMs < 80
+                      ? 'text-emerald-400'
+                      : hud.pingMs < 180
+                        ? 'text-amber-400'
+                        : 'text-red-400'
+                }
+              >
+                {hud.pingMs === null ? '--' : hud.pingMs}ms Ping
+              </span>{' '}
+              · {hud.frameTimeMs}ms · {hud.drawCalls} DC · LOD{hud.activeLodLevel}
             </div>
           </div>
 
@@ -1789,7 +1920,7 @@ export default function App() {
                     assetStatus={assetStatus}
                     glbReport={glbReport}
                     isAdmin={isAdmin}
-                    adminEmailHint={ADMIN_EMAIL}
+                    adminEmailHint={ADMIN_EMAILS.join(' / ')}
                     onRefresh={() => void refreshSavedModels()}
                     onUploadSelect={(slot, file) => void handleGLBUpload(slot, file)}
                     onSavePending={() => void handleSavePermanentGLB()}

@@ -2,7 +2,7 @@ import fs from 'fs';
 import http from 'http';
 import path from 'path';
 import express from 'express';
-import { Server, WebSocketTransport } from 'colyseus';
+import { createNodeMatchmakingMiddleware, Server, WebSocketTransport } from 'colyseus';
 import { createServer as createViteServer } from 'vite';
 import { NusantaraRoom } from './src/server/NusantaraRoom.ts';
 import { ASSET_MANIFEST } from './src/game/assets/assetManifest.ts';
@@ -142,12 +142,21 @@ async function verifyOwnerBearer(req: express.Request): Promise<{ ok: true; emai
     if (!user?.email || !user.emailVerified) {
       return { ok: false, status: 403, error: 'Email akun harus terverifikasi.' };
     }
-    const adminEmail = (process.env.ADMIN_EMAIL || 'fakhrezaagumirianda14@gmail.com').toLowerCase();
-    if (user.email.toLowerCase() !== adminEmail) {
+    const adminEmailsRaw =
+      process.env.ADMIN_EMAILS ||
+      process.env.ADMIN_EMAIL ||
+      'fakhrezaagumirianda14@gmail.com,fakhreza14@gmail.com';
+    const adminEmails = new Set(
+      adminEmailsRaw
+        .split(',')
+        .map((email) => email.trim().toLowerCase())
+        .filter(Boolean),
+    );
+    if (!adminEmails.has(user.email.toLowerCase())) {
       return {
         ok: false,
         status: 403,
-        error: 'Hanya pemilik proyek yang dapat menyimpan model permanen.',
+        error: 'Hanya admin proyek yang dapat menyimpan model permanen.',
       };
     }
     return { ok: true, email: user.email };
@@ -175,6 +184,7 @@ async function bootstrap() {
   fs.mkdirSync(MODELS_DIR, { recursive: true });
 
   const app = express();
+  app.use(createNodeMatchmakingMiddleware());
   app.use(express.json());
 
   app.get('/api/health', (_req, res) => {
@@ -401,7 +411,7 @@ async function bootstrap() {
 
   gameServer.define('nusantara_downtown', NusantaraRoom);
 
-  httpServer.listen(PORT, '0.0.0.0', () => {
+  await gameServer.listen(PORT, '0.0.0.0', undefined, () => {
     console.log(`[Nusantara Life RP v2] HTTP + Colyseus WS listening on http://0.0.0.0:${PORT}`);
   });
 }

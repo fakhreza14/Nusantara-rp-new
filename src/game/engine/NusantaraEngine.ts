@@ -130,6 +130,8 @@ export class NusantaraEngine {
   private fpsFrames = 0;
   private currentFps = 60;
   private frameTimeMs = 16.6;
+  private pingMs: number | null = null;
+  private pingTimer: number | null = null;
   private activeLodLevel = 0;
   private processedPbrCount = 0;
   private lastHudPush = 0;
@@ -404,6 +406,7 @@ export class NusantaraEngine {
     void this.loadPermanentModels();
 
     // 8. Connect to Authoritative Colyseus Multiplayer Server
+    this.startPingProbe();
     void this.mp.connect(
       {
         name: this.opts.playerName,
@@ -3123,6 +3126,7 @@ export class NusantaraEngine {
 
     this.cbs.onHudUpdate({
       fps: this.currentFps,
+      pingMs: this.pingMs,
       frameTimeMs: Math.round(this.frameTimeMs * 10) / 10,
       drawCalls: this.renderer.info.render.calls,
       triangles: this.renderer.info.render.triangles,
@@ -3167,8 +3171,45 @@ export class NusantaraEngine {
     });
   }
 
+  private startPingProbe(): void {
+    if (this.pingTimer !== null) return;
+    const measure = async () => {
+      if (this.disposed) return;
+      if (typeof navigator !== 'undefined' && !navigator.onLine) {
+        this.pingMs = null;
+        return;
+      }
+      const ctrl = new AbortController();
+      const timeout = window.setTimeout(() => ctrl.abort(), 4000);
+      const t0 = performance.now();
+      try {
+        const resp = await fetch(`/api/health?t=${Date.now()}`, {
+          cache: 'no-store',
+          signal: ctrl.signal,
+        });
+        if (!resp.ok) {
+          this.pingMs = null;
+        } else {
+          this.pingMs = Math.max(1, Math.round(performance.now() - t0));
+        }
+      } catch {
+        this.pingMs = null;
+      } finally {
+        window.clearTimeout(timeout);
+      }
+    };
+    void measure();
+    this.pingTimer = window.setInterval(() => {
+      void measure();
+    }, 3000);
+  }
+
   public dispose(): void {
     this.disposed = true;
+    if (this.pingTimer !== null) {
+      window.clearInterval(this.pingTimer);
+      this.pingTimer = null;
+    }
     cancelAnimationFrame(this.rafId);
     window.removeEventListener('resize', this.onResize);
     window.removeEventListener('keydown', this.onKeyDown);

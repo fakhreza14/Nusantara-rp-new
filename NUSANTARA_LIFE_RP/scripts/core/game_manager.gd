@@ -167,8 +167,12 @@ func login_local_account(username: String, password: String) -> Dictionary:
 
 	var cfg := ConfigFile.new()
 	var err := cfg.load(ACCOUNTS_SAVE_PATH)
-	if err != OK or not cfg.has_section(clean_user):
+	if err != OK:
 		return {"ok": false, "error": "Akun tidak ditemukan. Silakan Register atau masuk sebagai Guest."}
+	var matched_user := _find_section_case_insensitive(cfg, clean_user)
+	if matched_user.is_empty():
+		return {"ok": false, "error": "Akun tidak ditemukan. Silakan Register atau masuk sebagai Guest."}
+	clean_user = matched_user
 
 	var stored_hash: String = str(cfg.get_value(clean_user, "password_hash", ""))
 	if stored_hash != password.sha256_text():
@@ -211,12 +215,16 @@ func login_local_account(username: String, password: String) -> Dictionary:
 func logout() -> void:
 	save_profile()
 	current_profile = null
+	character_slots.clear()
+	active_slot_index = 0
 	is_logged_in = false
 	var cfg := ConfigFile.new()
 	if cfg.load(PROFILE_SAVE_PATH) == OK:
 		cfg.set_value("session", "auto_login", false)
+		cfg.set_value("session", "manual_logout", true)
 		cfg.save(PROFILE_SAVE_PATH)
 	emit_signal("session_changed", false)
+	emit_signal("slots_updated", character_slots, active_slot_index)
 	emit_signal("profile_updated", null)
 
 func update_character_appearance(char_name: String, gender: String, skin_idx: int, shirt_idx: int, pants_idx: int, hair_idx: int, from_clothing_shop: bool = false) -> void:
@@ -357,6 +365,8 @@ func save_profile() -> void:
 	var cfg := ConfigFile.new()
 	cfg.load(PROFILE_SAVE_PATH)
 	cfg.set_value("session", "auto_login", is_logged_in)
+	if is_logged_in:
+		cfg.set_value("session", "manual_logout", false)
 	cfg.set_value("session", "last_username", current_profile.username)
 	cfg.set_value("session", "is_guest", current_profile.is_guest)
 	cfg.set_value("session", "selected_server_id", selected_server.get("id", "id_jkt_01"))
@@ -423,49 +433,78 @@ func _save_slots_for_user(username: String) -> void:
 	scfg.set_value(sec, "items_json", JSON.stringify(arr))
 	scfg.save(SLOTS_SAVE_PATH)
 
+func _find_section_case_insensitive(cfg: ConfigFile, target: String) -> String:
+	if cfg.has_section(target):
+		return target
+	var target_l := target.to_lower()
+	for sec_name: String in cfg.get_sections():
+		if sec_name.to_lower() == target_l:
+			return sec_name
+	return ""
+
 func _load_slots_for_user(username: String) -> void:
 	character_slots.clear()
 	var scfg := ConfigFile.new()
-	var sec := "slots_" + username
-	if scfg.load(SLOTS_SAVE_PATH) == OK and scfg.has_section(sec):
-		var raw_json := str(scfg.get_value(sec, "items_json", "[]"))
-		var parsed = JSON.parse_string(raw_json)
-		if parsed is Array:
-			for entry in parsed:
-				if entry is Dictionary:
-					var p := PlayerProfile.new()
-					p.from_dict(entry)
-					p.username = username
-					character_slots.append(p)
-		active_slot_index = clampi(int(scfg.get_value(sec, "active_index", 0)), 0, maxi(0, character_slots.size() - 1))
+	var found_sec := ""
+	if scfg.load(SLOTS_SAVE_PATH) == OK:
+		found_sec = _find_section_case_insensitive(scfg, "slots_" + username)
+		if not found_sec.is_empty():
+			var raw_json := str(scfg.get_value(found_sec, "items_json", "[]"))
+			var parsed: Variant = JSON.parse_string(raw_json)
+			if parsed is Array:
+				for entry: Variant in (parsed as Array):
+					if entry is Dictionary:
+						var p := PlayerProfile.new()
+						p.from_dict(entry as Dictionary)
+						if p.username.is_empty():
+							p.username = username
+						WardrobeCatalog.ensure_default_owned(p)
+						character_slots.append(p)
+			active_slot_index = clampi(int(scfg.get_value(found_sec, "active_index", 0)), 0, maxi(0, character_slots.size() - 1))
 	if character_slots.is_empty():
 		if current_profile == null:
 			current_profile = PlayerProfile.new()
 			current_profile.username = username
+		WardrobeCatalog.ensure_default_owned(current_profile)
 		current_profile.slot_id = "slot_0"
 		character_slots = [current_profile]
 		active_slot_index = 0
 	else:
 		current_profile = character_slots[active_slot_index]
 
+func _detect_saved_username(pcfg: ConfigFile) -> String:
+	var last_user := str(pcfg.get_value("session", "last_username", "")).strip_edges()
+	if not last_user.is_empty():
+		return last_user
+	var scfg := ConfigFile.new()
+	if scfg.load(SLOTS_SAVE_PATH) == OK:
+		for sec_name: String in scfg.get_sections():
+			if sec_name.begins_with("slots_") and sec_name.length() > 6:
+				return sec_name.substr(6)
+	for sec_name: String in pcfg.get_sections():
+		if sec_name.begins_with("profile_") and sec_name.length() > 8:
+			return sec_name.substr(8)
+	return ""
+
 func _load_last_session() -> void:
 	var cfg := ConfigFile.new()
-	if cfg.load(PROFILE_SAVE_PATH) != OK:
-		return
-	var saved_srv_id: String = str(cfg.get_value("session", "selected_server_id", "id_jkt_01"))
-	selected_server = ServerConfig.get_server_by_id(saved_srv_id)
+	var has_profile_cfg := (cfg.load(PROFILE_SAVE_PATH) == OK)
+	if has_profile_cfg:
+		var saved_srv_id: String = str(cfg.get_value("session", "selected_server_id", "id_jkt_01"))
+		selected_server = ServerConfig.get_server_by_id(saved_srv_id)
 
-	var auto_login: bool = bool(cfg.get_value("session", "auto_login", false))
-	if not auto_login:
+	var manual_logout: bool = bool(cfg.get_value("session", "manual_logout", false)) if has_profile_cfg else false
+	var auto_login: bool = bool(cfg.get_value("session", "auto_login", false)) if has_profile_cfg else false
+	if manual_logout and not auto_login:
 		return
 
-	var last_user: String = str(cfg.get_value("session", "last_username", ""))
+	var last_user := _detect_saved_username(cfg)
 	if last_user.is_empty():
 		return
 
 	current_profile = PlayerProfile.new()
 	current_profile.username = last_user
-	current_profile.is_guest = bool(cfg.get_value("session", "is_guest", true))
+	current_profile.is_guest = bool(cfg.get_value("session", "is_guest", true)) if has_profile_cfg else false
 	_load_character_appearance_for_user(last_user)
 	_load_slots_for_user(last_user)
 	current_profile.is_admin = (last_user.to_lower() == ADMIN_USERNAME and not current_profile.is_guest)
@@ -477,8 +516,8 @@ func _load_character_appearance_for_user(username: String) -> void:
 	var cfg := ConfigFile.new()
 	if cfg.load(PROFILE_SAVE_PATH) != OK:
 		return
-	var sec := "profile_" + username
-	if not cfg.has_section(sec):
+	var sec := _find_section_case_insensitive(cfg, "profile_" + username)
+	if sec.is_empty():
 		return
 	current_profile.account_id = str(cfg.get_value(sec, "account_id", current_profile.account_id))
 	current_profile.character_name = str(cfg.get_value(sec, "character_name", current_profile.character_name))

@@ -128,31 +128,31 @@ func _style_btn(btn: Button, bg: Color, border: Color, fg: Color, radius: int = 
 	btn.add_theme_color_override("font_disabled_color", Color(fg.r, fg.g, fg.b, 0.55))
 
 func _apply_styles() -> void:
-	brand_pill.add_theme_stylebox_override("panel", _make_style(COL_GLASS_PILL, COL_BORDER_SOFT, 8, 1, 12, 12, 6, 6))
-	slot_count_pill.add_theme_stylebox_override("panel", _make_style(COL_GLASS_PILL, COL_BORDER_SOFT, 8, 1, 11, 11, 6, 6))
-	camera_pill.add_theme_stylebox_override("panel", _make_style(COL_GLASS_PILL, COL_BORDER_SOFT, 8, 1, 6, 6, 4, 4))
+	brand_pill.add_theme_stylebox_override("panel", _make_style(COL_GLASS_PILL, COL_BORDER_SOFT, 10, 1, 16, 16, 8, 8))
+	slot_count_pill.add_theme_stylebox_override("panel", _make_style(COL_GLASS_PILL, COL_BORDER_SOFT, 10, 1, 14, 14, 8, 8))
+	camera_pill.add_theme_stylebox_override("panel", _make_style(COL_GLASS_PILL, COL_BORDER_SOFT, 10, 1, 8, 8, 5, 5))
 
-	_style_btn(btn_cam_prev, Color(1, 1, 1, 0.06), Color(1, 1, 1, 0.08), Color(0.90, 0.94, 0.97), 6, 1, 4, 1)
-	_style_btn(btn_cam_next, Color(1, 1, 1, 0.06), Color(1, 1, 1, 0.08), Color(0.90, 0.94, 0.97), 6, 1, 4, 1)
+	_style_btn(btn_cam_prev, Color(1, 1, 1, 0.06), Color(1, 1, 1, 0.10), Color(0.92, 0.96, 0.99), 7, 1, 6, 2)
+	_style_btn(btn_cam_next, Color(1, 1, 1, 0.06), Color(1, 1, 1, 0.10), Color(0.92, 0.96, 0.99), 7, 1, 6, 2)
 
-	char_info_card.add_theme_stylebox_override("panel", _make_style(COL_GLASS_CARD, COL_BORDER_SOFT, 14, 1, 15, 15, 15, 14))
-	job_tag.add_theme_stylebox_override("panel", _make_style(Color(1, 1, 1, 0.08), Color(1, 1, 1, 0.08), 5, 1, 6, 6, 2, 2))
-	gender_tag.add_theme_stylebox_override("panel", _make_style(Color(1, 1, 1, 0.06), Color(1, 1, 1, 0.08), 5, 1, 6, 6, 2, 2))
-	level_pill.add_theme_stylebox_override("panel", _make_style(Color(0.09, 0.91, 0.62, 0.14), Color(0.09, 0.91, 0.62, 0.42), 999, 1, 8, 8, 3, 3))
-	cash_box.add_theme_stylebox_override("panel", _make_style(COL_INSET_BG, Color(1, 1, 1, 0.07), 8, 1, 10, 10, 8, 8))
-	bank_box.add_theme_stylebox_override("panel", _make_style(COL_INSET_BG, Color(1, 1, 1, 0.07), 8, 1, 10, 10, 8, 8))
+	char_info_card.add_theme_stylebox_override("panel", _make_style(COL_GLASS_CARD, COL_BORDER_SOFT, 16, 1, 20, 20, 20, 18))
+	job_tag.add_theme_stylebox_override("panel", _make_style(Color(1, 1, 1, 0.09), Color(1, 1, 1, 0.10), 6, 1, 9, 9, 3, 3))
+	gender_tag.add_theme_stylebox_override("panel", _make_style(Color(1, 1, 1, 0.07), Color(1, 1, 1, 0.10), 6, 1, 9, 9, 3, 3))
+	level_pill.add_theme_stylebox_override("panel", _make_style(Color(0.09, 0.91, 0.62, 0.16), Color(0.09, 0.91, 0.62, 0.48), 999, 1, 11, 11, 5, 5))
+	cash_box.add_theme_stylebox_override("panel", _make_style(COL_INSET_BG, Color(1, 1, 1, 0.08), 10, 1, 14, 14, 11, 11))
+	bank_box.add_theme_stylebox_override("panel", _make_style(COL_INSET_BG, Color(1, 1, 1, 0.08), 10, 1, 14, 14, 11, 11))
 
-	bottom_dock.add_theme_stylebox_override("panel", _make_style(COL_GLASS_DOCK, COL_BORDER_SOFT, 14, 1, 12, 12, 10, 9))
-	_style_btn(server_chip_btn, Color(1, 1, 1, 0.07), Color(1, 1, 1, 0.12), Color(0.84, 0.89, 0.93), 6, 1, 9, 4)
-	_style_btn(account_btn, Color(1, 1, 1, 0.07), Color(1, 1, 1, 0.12), Color(0.84, 0.89, 0.93), 6, 1, 9, 4)
-	_style_btn(btn_settings, Color(1, 1, 1, 0.07), Color(1, 1, 1, 0.12), Color(0.84, 0.89, 0.93), 6, 1, 9, 4)
-	_style_btn(btn_exit, Color(0.90, 0.28, 0.30, 0.16), Color(0.90, 0.28, 0.30, 0.35), Color(1.0, 0.78, 0.78), 6, 1, 9, 4)
-	_style_btn(btn_character, Color(0.11, 0.15, 0.20, 0.88), Color(1, 1, 1, 0.18), Color(0.92, 0.96, 0.99), 8, 1, 12, 6)
-	_style_btn(btn_play_world, COL_MINT, Color(0.35, 0.98, 0.76, 0.95), COL_MINT_DARK, 8, 1, 14, 6)
+	bottom_dock.add_theme_stylebox_override("panel", _make_style(COL_GLASS_DOCK, COL_BORDER_SOFT, 16, 1, 16, 16, 12, 12))
+	_style_btn(server_chip_btn, Color(1, 1, 1, 0.07), Color(1, 1, 1, 0.12), Color(0.86, 0.91, 0.95), 8, 1, 13, 6)
+	_style_btn(account_btn, Color(1, 1, 1, 0.07), Color(1, 1, 1, 0.12), Color(0.86, 0.91, 0.95), 8, 1, 13, 6)
+	_style_btn(btn_settings, Color(1, 1, 1, 0.07), Color(1, 1, 1, 0.12), Color(0.86, 0.91, 0.95), 8, 1, 13, 6)
+	_style_btn(btn_exit, Color(0.90, 0.28, 0.30, 0.18), Color(0.90, 0.28, 0.30, 0.40), Color(1.0, 0.80, 0.80), 8, 1, 13, 6)
+	_style_btn(btn_character, Color(0.11, 0.15, 0.20, 0.90), Color(1, 1, 1, 0.20), Color(0.94, 0.97, 1.0), 10, 1, 16, 8)
+	_style_btn(btn_play_world, COL_MINT, Color(0.35, 0.98, 0.76, 0.95), COL_MINT_DARK, 10, 1, 18, 8)
 
-	info_modal.add_theme_stylebox_override("panel", _make_style(COL_GLASS_DOCK, COL_MINT, 16, 2, 16, 16, 16, 16))
-	_style_btn(info_btn_confirm, COL_MINT, Color(0.35, 0.98, 0.76, 0.95), COL_MINT_DARK, 8, 1, 14, 8)
-	_style_btn(info_btn_cancel, Color(0.11, 0.15, 0.20, 0.88), COL_BORDER_SOFT, Color(0.92, 0.96, 0.99), 8, 1, 14, 8)
+	info_modal.add_theme_stylebox_override("panel", _make_style(COL_GLASS_DOCK, COL_MINT, 16, 2, 18, 18, 18, 18))
+	_style_btn(info_btn_confirm, COL_MINT, Color(0.35, 0.98, 0.76, 0.95), COL_MINT_DARK, 10, 1, 16, 10)
+	_style_btn(info_btn_cancel, Color(0.11, 0.15, 0.20, 0.90), COL_BORDER_SOFT, Color(0.94, 0.97, 1.0), 10, 1, 16, 10)
 
 	_refresh_asset_tab_styles()
 
@@ -319,7 +319,11 @@ func _refresh_hud() -> void:
 	slot_count_lbl.text = "%d / %d SLOTS" % [slots.size(), max_slots]
 
 	var net_ok := NetworkManager.is_online_ready()
-	if GameManager.is_logged_in and GameManager.current_profile != null:
+	var logged_in_ready := (GameManager.is_logged_in and GameManager.current_profile != null)
+	# Sembunyikan tombol login akun setelah login pertama berhasil
+	account_btn.visible = not logged_in_ready
+
+	if logged_in_ready:
 		var p := GameManager.current_profile
 		char_name_lbl.text = p.character_name
 		job_tag_lbl.text = p.job_title
@@ -402,25 +406,25 @@ func _add_asset_empty(msg: String) -> void:
 	lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	lbl.custom_minimum_size = Vector2(0, 120)
-	lbl.add_theme_font_size_override("font_size", 12)
-	lbl.add_theme_color_override("font_color", Color(0.55, 0.62, 0.68, 0.85))
+	lbl.custom_minimum_size = Vector2(0, 140)
+	lbl.add_theme_font_size_override("font_size", 16)
+	lbl.add_theme_color_override("font_color", Color(0.60, 0.68, 0.74, 0.88))
 	asset_list.add_child(lbl)
 
 func _add_asset_row(title: String, sub: String) -> void:
 	var card := PanelContainer.new()
-	card.add_theme_stylebox_override("panel", _make_style(Color(1, 1, 1, 0.05), Color(1, 1, 1, 0.08), 8, 1, 10, 10, 7, 7))
+	card.add_theme_stylebox_override("panel", _make_style(Color(1, 1, 1, 0.06), Color(1, 1, 1, 0.10), 10, 1, 14, 14, 10, 10))
 	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 8)
+	row.add_theme_constant_override("separation", 10)
 	var t_lbl := Label.new()
 	t_lbl.text = title
 	t_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	t_lbl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	t_lbl.add_theme_font_size_override("font_size", 12)
-	t_lbl.add_theme_color_override("font_color", Color(0.92, 0.96, 0.99))
+	t_lbl.add_theme_font_size_override("font_size", 16)
+	t_lbl.add_theme_color_override("font_color", Color(0.94, 0.97, 1.0))
 	var s_lbl := Label.new()
 	s_lbl.text = sub
-	s_lbl.add_theme_font_size_override("font_size", 11)
+	s_lbl.add_theme_font_size_override("font_size", 14)
 	s_lbl.add_theme_color_override("font_color", COL_MINT)
 	row.add_child(t_lbl)
 	row.add_child(s_lbl)
@@ -433,25 +437,25 @@ func _rebuild_slot_cards(slots: Array[PlayerProfile], max_slots: int) -> void:
 
 	for i in range(slots.size()):
 		var prof := slots[i]
-		var is_active := (GameManager.is_logged_in and i == GameManager.active_slot_index)
+		var is_active := (GameManager.current_profile != null and i == GameManager.active_slot_index)
 		var slot_btn := Button.new()
-		slot_btn.custom_minimum_size = Vector2(226, 62)
+		slot_btn.custom_minimum_size = Vector2(304, 88)
 		slot_btn.focus_mode = Control.FOCUS_NONE
-		var bg := Color(0.09, 0.91, 0.62, 0.14) if is_active else Color(1, 1, 1, 0.05)
-		var brd := Color(0.09, 0.91, 0.62, 0.78) if is_active else Color(1, 1, 1, 0.10)
-		_style_btn(slot_btn, bg, brd, Color(0.95, 0.98, 1.0), 10, 2 if is_active else 1, 0, 0)
+		var bg := Color(0.09, 0.91, 0.62, 0.16) if is_active else Color(1, 1, 1, 0.06)
+		var brd := Color(0.09, 0.91, 0.62, 0.85) if is_active else Color(1, 1, 1, 0.12)
+		_style_btn(slot_btn, bg, brd, Color(0.95, 0.98, 1.0), 12, 2 if is_active else 1, 0, 0)
 
 		var row := HBoxContainer.new()
 		row.set_anchors_preset(Control.PRESET_FULL_RECT)
-		row.offset_left = 10
-		row.offset_right = -10
-		row.offset_top = 6
-		row.offset_bottom = -6
+		row.offset_left = 14
+		row.offset_right = -14
+		row.offset_top = 10
+		row.offset_bottom = -10
 		row.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		row.add_theme_constant_override("separation", 9)
+		row.add_theme_constant_override("separation", 12)
 
 		var av := PanelContainer.new()
-		av.custom_minimum_size = Vector2(36, 36)
+		av.custom_minimum_size = Vector2(48, 48)
 		av.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		av.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		var shirt_c: Color = WardrobeCatalog.get_color(WardrobeCatalog.SHIRT_COLORS, prof.shirt_color_index)
@@ -461,7 +465,7 @@ func _rebuild_slot_cards(slots: Array[PlayerProfile], max_slots: int) -> void:
 		av_lbl.text = init_c if not init_c.is_empty() else "W"
 		av_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		av_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-		av_lbl.add_theme_font_size_override("font_size", 15)
+		av_lbl.add_theme_font_size_override("font_size", 20)
 		av_lbl.add_theme_color_override("font_color", Color(0.98, 0.99, 1.0))
 		av_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		av.add_child(av_lbl)
@@ -471,7 +475,7 @@ func _rebuild_slot_cards(slots: Array[PlayerProfile], max_slots: int) -> void:
 		col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		col.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		col.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		col.add_theme_constant_override("separation", 1)
+		col.add_theme_constant_override("separation", 2)
 
 		var top_r := HBoxContainer.new()
 		top_r.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -479,12 +483,12 @@ func _rebuild_slot_cards(slots: Array[PlayerProfile], max_slots: int) -> void:
 		nm_lbl.text = prof.character_name
 		nm_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		nm_lbl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-		nm_lbl.add_theme_font_size_override("font_size", 12)
-		nm_lbl.add_theme_color_override("font_color", Color(0.96, 0.98, 1.0))
+		nm_lbl.add_theme_font_size_override("font_size", 16)
+		nm_lbl.add_theme_color_override("font_color", Color(0.97, 0.99, 1.0))
 		nm_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		var lv_l := Label.new()
 		lv_l.text = "Lv.%d" % prof.level
-		lv_l.add_theme_font_size_override("font_size", 10)
+		lv_l.add_theme_font_size_override("font_size", 13)
 		lv_l.add_theme_color_override("font_color", COL_MINT)
 		lv_l.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		top_r.add_child(nm_lbl)
@@ -493,15 +497,15 @@ func _rebuild_slot_cards(slots: Array[PlayerProfile], max_slots: int) -> void:
 		var jb_lbl := Label.new()
 		jb_lbl.text = prof.job_title
 		jb_lbl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-		jb_lbl.add_theme_font_size_override("font_size", 10)
-		jb_lbl.add_theme_color_override("font_color", Color(0.65, 0.72, 0.78))
+		jb_lbl.add_theme_font_size_override("font_size", 13)
+		jb_lbl.add_theme_color_override("font_color", Color(0.68, 0.75, 0.81))
 		jb_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 
 		var mn_lbl := Label.new()
 		mn_lbl.text = "%s • %s" % [GameManager.format_rupiah(prof.cash), GameManager.format_rupiah(prof.bank_balance)]
 		mn_lbl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-		mn_lbl.add_theme_font_size_override("font_size", 9)
-		mn_lbl.add_theme_color_override("font_color", Color(0.32, 0.90, 0.66) if is_active else Color(0.56, 0.64, 0.70))
+		mn_lbl.add_theme_font_size_override("font_size", 12)
+		mn_lbl.add_theme_color_override("font_color", Color(0.32, 0.92, 0.67) if is_active else Color(0.58, 0.66, 0.72))
 		mn_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 
 		col.add_child(top_r)
@@ -525,19 +529,19 @@ func _rebuild_slot_cards(slots: Array[PlayerProfile], max_slots: int) -> void:
 
 	if slots.size() < max_slots:
 		var create_btn := Button.new()
-		create_btn.custom_minimum_size = Vector2(186, 62)
+		create_btn.custom_minimum_size = Vector2(246, 88)
 		create_btn.focus_mode = Control.FOCUS_NONE
-		_style_btn(create_btn, Color(1, 1, 1, 0.03), Color(1, 1, 1, 0.14), Color(0.88, 0.94, 0.98), 10, 1, 0, 0)
+		_style_btn(create_btn, Color(1, 1, 1, 0.04), Color(1, 1, 1, 0.16), Color(0.90, 0.95, 0.99), 12, 1, 0, 0)
 		var crow := HBoxContainer.new()
 		crow.set_anchors_preset(Control.PRESET_FULL_RECT)
-		crow.offset_left = 12
-		crow.offset_right = -12
+		crow.offset_left = 14
+		crow.offset_right = -14
 		crow.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		crow.alignment = BoxContainer.ALIGNMENT_CENTER
-		crow.add_theme_constant_override("separation", 8)
+		crow.add_theme_constant_override("separation", 10)
 		var plus_l := Label.new()
 		plus_l.text = "+"
-		plus_l.add_theme_font_size_override("font_size", 20)
+		plus_l.add_theme_font_size_override("font_size", 28)
 		plus_l.add_theme_color_override("font_color", COL_MINT)
 		plus_l.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		var cv := VBoxContainer.new()
@@ -545,13 +549,13 @@ func _rebuild_slot_cards(slots: Array[PlayerProfile], max_slots: int) -> void:
 		cv.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		var ct := Label.new()
 		ct.text = "Buat Karakter"
-		ct.add_theme_font_size_override("font_size", 12)
-		ct.add_theme_color_override("font_color", Color(0.90, 0.95, 0.98))
+		ct.add_theme_font_size_override("font_size", 16)
+		ct.add_theme_color_override("font_color", Color(0.93, 0.96, 0.99))
 		ct.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		var cs := Label.new()
 		cs.text = "Slot %d dari %d" % [slots.size() + 1, max_slots]
-		cs.add_theme_font_size_override("font_size", 10)
-		cs.add_theme_color_override("font_color", Color(0.56, 0.64, 0.72))
+		cs.add_theme_font_size_override("font_size", 13)
+		cs.add_theme_color_override("font_color", Color(0.60, 0.68, 0.76))
 		cs.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		cv.add_child(ct)
 		cv.add_child(cs)

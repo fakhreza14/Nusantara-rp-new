@@ -56,10 +56,10 @@ color = Color(0.02, 0.04, 0.06, 0.14)
 layout_mode = 1
 anchors_preset = 10
 anchor_right = 1.0
-offset_left = 28.0
+offset_left = 34.0
 offset_top = 20.0
-offset_right = -28.0
-offset_bottom = 58.0
+offset_right = -34.0
+offset_bottom = 78.0
 grow_horizontal = 2
 mouse_filter = 2
 
@@ -70,7 +70,7 @@ anchor_right = 1.0
 anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
-theme_override_constants/separation = 8
+theme_override_constants/separation = 12
 alignment = 1
 
 [node name="BrandPill" type="PanelContainer" parent="TopBar/TopHBox"]
@@ -79,10 +79,10 @@ size_flags_vertical = 4
 
 [node name="BrandHBox" type="HBoxContainer" parent="TopBar/TopHBox/BrandPill"]
 layout_mode = 2
-theme_override_constants/separation = 8
+theme_override_constants/separation = 12
 
 [node name="BrandDot" type="ColorRect" parent="TopBar/TopHBox/BrandPill/BrandHBox"]
-custom_minimum_size = Vector2(7, 7)
+custom_minimum_size = Vector2(10, 10)
 layout_mode = 2
 size_flags_vertical = 4
 color = Color(0.09, 0.91, 0.62, 1)
@@ -90,13 +90,13 @@ color = Color(0.09, 0.91, 0.62, 1)
 [node name="Title" type="Label" parent="TopBar/TopHBox/BrandPill/BrandHBox"]
 layout_mode = 2
 theme_override_colors/font_color = Color(0.09, 0.91, 0.62, 1)
-theme_override_font_sizes/font_size = 13
+theme_override_font_sizes/font_size = 18
 text = "NUSANTARA LIFE RP"
 
 [node name="Subtitle" type="Label" parent="TopBar/TopHBox/BrandPill/BrandHBox"]
 layout_mode = 2
-theme_override_colors/font_color = Color(0.84, 0.89, 0.92, 0.88)
-theme_override_font_sizes/font_size = 11
+theme_override_colors/font_color = Color(0.84, 0.89, 0.92, 0.9)
+theme_override_font_sizes/font_size = 15
 text = "PEMILIHAN KARAKTER"
 
 [node name="Spacer" type="Control" parent="TopBar/TopHBox"]
@@ -107,8 +107,8 @@ mouse_filter = 2
 [node name="FpsLabel" type="Label" parent="TopBar/TopHBox"]
 layout_mode = 2
 size_flags_vertical = 4
-theme_override_colors/font_color = Color(0.09, 0.91, 0.62, 0.88)
-theme_override_font_sizes/font_size = 11
+theme_override_colors/font_color = Color(0.09, 0.91, 0.62, 0.92)
+theme_override_font_sizes/font_size = 15
 text = "60 FPS"
 
 [node name="SlotCountPill" type="PanelContainer" parent="TopBar/TopHBox"]
@@ -117,18 +117,18 @@ size_flags_vertical = 4
 
 [node name="SlotCountHBox" type="HBoxContainer" parent="TopBar/TopHBox/SlotCountPill"]
 layout_mode = 2
-theme_override_constants/separation = 6
+theme_override_constants/separation = 8
 
 [node name="SlotDot" type="ColorRect" parent="TopBar/TopHBox/SlotCountPill/SlotCountHBox"]
-custom_minimum_size = Vector2(6, 6)
+custom_minimum_size = Vector2(8, 8)
 layout_mode = 2
 size_flags_vertical = 4
 color = Color(0.09, 0.91, 0.62, 1)
 
 [node name="SlotCountLabel" type="Label" parent="TopBar/TopHBox/SlotCountPill/SlotCountHBox"]
 layout_mode = 2
-theme_override_colors/font_color = Color(0.92, 0.96, 0.98, 1)
-theme_override_font_sizes/font_size = 11
+theme_override_colors/font_color = Color(0.94, 0.97, 0.99, 1)
+theme_override_font_sizes/font_size = 15
 text = "1 / 4 SLOTS"
 
 [node name="CameraPill" type="PanelContainer" parent="TopBar/TopHBox"]
@@ -137,32 +137,32 @@ size_flags_vertical = 4
 
 [node name="CamHBox" type="HBoxContainer" parent="TopBar/TopHBox/CameraPill"]
 layout_mode = 2
-theme_override_constants/separation = 4
+theme_override_constants/separation = 8
 
 [node name="BtnCamPrev" type="Button" parent="TopBar/TopHBox/CameraPill/CamHBox"]
-custom_minimum_size = Vector2(22, 22)
+custom_minimum_size = Vector2(34, 34)
 layout_mode = 2
 focus_mode = 0
-theme_override_font_sizes/font_size = 12
+theme_override_font_sizes/font_size = 18
 text = "‹"
 
 [node name="CamTag" type="Label" parent="TopBar/TopHBox/CameraPill/CamHBox"]
 layout_mode = 2
-theme_override_colors/font_color = Color(0.62, 0.70, 0.76, 0.9)
-theme_override_font_sizes/font_size = 10
+theme_override_colors/font_color = Color(0.64, 0.72, 0.78, 0.92)
+theme_override_font_sizes/font_size = 13
 text = "CAMERA"
 
 [node name="CamLabel" type="Label" parent="TopBar/TopHBox/CameraPill/CamHBox"]
 layout_mode = 2
-theme_override_colors/font_color = Color(0.95, 0.97, 0.99, 1)
-theme_override_font_sizes/font_size = 11
+theme_override_colors/font_color = Color(0.96, 0.98, 1, 1)
+theme_override_font_sizes/font_size = 15
 text = "Alun-Alun Kota"
 
 [node name="BtnCamNext" type="Button" parent="TopBar/TopHBox/CameraPill/CamHBox"]
-custom_minimum_size = Vector2(22, 22)
+custom_minimum_size = Vector2(34, 34)
 layout_mode = 2
 focus_mode = 0
-theme_override_font_sizes/font_size = 12
+theme_override_font_sizes/font_size = 18
 text = "›"
 
 [node name="CharacterInfoCard" type="PanelContainer" parent="."]
@@ -170,29 +170,29 @@ layout_mode = 1
 anchors_preset = 4
 anchor_top = 0.5
 anchor_bottom = 0.5
-offset_left = 40.0
-offset_top = -318.0
-offset_right = 374.0
-offset_bottom = 302.0
+offset_left = 36.0
+offset_top = -444.0
+offset_right = 492.0
+offset_bottom = 304.0
 grow_vertical = 2
 
 [node name="CardVBox" type="VBoxContainer" parent="CharacterInfoCard"]
 layout_mode = 2
-theme_override_constants/separation = 12
+theme_override_constants/separation = 16
 
 [node name="HeaderRow" type="HBoxContainer" parent="CharacterInfoCard/CardVBox"]
 layout_mode = 2
-theme_override_constants/separation = 10
+theme_override_constants/separation = 14
 
 [node name="AvatarBadge" type="PanelContainer" parent="CharacterInfoCard/CardVBox/HeaderRow"]
-custom_minimum_size = Vector2(46, 46)
+custom_minimum_size = Vector2(64, 64)
 layout_mode = 2
 size_flags_vertical = 4
 
 [node name="AvatarInitial" type="Label" parent="CharacterInfoCard/CardVBox/HeaderRow/AvatarBadge"]
 layout_mode = 2
 theme_override_colors/font_color = Color(0.98, 0.99, 1, 1)
-theme_override_font_sizes/font_size = 20
+theme_override_font_sizes/font_size = 28
 text = "W"
 horizontal_alignment = 1
 vertical_alignment = 1
@@ -201,26 +201,26 @@ vertical_alignment = 1
 layout_mode = 2
 size_flags_horizontal = 3
 size_flags_vertical = 4
-theme_override_constants/separation = 3
+theme_override_constants/separation = 6
 
 [node name="CharNameLabel" type="Label" parent="CharacterInfoCard/CardVBox/HeaderRow/IdentityCol"]
 layout_mode = 2
-theme_override_colors/font_color = Color(0.96, 0.98, 0.99, 1)
-theme_override_font_sizes/font_size = 18
+theme_override_colors/font_color = Color(0.97, 0.99, 1, 1)
+theme_override_font_sizes/font_size = 24
 text = "Warga Baru"
 text_overrun_behavior = 3
 
 [node name="TagRow" type="HBoxContainer" parent="CharacterInfoCard/CardVBox/HeaderRow/IdentityCol"]
 layout_mode = 2
-theme_override_constants/separation = 5
+theme_override_constants/separation = 8
 
 [node name="JobTag" type="PanelContainer" parent="CharacterInfoCard/CardVBox/HeaderRow/IdentityCol/TagRow"]
 layout_mode = 2
 
 [node name="JobTagLabel" type="Label" parent="CharacterInfoCard/CardVBox/HeaderRow/IdentityCol/TagRow/JobTag"]
 layout_mode = 2
-theme_override_colors/font_color = Color(0.76, 0.83, 0.88, 1)
-theme_override_font_sizes/font_size = 10
+theme_override_colors/font_color = Color(0.80, 0.87, 0.92, 1)
+theme_override_font_sizes/font_size = 13
 text = "Warga"
 
 [node name="GenderTag" type="PanelContainer" parent="CharacterInfoCard/CardVBox/HeaderRow/IdentityCol/TagRow"]
@@ -228,8 +228,8 @@ layout_mode = 2
 
 [node name="GenderTagLabel" type="Label" parent="CharacterInfoCard/CardVBox/HeaderRow/IdentityCol/TagRow/GenderTag"]
 layout_mode = 2
-theme_override_colors/font_color = Color(0.72, 0.79, 0.85, 1)
-theme_override_font_sizes/font_size = 10
+theme_override_colors/font_color = Color(0.76, 0.83, 0.89, 1)
+theme_override_font_sizes/font_size = 13
 text = "Pria"
 
 [node name="LevelPill" type="PanelContainer" parent="CharacterInfoCard/CardVBox/HeaderRow"]
@@ -239,17 +239,18 @@ size_flags_vertical = 4
 [node name="LevelLabel" type="Label" parent="CharacterInfoCard/CardVBox/HeaderRow/LevelPill"]
 layout_mode = 2
 theme_override_colors/font_color = Color(0.09, 0.91, 0.62, 1)
-theme_override_font_sizes/font_size = 11
+theme_override_font_sizes/font_size = 15
 text = "Lv.1"
 
 [node name="Divider1" type="ColorRect" parent="CharacterInfoCard/CardVBox"]
 custom_minimum_size = Vector2(0, 1)
 layout_mode = 2
-color = Color(1, 1, 1, 0.08)
+mouse_filter = 2
+color = Color(1, 1, 1, 0.1)
 
 [node name="MoneyRow" type="HBoxContainer" parent="CharacterInfoCard/CardVBox"]
 layout_mode = 2
-theme_override_constants/separation = 8
+theme_override_constants/separation = 12
 
 [node name="CashBox" type="PanelContainer" parent="CharacterInfoCard/CardVBox/MoneyRow"]
 layout_mode = 2
@@ -257,18 +258,18 @@ size_flags_horizontal = 3
 
 [node name="CashVBox" type="VBoxContainer" parent="CharacterInfoCard/CardVBox/MoneyRow/CashBox"]
 layout_mode = 2
-theme_override_constants/separation = 2
+theme_override_constants/separation = 4
 
 [node name="CashTitle" type="Label" parent="CharacterInfoCard/CardVBox/MoneyRow/CashBox/CashVBox"]
 layout_mode = 2
-theme_override_colors/font_color = Color(0.54, 0.62, 0.68, 1)
-theme_override_font_sizes/font_size = 9
+theme_override_colors/font_color = Color(0.58, 0.66, 0.72, 1)
+theme_override_font_sizes/font_size = 12
 text = "UANG TUNAI"
 
 [node name="CashLabel" type="Label" parent="CharacterInfoCard/CardVBox/MoneyRow/CashBox/CashVBox"]
 layout_mode = 2
-theme_override_colors/font_color = Color(0.18, 0.90, 0.63, 1)
-theme_override_font_sizes/font_size = 15
+theme_override_colors/font_color = Color(0.18, 0.92, 0.64, 1)
+theme_override_font_sizes/font_size = 21
 text = "Rp 500.000"
 text_overrun_behavior = 3
 
@@ -278,122 +279,123 @@ size_flags_horizontal = 3
 
 [node name="BankVBox" type="VBoxContainer" parent="CharacterInfoCard/CardVBox/MoneyRow/BankBox"]
 layout_mode = 2
-theme_override_constants/separation = 2
+theme_override_constants/separation = 4
 
 [node name="BankTitle" type="Label" parent="CharacterInfoCard/CardVBox/MoneyRow/BankBox/BankVBox"]
 layout_mode = 2
-theme_override_colors/font_color = Color(0.54, 0.62, 0.68, 1)
-theme_override_font_sizes/font_size = 9
+theme_override_colors/font_color = Color(0.58, 0.66, 0.72, 1)
+theme_override_font_sizes/font_size = 12
 text = "SALDO BANK"
 
 [node name="BankLabel" type="Label" parent="CharacterInfoCard/CardVBox/MoneyRow/BankBox/BankVBox"]
 layout_mode = 2
-theme_override_colors/font_color = Color(0.92, 0.96, 0.99, 1)
-theme_override_font_sizes/font_size = 15
+theme_override_colors/font_color = Color(0.94, 0.97, 1, 1)
+theme_override_font_sizes/font_size = 21
 text = "Rp 2.500.000"
 text_overrun_behavior = 3
 
 [node name="MetaGrid" type="GridContainer" parent="CharacterInfoCard/CardVBox"]
 layout_mode = 2
-theme_override_constants/h_separation = 12
-theme_override_constants/v_separation = 10
+theme_override_constants/h_separation = 16
+theme_override_constants/v_separation = 14
 columns = 2
 
 [node name="JobCol" type="VBoxContainer" parent="CharacterInfoCard/CardVBox/MetaGrid"]
 layout_mode = 2
 size_flags_horizontal = 3
-theme_override_constants/separation = 1
+theme_override_constants/separation = 2
 
 [node name="Title" type="Label" parent="CharacterInfoCard/CardVBox/MetaGrid/JobCol"]
 layout_mode = 2
-theme_override_colors/font_color = Color(0.50, 0.58, 0.64, 1)
-theme_override_font_sizes/font_size = 9
+theme_override_colors/font_color = Color(0.54, 0.62, 0.69, 1)
+theme_override_font_sizes/font_size = 12
 text = "PEKERJAAN"
 
 [node name="JobValue" type="Label" parent="CharacterInfoCard/CardVBox/MetaGrid/JobCol"]
 layout_mode = 2
-theme_override_colors/font_color = Color(0.92, 0.95, 0.98, 1)
-theme_override_font_sizes/font_size = 13
+theme_override_colors/font_color = Color(0.94, 0.97, 1, 1)
+theme_override_font_sizes/font_size = 17
 text = "Warga Baru"
 text_overrun_behavior = 3
 
 [node name="ServerCol" type="VBoxContainer" parent="CharacterInfoCard/CardVBox/MetaGrid"]
 layout_mode = 2
 size_flags_horizontal = 3
-theme_override_constants/separation = 1
+theme_override_constants/separation = 2
 
 [node name="Title" type="Label" parent="CharacterInfoCard/CardVBox/MetaGrid/ServerCol"]
 layout_mode = 2
-theme_override_colors/font_color = Color(0.50, 0.58, 0.64, 1)
-theme_override_font_sizes/font_size = 9
+theme_override_colors/font_color = Color(0.54, 0.62, 0.69, 1)
+theme_override_font_sizes/font_size = 12
 text = "SERVER"
 
 [node name="ServerValue" type="Label" parent="CharacterInfoCard/CardVBox/MetaGrid/ServerCol"]
 layout_mode = 2
-theme_override_colors/font_color = Color(0.92, 0.95, 0.98, 1)
-theme_override_font_sizes/font_size = 13
+theme_override_colors/font_color = Color(0.94, 0.97, 1, 1)
+theme_override_font_sizes/font_size = 17
 text = "ID-JKT-01"
 text_overrun_behavior = 3
 
 [node name="SessionCol" type="VBoxContainer" parent="CharacterInfoCard/CardVBox/MetaGrid"]
 layout_mode = 2
 size_flags_horizontal = 3
-theme_override_constants/separation = 1
+theme_override_constants/separation = 2
 
 [node name="Title" type="Label" parent="CharacterInfoCard/CardVBox/MetaGrid/SessionCol"]
 layout_mode = 2
-theme_override_colors/font_color = Color(0.50, 0.58, 0.64, 1)
-theme_override_font_sizes/font_size = 9
+theme_override_colors/font_color = Color(0.54, 0.62, 0.69, 1)
+theme_override_font_sizes/font_size = 12
 text = "STATUS AKUN"
 
 [node name="AccountTypeLabel" type="Label" parent="CharacterInfoCard/CardVBox/MetaGrid/SessionCol"]
 layout_mode = 2
-theme_override_colors/font_color = Color(0.92, 0.95, 0.98, 1)
-theme_override_font_sizes/font_size = 13
-text = "Online • Tamu"
+theme_override_colors/font_color = Color(0.94, 0.97, 1, 1)
+theme_override_font_sizes/font_size = 17
+text = "Online • Warga"
 text_overrun_behavior = 3
 
 [node name="SpawnCol" type="VBoxContainer" parent="CharacterInfoCard/CardVBox/MetaGrid"]
 layout_mode = 2
 size_flags_horizontal = 3
-theme_override_constants/separation = 1
+theme_override_constants/separation = 2
 
 [node name="Title" type="Label" parent="CharacterInfoCard/CardVBox/MetaGrid/SpawnCol"]
 layout_mode = 2
-theme_override_colors/font_color = Color(0.50, 0.58, 0.64, 1)
-theme_override_font_sizes/font_size = 9
+theme_override_colors/font_color = Color(0.54, 0.62, 0.69, 1)
+theme_override_font_sizes/font_size = 12
 text = "POSISI SPAWN"
 
 [node name="SpawnValue" type="Label" parent="CharacterInfoCard/CardVBox/MetaGrid/SpawnCol"]
 layout_mode = 2
-theme_override_colors/font_color = Color(0.92, 0.95, 0.98, 1)
-theme_override_font_sizes/font_size = 13
+theme_override_colors/font_color = Color(0.94, 0.97, 1, 1)
+theme_override_font_sizes/font_size = 17
 text = "Taman Kota"
 text_overrun_behavior = 3
 
 [node name="Divider2" type="ColorRect" parent="CharacterInfoCard/CardVBox"]
 custom_minimum_size = Vector2(0, 1)
 layout_mode = 2
-color = Color(1, 1, 1, 0.08)
+mouse_filter = 2
+color = Color(1, 1, 1, 0.1)
 
 [node name="TabRow" type="HBoxContainer" parent="CharacterInfoCard/CardVBox"]
 layout_mode = 2
-theme_override_constants/separation = 6
+theme_override_constants/separation = 10
 
 [node name="BtnTabProperties" type="Button" parent="CharacterInfoCard/CardVBox/TabRow"]
-custom_minimum_size = Vector2(0, 32)
+custom_minimum_size = Vector2(0, 44)
 layout_mode = 2
 size_flags_horizontal = 3
 focus_mode = 0
-theme_override_font_sizes/font_size = 12
+theme_override_font_sizes/font_size = 15
 text = "Properti  0"
 
 [node name="BtnTabVehicles" type="Button" parent="CharacterInfoCard/CardVBox/TabRow"]
-custom_minimum_size = Vector2(0, 32)
+custom_minimum_size = Vector2(0, 44)
 layout_mode = 2
 size_flags_horizontal = 3
 focus_mode = 0
-theme_override_font_sizes/font_size = 12
+theme_override_font_sizes/font_size = 15
 text = "Kendaraan  0"
 
 [node name="AssetScroll" type="ScrollContainer" parent="CharacterInfoCard/CardVBox"]
@@ -405,7 +407,7 @@ horizontal_scroll_mode = 0
 layout_mode = 2
 size_flags_horizontal = 3
 size_flags_vertical = 3
-theme_override_constants/separation = 6
+theme_override_constants/separation = 8
 alignment = 1
 
 [node name="BottomDock" type="PanelContainer" parent="."]
@@ -415,86 +417,86 @@ anchor_left = 0.5
 anchor_top = 1.0
 anchor_right = 0.5
 anchor_bottom = 1.0
-offset_left = -490.0
-offset_top = -162.0
-offset_right = 490.0
+offset_left = -680.0
+offset_top = -216.0
+offset_right = 680.0
 offset_bottom = -22.0
 grow_horizontal = 2
 grow_vertical = 0
 
 [node name="DockVBox" type="VBoxContainer" parent="BottomDock"]
 layout_mode = 2
-theme_override_constants/separation = 9
+theme_override_constants/separation = 12
 
 [node name="SlotsScroll" type="ScrollContainer" parent="BottomDock/DockVBox"]
-custom_minimum_size = Vector2(0, 68)
+custom_minimum_size = Vector2(0, 96)
 layout_mode = 2
 vertical_scroll_mode = 0
 
 [node name="SlotsRow" type="HBoxContainer" parent="BottomDock/DockVBox/SlotsScroll"]
 layout_mode = 2
 size_flags_horizontal = 3
-theme_override_constants/separation = 9
+theme_override_constants/separation = 12
 
 [node name="DockDivider" type="ColorRect" parent="BottomDock/DockVBox"]
 custom_minimum_size = Vector2(0, 1)
 layout_mode = 2
 mouse_filter = 2
-color = Color(1, 1, 1, 0.08)
+color = Color(1, 1, 1, 0.1)
 
 [node name="ActionRow" type="HBoxContainer" parent="BottomDock/DockVBox"]
 layout_mode = 2
-theme_override_constants/separation = 7
+theme_override_constants/separation = 10
 
 [node name="ServerChipButton" type="Button" parent="BottomDock/DockVBox/ActionRow"]
-custom_minimum_size = Vector2(0, 30)
+custom_minimum_size = Vector2(0, 44)
 layout_mode = 2
 focus_mode = 0
-theme_override_font_sizes/font_size = 11
+theme_override_font_sizes/font_size = 14
 text = "Server"
 
 [node name="AccountButton" type="Button" parent="BottomDock/DockVBox/ActionRow"]
-custom_minimum_size = Vector2(0, 30)
+custom_minimum_size = Vector2(0, 44)
 layout_mode = 2
 focus_mode = 0
-theme_override_font_sizes/font_size = 11
-text = "Akun"
+theme_override_font_sizes/font_size = 14
+text = "Masuk Akun"
 
 [node name="BtnSettings" type="Button" parent="BottomDock/DockVBox/ActionRow"]
-custom_minimum_size = Vector2(0, 30)
+custom_minimum_size = Vector2(0, 44)
 layout_mode = 2
 focus_mode = 0
-theme_override_font_sizes/font_size = 11
+theme_override_font_sizes/font_size = 14
 text = "Pengaturan"
 
 [node name="BtnExit" type="Button" parent="BottomDock/DockVBox/ActionRow"]
-custom_minimum_size = Vector2(0, 30)
+custom_minimum_size = Vector2(0, 44)
 layout_mode = 2
 focus_mode = 0
-theme_override_font_sizes/font_size = 11
+theme_override_font_sizes/font_size = 14
 text = "Keluar"
 
 [node name="HintLabel" type="Label" parent="BottomDock/DockVBox/ActionRow"]
 layout_mode = 2
 size_flags_horizontal = 3
 mouse_filter = 2
-theme_override_colors/font_color = Color(0.60, 0.68, 0.74, 0.85)
-theme_override_font_sizes/font_size = 11
+theme_override_colors/font_color = Color(0.66, 0.74, 0.80, 0.9)
+theme_override_font_sizes/font_size = 14
 text = "Ketuk 2x kartu untuk masuk cepat"
 text_overrun_behavior = 3
 
 [node name="BtnCharacter" type="Button" parent="BottomDock/DockVBox/ActionRow"]
-custom_minimum_size = Vector2(146, 38)
+custom_minimum_size = Vector2(210, 52)
 layout_mode = 2
 focus_mode = 0
-theme_override_font_sizes/font_size = 12
+theme_override_font_sizes/font_size = 15
 text = "+ Karakter Baru"
 
 [node name="BtnPlayWorld" type="Button" parent="BottomDock/DockVBox/ActionRow"]
-custom_minimum_size = Vector2(192, 38)
+custom_minimum_size = Vector2(278, 54)
 layout_mode = 2
 focus_mode = 0
-theme_override_font_sizes/font_size = 13
+theme_override_font_sizes/font_size = 17
 text = "▶ Masuk Kota"
 
 [node name="VersionWatermark" type="Label" parent="."]
@@ -504,15 +506,15 @@ anchor_left = 1.0
 anchor_top = 1.0
 anchor_right = 1.0
 anchor_bottom = 1.0
-offset_left = -220.0
-offset_top = -22.0
-offset_right = -14.0
-offset_bottom = -4.0
+offset_left = -280.0
+offset_top = -28.0
+offset_right = -18.0
+offset_bottom = -6.0
 grow_horizontal = 0
 grow_vertical = 0
 mouse_filter = 2
-theme_override_colors/font_color = Color(0.92, 0.95, 0.97, 0.45)
-theme_override_font_sizes/font_size = 10
+theme_override_colors/font_color = Color(0.92, 0.95, 0.97, 0.5)
+theme_override_font_sizes/font_size = 13
 text = "Nusantara Life RP • v2.2"
 horizontal_alignment = 2
 
@@ -524,7 +526,7 @@ anchor_right = 1.0
 anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
-color = Color(0.01, 0.02, 0.04, 0.70)
+color = Color(0.01, 0.02, 0.04, 0.72)
 
 [node name="LoginPanel" parent="." instance=ExtResource("3_login")]
 visible = false
@@ -544,35 +546,35 @@ layout_mode = 1
 
 [node name="InfoModal" type="PanelContainer" parent="."]
 visible = false
-custom_minimum_size = Vector2(600, 300)
+custom_minimum_size = Vector2(640, 320)
 layout_mode = 1
 anchors_preset = 8
 anchor_left = 0.5
 anchor_top = 0.5
 anchor_right = 0.5
 anchor_bottom = 0.5
-offset_left = -300.0
-offset_top = -150.0
-offset_right = 300.0
-offset_bottom = 150.0
+offset_left = -320.0
+offset_top = -160.0
+offset_right = 320.0
+offset_bottom = 160.0
 grow_horizontal = 2
 grow_vertical = 2
 
 [node name="Margin" type="MarginContainer" parent="InfoModal"]
 layout_mode = 2
-theme_override_constants/margin_left = 16
-theme_override_constants/margin_top = 16
-theme_override_constants/margin_right = 16
-theme_override_constants/margin_bottom = 16
+theme_override_constants/margin_left = 20
+theme_override_constants/margin_top = 20
+theme_override_constants/margin_right = 20
+theme_override_constants/margin_bottom = 20
 
 [node name="VBox" type="VBoxContainer" parent="InfoModal/Margin"]
 layout_mode = 2
-theme_override_constants/separation = 18
+theme_override_constants/separation = 20
 
 [node name="TitleLabel" type="Label" parent="InfoModal/Margin/VBox"]
 layout_mode = 2
 theme_override_colors/font_color = Color(0.09, 0.91, 0.62, 1)
-theme_override_font_sizes/font_size = 24
+theme_override_font_sizes/font_size = 26
 text = "INFO"
 horizontal_alignment = 1
 
@@ -580,7 +582,7 @@ horizontal_alignment = 1
 layout_mode = 2
 size_flags_vertical = 3
 theme_override_colors/font_color = Color(0.92, 0.95, 0.99, 1)
-theme_override_font_sizes/font_size = 18
+theme_override_font_sizes/font_size = 20
 text = "Pesan..."
 horizontal_alignment = 1
 vertical_alignment = 1
@@ -588,18 +590,18 @@ autowrap_mode = 2
 
 [node name="BtnRow" type="HBoxContainer" parent="InfoModal/Margin/VBox"]
 layout_mode = 2
-theme_override_constants/separation = 14
+theme_override_constants/separation = 16
 
 [node name="BtnCancel" type="Button" parent="InfoModal/Margin/VBox/BtnRow"]
 layout_mode = 2
 size_flags_horizontal = 3
 focus_mode = 0
-theme_override_font_sizes/font_size = 18
+theme_override_font_sizes/font_size = 20
 text = "BATAL"
 
 [node name="BtnConfirm" type="Button" parent="InfoModal/Margin/VBox/BtnRow"]
 layout_mode = 2
 size_flags_horizontal = 3
 focus_mode = 0
-theme_override_font_sizes/font_size = 18
+theme_override_font_sizes/font_size = 20
 text = "OK"

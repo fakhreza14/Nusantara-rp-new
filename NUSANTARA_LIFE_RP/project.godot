@@ -23,8 +23,8 @@ config/icon="res://icon.svg"
 
 [autoload]
 
-GameManager="*res://scripts/core/game_manager.gd"
 UpdateManager="*res://scripts/core/update_manager.gd"
+GameManager="*res://scripts/core/game_manager.gd"
 SettingsManager="*res://scripts/core/settings_manager.gd"
 AudioManager="*res://scripts/core/audio_manager.gd"
 NetworkManager="*res://scripts/multiplayer/network_manager.gd"

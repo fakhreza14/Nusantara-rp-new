@@ -1,10 +1,8 @@
 extends Control
 
 ## Controller Lobi Pemilihan Karakter bergaya City RP (Ultra-Ringan 2D).
-## Mengikuti tata letak referensi: pill minimalis di atas, kartu profil vertikal ramping di kiri,
-## serta dok slot karakter kompak di tengah bawah dengan tombol aksi hijau emerald.
-
-const DiagLog := preload("res://scripts/core/diag_log.gd")
+## Dirancang bersih tanpa tombol LOG dan 100% kompatibel mundur untuk update OTA langsung di game
+## (tidak bergantung pada fungsi baru atau nilai kembalian baru dari GameManager versi APK lama).
 
 @onready var city_bg: TextureRect = $CityBgClip/CityBgTexture
 
@@ -64,6 +62,13 @@ const DiagLog := preload("res://scripts/core/diag_log.gd")
 @onready var info_btn_confirm: Button = $InfoModal/Margin/VBox/BtnRow/BtnConfirm
 @onready var info_btn_cancel: Button = $InfoModal/Margin/VBox/BtnRow/BtnCancel
 
+const PROFILE_SAVE_PATH := "user://player_profile.cfg"
+const SLOTS_SAVE_PATH := "user://character_slots.cfg"
+const ACCOUNTS_SAVE_PATH := "user://local_accounts.cfg"
+const LOADING_SCENE_PATH := "res://scenes/boot/loading_screen.tscn"
+const WORLD_SCENE_PATH := "res://scenes/world/nusantara_world.tscn"
+const ADMIN_USERNAME := "admin"
+
 const COL_GLASS_PILL := Color(0.05, 0.07, 0.10, 0.72)
 const COL_GLASS_CARD := Color(0.05, 0.07, 0.10, 0.78)
 const COL_GLASS_DOCK := Color(0.05, 0.07, 0.10, 0.84)
@@ -78,8 +83,6 @@ const CAMERA_PRESETS: Array[Dictionary] = [
 	{"name": "Panorama Skyline", "offset": Vector2(-10.0, 28.0)},
 ]
 
-const DIAG_MODE_ENABLED := true
-
 var _pending_exit: bool = false
 var _entering_world: bool = false
 var _active_asset_tab: String = "properties"
@@ -89,40 +92,33 @@ var _current_bg_offset: Vector2 = Vector2(30.0, 8.0)
 var _last_fps_shown: int = -1
 var _last_slot_tap_idx: int = -1
 var _last_slot_tap_msec: int = 0
-var _last_discovered_count: int = 0
-
-var _diag_btn: Button = null
-var _diag_dot: ColorRect = null
-var _diag_modal: PanelContainer = null
-var _diag_tab_trace: Button = null
-var _diag_tab_godot: Button = null
-var _diag_text: TextEdit = null
-var _diag_status_lbl: Label = null
-var _diag_active_tab: String = "trace"
-var _godot_log_has_err: bool = false
 
 func _ready() -> void:
 	GameManager.current_state = GameManager.GameState.MAIN_MENU
 	get_tree().paused = false
 	_apply_styles()
-	_build_diag_ui()
 	_connect_signals()
 	TouchScrollHelper.attach(asset_scroll, false)
 	TouchScrollHelper.attach(slots_scroll, true)
 	version_watermark.text = "Nusantara Life RP • %s" % UpdateManager.get_version_label()
 	_close_all_modals()
 	_update_camera_label()
-	DiagLog.info("Lobby", "Lobi siap. logged_in=%s, online_ready=%s" % [str(GameManager.is_logged_in), str(NetworkManager.is_online_ready())])
-	_godot_log_has_err = DiagLog.godot_log_has_errors()
-	if _godot_log_has_err:
-		DiagLog.warn("Lobby", "Ditemukan ERROR/SCRIPT ERROR di user://logs/godot.log — ketuk LOG untuk melihat.")
+
+	# Bila APK lama belum memulihkan sesi otomatis, aktifkan karakter tersimpan pertama secara mandiri
+	if not GameManager.is_logged_in or GameManager.current_profile == null:
+		var discovered_boot := _discover_saved_slots_local()
+		if not discovered_boot.is_empty():
+			var pcfg := ConfigFile.new()
+			var manual_out := false
+			if pcfg.load(PROFILE_SAVE_PATH) == OK:
+				manual_out = bool(pcfg.get_value("session", "manual_logout", false)) and not bool(pcfg.get_value("session", "auto_login", false))
+			if not manual_out:
+				_activate_discovered_local(discovered_boot[0])
+
 	_refresh_hud()
-	_update_diag_badge()
 
 	if not GameManager.is_logged_in:
-		var discovered := GameManager.discover_all_saved_slots()
-		_last_discovered_count = discovered.size()
-		DiagLog.info("Lobby", "Karakter tersimpan terdeteksi: %d" % _last_discovered_count)
+		var discovered := _discover_saved_slots_local()
 		if discovered.is_empty():
 			_open_modal(login_panel)
 		else:
@@ -320,21 +316,195 @@ func _refresh_asset_tab_styles() -> void:
 		Color(0.09, 0.91, 0.62, 0.16) if prop_active else Color(1, 1, 1, 0.04),
 		Color(0.09, 0.91, 0.62, 0.45) if prop_active else Color(1, 1, 1, 0.08),
 		COL_MINT if prop_active else Color(0.68, 0.75, 0.80),
-		7,
-		1,
-		8,
-		4
+		7, 1, 8, 4
 	)
 	_style_btn(
 		btn_tab_vehicles,
 		Color(0.09, 0.91, 0.62, 0.16) if not prop_active else Color(1, 1, 1, 0.04),
 		Color(0.09, 0.91, 0.62, 0.45) if not prop_active else Color(1, 1, 1, 0.08),
 		COL_MINT if not prop_active else Color(0.68, 0.75, 0.80),
-		7,
-		1,
-		8,
-		4
+		7, 1, 8, 4
 	)
+
+func _find_section_ci(cfg: ConfigFile, target: String) -> String:
+	if cfg.has_section(target):
+		return target
+	var tl := target.to_lower()
+	for sec_name: String in cfg.get_sections():
+		if sec_name.to_lower() == tl:
+			return sec_name
+	return ""
+
+func _discover_saved_slots_local() -> Array[Dictionary]:
+	## Pemindai karakter tersimpan mandiri agar kompatibel dengan GameManager versi APK lama via OTA.
+	var results: Array[Dictionary] = []
+	var seen_users: Dictionary = {}
+
+	var scfg := ConfigFile.new()
+	var has_slots := (scfg.load(SLOTS_SAVE_PATH) == OK)
+	var pcfg := ConfigFile.new()
+	var has_prof := (pcfg.load(PROFILE_SAVE_PATH) == OK)
+	var acfg := ConfigFile.new()
+	var has_acc := (acfg.load(ACCOUNTS_SAVE_PATH) == OK)
+
+	var last_user := ""
+	if has_prof:
+		last_user = str(pcfg.get_value("session", "last_username", "")).strip_edges().to_lower()
+
+	if has_slots:
+		var slot_secs: PackedStringArray = scfg.get_sections()
+		for sec_name: String in slot_secs:
+			if not sec_name.begins_with("slots_") or sec_name.length() <= 6:
+				continue
+			var uname := sec_name.substr(6).strip_edges()
+			if uname.is_empty():
+				continue
+			var raw_json := str(scfg.get_value(sec_name, "items_json", "[]"))
+			var parsed: Variant = JSON.parse_string(raw_json)
+			var arr: Array = []
+			if parsed is Array:
+				arr = parsed as Array
+			elif parsed is Dictionary:
+				arr = [parsed]
+			var active_idx := clampi(int(scfg.get_value(sec_name, "active_index", 0)), 0, maxi(0, arr.size() - 1))
+			var added_any := false
+			for si in range(arr.size()):
+				var entry: Variant = arr[si]
+				if not (entry is Dictionary):
+					continue
+				var prof := PlayerProfile.new()
+				prof.from_dict(entry as Dictionary)
+				if prof.username.is_empty():
+					prof.username = uname
+				WardrobeCatalog.ensure_default_owned(prof)
+				results.append({
+					"username": prof.username,
+					"slot_index": si,
+					"is_active_for_user": (si == active_idx),
+					"is_last_user": (prof.username.to_lower() == last_user),
+					"profile": prof,
+				})
+				added_any = true
+			if added_any:
+				seen_users[uname.to_lower()] = true
+
+	if has_prof:
+		for sec_name: String in pcfg.get_sections():
+			if not sec_name.begins_with("profile_") or sec_name.length() <= 8:
+				continue
+			var uname := sec_name.substr(8).strip_edges()
+			if uname.is_empty() or seen_users.has(uname.to_lower()):
+				continue
+			var prof := PlayerProfile.new()
+			prof.username = uname
+			prof.account_id = str(pcfg.get_value(sec_name, "account_id", "ID_" + uname))
+			prof.character_name = str(pcfg.get_value(sec_name, "character_name", uname))
+			prof.gender = str(pcfg.get_value(sec_name, "gender", "Pria"))
+			prof.skin_tone_index = int(pcfg.get_value(sec_name, "skin_tone_index", 1))
+			prof.shirt_color_index = int(pcfg.get_value(sec_name, "shirt_color_index", 0))
+			prof.pants_color_index = int(pcfg.get_value(sec_name, "pants_color_index", 0))
+			prof.hair_style_index = int(pcfg.get_value(sec_name, "hair_style_index", 0))
+			prof.cash = int(pcfg.get_value(sec_name, "cash", 500000))
+			prof.bank_balance = int(pcfg.get_value(sec_name, "bank_balance", 2500000))
+			prof.job_title = str(pcfg.get_value(sec_name, "job_title", "Warga Baru"))
+			prof.level = int(pcfg.get_value(sec_name, "level", 1))
+			prof.is_guest = uname.to_lower().begins_with("tamu_")
+			prof.is_admin = (uname.to_lower() == ADMIN_USERNAME and bool(pcfg.get_value(sec_name, "is_admin", false)))
+			WardrobeCatalog.ensure_default_owned(prof)
+			seen_users[uname.to_lower()] = true
+			results.append({
+				"username": uname,
+				"slot_index": 0,
+				"is_active_for_user": true,
+				"is_last_user": (uname.to_lower() == last_user),
+				"profile": prof,
+			})
+
+	if results.is_empty() and has_acc:
+		for acc_name: String in acfg.get_sections():
+			if acc_name.to_lower() == ADMIN_USERNAME:
+				continue
+			var prof := PlayerProfile.new()
+			prof.username = acc_name
+			prof.account_id = str(acfg.get_value(acc_name, "account_id", "ID_" + acc_name))
+			prof.character_name = str(acfg.get_value(acc_name, "character_name", acc_name))
+			prof.is_guest = false
+			prof.is_admin = false
+			WardrobeCatalog.ensure_default_owned(prof)
+			results.append({
+				"username": acc_name,
+				"slot_index": 0,
+				"is_active_for_user": true,
+				"is_last_user": (acc_name.to_lower() == last_user),
+				"profile": prof,
+			})
+
+	results.sort_custom(func(a_v: Variant, b_v: Variant) -> bool:
+		var a: Dictionary = a_v as Dictionary
+		var b: Dictionary = b_v as Dictionary
+		var a_last := bool(a.get("is_last_user", false))
+		var b_last := bool(b.get("is_last_user", false))
+		if a_last != b_last:
+			return a_last
+		var pa := a.get("profile") as PlayerProfile
+		var pb := b.get("profile") as PlayerProfile
+		var a_guest := pa.is_guest if pa != null else true
+		var b_guest := pb.is_guest if pb != null else true
+		if a_guest != b_guest:
+			return not a_guest
+		return int(a.get("slot_index", 0)) < int(b.get("slot_index", 0))
+	)
+	return results
+
+func _activate_discovered_local(entry: Dictionary) -> bool:
+	if GameManager.has_method("activate_discovered_character"):
+		var gm_res: Variant = GameManager.call("activate_discovered_character", entry)
+		return bool(gm_res)
+
+	var uname := str(entry.get("username", "")).strip_edges()
+	var slot_idx := int(entry.get("slot_index", 0))
+	var fallback_prof := entry.get("profile") as PlayerProfile
+	if uname.is_empty() and fallback_prof == null:
+		return false
+
+	var loaded_slots: Array[PlayerProfile] = []
+	var scfg := ConfigFile.new()
+	if not uname.is_empty() and scfg.load(SLOTS_SAVE_PATH) == OK:
+		var ssec := _find_section_ci(scfg, "slots_" + uname)
+		if not ssec.is_empty():
+			var raw_json := str(scfg.get_value(ssec, "items_json", "[]"))
+			var parsed: Variant = JSON.parse_string(raw_json)
+			var arr: Array = []
+			if parsed is Array:
+				arr = parsed as Array
+			elif parsed is Dictionary:
+				arr = [parsed]
+			for item: Variant in arr:
+				if item is Dictionary:
+					var p := PlayerProfile.new()
+					p.from_dict(item as Dictionary)
+					if p.username.is_empty():
+						p.username = uname
+					WardrobeCatalog.ensure_default_owned(p)
+					loaded_slots.append(p)
+
+	if loaded_slots.is_empty() and fallback_prof != null:
+		WardrobeCatalog.ensure_default_owned(fallback_prof)
+		loaded_slots.append(fallback_prof)
+	if loaded_slots.is_empty():
+		return false
+
+	var safe_idx := clampi(slot_idx, 0, loaded_slots.size() - 1)
+	var active_prof: PlayerProfile = loaded_slots[safe_idx]
+	GameManager.character_slots = loaded_slots
+	GameManager.active_slot_index = safe_idx
+	GameManager.current_profile = active_prof
+	GameManager.is_logged_in = true
+	GameManager.save_profile()
+	GameManager.emit_signal("session_changed", true)
+	GameManager.emit_signal("slots_updated", GameManager.character_slots, GameManager.active_slot_index)
+	GameManager.emit_signal("profile_updated", GameManager.current_profile)
+	return true
 
 func _refresh_hud() -> void:
 	var srv_name := str(GameManager.selected_server.get("name", "ID-JKT-01 • Nusantara Alpha"))
@@ -347,18 +517,17 @@ func _refresh_hud() -> void:
 		slots = GameManager.get_character_slots()
 	var discovered_entries: Array[Dictionary] = []
 	if not logged_in_ready:
-		discovered_entries = GameManager.discover_all_saved_slots()
-	_last_discovered_count = discovered_entries.size()
+		discovered_entries = _discover_saved_slots_local()
 	var shown_count := slots.size() if logged_in_ready else discovered_entries.size()
 	var max_slots := WardrobeCatalog.MAX_CHARACTER_SLOTS
 	slot_count_lbl.text = "%d / %d SLOTS" % [shown_count, max_slots]
 
 	var net_ok := NetworkManager.is_online_ready()
-	# Sembunyikan tombol login akun setelah login pertama berhasil
+	# Sembunyikan tombol login akun setelah sesi aktif
 	account_btn.visible = not logged_in_ready
 
 	if logged_in_ready:
-		var p := GameManager.current_profile
+		var p: PlayerProfile = GameManager.current_profile
 		char_name_lbl.text = p.character_name
 		job_tag_lbl.text = p.job_title
 		gender_tag_lbl.text = p.gender
@@ -375,7 +544,7 @@ func _refresh_hud() -> void:
 		var shirt_col: Color = WardrobeCatalog.get_color(WardrobeCatalog.SHIRT_COLORS, p.shirt_color_index)
 		avatar_badge.add_theme_stylebox_override("panel", _make_style(shirt_col.darkened(0.22), COL_MINT, 999, 2, 0, 0, 0, 0))
 
-		var short_name := p.character_name.split(" ")[0]
+		var short_name: String = p.character_name.split(" ")[0]
 		if short_name.length() > 12:
 			short_name = short_name.substr(0, 10) + "…"
 		if not _entering_world:
@@ -396,7 +565,7 @@ func _refresh_hud() -> void:
 			avatar_initial_lbl.text = init_p if not init_p.is_empty() else "W"
 			var sc_p: Color = WardrobeCatalog.get_color(WardrobeCatalog.SHIRT_COLORS, preview_p.shirt_color_index)
 			avatar_badge.add_theme_stylebox_override("panel", _make_style(sc_p.darkened(0.22), COL_MINT, 999, 2, 0, 0, 0, 0))
-			var sn := preview_p.character_name.split(" ")[0]
+			var sn: String = preview_p.character_name.split(" ")[0]
 			if sn.length() > 12:
 				sn = sn.substr(0, 10) + "…"
 			if not _entering_world:
@@ -594,7 +763,7 @@ func _rebuild_slot_cards(slots: Array[PlayerProfile], max_slots: int, discovered
 	if not slots.is_empty():
 		shown_slots = slots.size()
 		for i in range(slots.size()):
-			var prof := slots[i]
+			var prof: PlayerProfile = slots[i]
 			var is_active := (GameManager.current_profile != null and i == GameManager.active_slot_index)
 			var idx_cap := i
 			var card := _make_slot_card(prof, is_active, func() -> void:
@@ -623,7 +792,7 @@ func _rebuild_slot_cards(slots: Array[PlayerProfile], max_slots: int, discovered
 				var is_double := (_last_slot_tap_idx == idx_cap and (now - _last_slot_tap_msec) <= 380)
 				_last_slot_tap_idx = idx_cap
 				_last_slot_tap_msec = now
-				GameManager.activate_discovered_character(entry_cap)
+				_activate_discovered_local(entry_cap)
 				if is_double:
 					call_deferred("_on_play_world_pressed")
 			)
@@ -699,42 +868,55 @@ func _close_all_modals() -> void:
 	server_panel.visible = false
 	settings_panel.visible = false
 	info_modal.visible = false
-	if _diag_modal != null:
-		_diag_modal.visible = false
+
+func _transition_to_world() -> bool:
+	## Transisi mandiri ke layar loading -> dunia virtual (tidak bergantung pada return type GameManager.load_scene_async).
+	if not ResourceLoader.exists(WORLD_SCENE_PATH):
+		push_error("MainMenuUI: scene dunia tidak ditemukan di '%s'." % WORLD_SCENE_PATH)
+		hint_lbl.text = "File dunia virtual tidak ditemukan."
+		return false
+
+	var tree := get_tree()
+	if tree == null:
+		hint_lbl.text = "Transisi gagal (SceneTree tidak tersedia)."
+		return false
+
+	GameManager.next_scene_path = WORLD_SCENE_PATH
+	GameManager.loading_tip_override = "Tips: Gunakan joystick kiri untuk berjalan/berlari, geser sisi kanan layar untuk kamera, dan dekati bangku atau kendaraan untuk berinteraksi."
+	GameManager.current_state = GameManager.GameState.LOADING
+	tree.paused = false
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+
+	if ResourceLoader.exists(LOADING_SCENE_PATH):
+		var load_err: Error = tree.change_scene_to_file(LOADING_SCENE_PATH)
+		if load_err == OK:
+			return true
+		push_warning("MainMenuUI: loading screen gagal (%d), membuka dunia langsung." % load_err)
+
+	var world_err: Error = tree.change_scene_to_file(WORLD_SCENE_PATH)
+	if world_err != OK:
+		push_error("MainMenuUI: gagal membuka dunia '%s' (err %d)." % [WORLD_SCENE_PATH, world_err])
+		GameManager.current_state = GameManager.GameState.MAIN_MENU
+		hint_lbl.text = "Gagal membuka dunia (kode error %d)." % world_err
+		return false
+	return true
 
 func _on_play_world_pressed() -> void:
-	DiagLog.info("PlayBtn", "Tombol Masuk Kota ditekan (entering=%s, logged_in=%s, online_ready=%s)." % [
-		str(_entering_world),
-		str(GameManager.is_logged_in),
-		str(NetworkManager.is_online_ready()),
-	])
 	if _entering_world:
-		DiagLog.warn("PlayBtn", "Diabaikan karena transisi sedang berjalan (_entering_world=true).")
-		hint_lbl.text = "Sedang memproses transisi — ketuk LOG jika macet."
-		_update_diag_badge()
 		return
 	AudioManager.play_ui_click()
 	if not NetworkManager.is_online_ready():
-		var net_msg := "Koneksi belum siap (phase=%d, attempt=%d) — mencoba ulang..." % [NetworkManager.connection_phase, NetworkManager.reconnect_attempt]
-		DiagLog.warn("PlayBtn", net_msg)
-		hint_lbl.text = "Koneksi belum siap — mencoba ulang..."
+		hint_lbl.text = "Koneksi belum siap — mencoba menghubungkan ulang..."
 		account_type_lbl.text = "Menghubungkan..."
-		btn_play_world.text = "Menunggu Koneksi..."
 		NetworkManager.retry_reconnect_now()
-		_update_diag_badge()
 		return
 	if not GameManager.is_logged_in or GameManager.current_profile == null:
-		var discovered := GameManager.discover_all_saved_slots()
-		_last_discovered_count = discovered.size()
-		DiagLog.info("PlayBtn", "Belum login; karakter tersimpan=%d" % discovered.size())
+		var discovered := _discover_saved_slots_local()
 		if not discovered.is_empty():
-			var ok_act := GameManager.activate_discovered_character(discovered[0])
-			DiagLog.info("PlayBtn", "Auto-aktifkan karakter[0] -> ok=%s" % str(ok_act))
+			_activate_discovered_local(discovered[0])
 		else:
-			DiagLog.warn("PlayBtn", "Tidak ada karakter ditemukan — membuka panel login.")
 			hint_lbl.text = "Masuk akun atau Guest terlebih dahulu."
 			_open_modal(login_panel)
-			_update_diag_badge()
 			return
 
 	_close_all_modals()
@@ -742,22 +924,11 @@ func _on_play_world_pressed() -> void:
 	btn_play_world.disabled = true
 	btn_play_world.text = "Memasuki Kota..."
 	hint_lbl.text = "Menyiapkan dunia Nusantara Life RP..."
-	DiagLog.info("PlayBtn", "Memanggil load_scene_async('%s')..." % GameManager.WORLD_SCENE_PATH)
 
-	var started := GameManager.load_scene_async(
-		GameManager.WORLD_SCENE_PATH,
-		"Tips: Gunakan joystick kiri untuk berjalan/berlari, geser sisi kanan layar untuk kamera, dan dekati bangku atau kendaraan untuk berinteraksi."
-	)
-	if not started:
+	if not _transition_to_world():
 		_entering_world = false
-		DiagLog.error("PlayBtn", "load_scene_async mengembalikan false!")
-		hint_lbl.text = "Gagal membuka dunia — ketuk LOG untuk detail error."
 		btn_play_world.disabled = false
-		btn_play_world.text = "▶ Gagal — Cek LOG"
-		_update_diag_badge()
-		_open_diag_modal("trace")
-	else:
-		_update_diag_badge()
+		_refresh_hud()
 
 func _on_exit_pressed() -> void:
 	AudioManager.play_ui_click()
@@ -772,228 +943,7 @@ func _on_exit_pressed() -> void:
 	info_modal.visible = true
 
 func _on_android_back() -> void:
-	if login_panel.visible or character_panel.visible or server_panel.visible or settings_panel.visible or info_modal.visible or (_diag_modal != null and _diag_modal.visible):
+	if login_panel.visible or character_panel.visible or server_panel.visible or settings_panel.visible or info_modal.visible:
 		_close_all_modals()
 	else:
 		_on_exit_pressed()
-
-func _build_diag_ui() -> void:
-	if not DIAG_MODE_ENABLED:
-		return
-	var top_hbox := $TopBar/TopHBox as HBoxContainer
-	if top_hbox != null:
-		var pill := PanelContainer.new()
-		pill.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		pill.add_theme_stylebox_override("panel", _make_style(COL_GLASS_PILL, COL_BORDER_SOFT, 10, 1, 8, 8, 4, 4))
-		var hbox := HBoxContainer.new()
-		hbox.add_theme_constant_override("separation", 6)
-		hbox.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		_diag_dot = ColorRect.new()
-		_diag_dot.custom_minimum_size = Vector2(9, 9)
-		_diag_dot.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		_diag_dot.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		_diag_dot.color = COL_MINT
-		_diag_btn = Button.new()
-		_diag_btn.text = "LOG"
-		_diag_btn.flat = true
-		_diag_btn.focus_mode = Control.FOCUS_NONE
-		_diag_btn.custom_minimum_size = Vector2(54, 28)
-		_diag_btn.add_theme_font_size_override("font_size", 14)
-		_diag_btn.add_theme_color_override("font_color", Color(0.92, 0.96, 1.0))
-		_diag_btn.pressed.connect(func() -> void:
-			AudioManager.play_ui_click()
-			_open_diag_modal("godot" if _godot_log_has_err and DiagLog.get_max_level() == DiagLog.Level.INFO else _diag_active_tab)
-		)
-		hbox.add_child(_diag_dot)
-		hbox.add_child(_diag_btn)
-		pill.add_child(hbox)
-		top_hbox.add_child(pill)
-		var slot_idx := slot_count_pill.get_index()
-		top_hbox.move_child(pill, maxi(0, slot_idx))
-
-	_diag_modal = PanelContainer.new()
-	_diag_modal.visible = false
-	_diag_modal.set_anchors_preset(Control.PRESET_CENTER)
-	_diag_modal.custom_minimum_size = Vector2(1180, 680)
-	_diag_modal.offset_left = -590.0
-	_diag_modal.offset_top = -340.0
-	_diag_modal.offset_right = 590.0
-	_diag_modal.offset_bottom = 340.0
-	_diag_modal.add_theme_stylebox_override("panel", _make_style(Color(0.04, 0.06, 0.09, 0.96), COL_MINT, 16, 2, 20, 20, 18, 18))
-
-	var vb := VBoxContainer.new()
-	vb.add_theme_constant_override("separation", 12)
-	_diag_modal.add_child(vb)
-
-	var hdr := HBoxContainer.new()
-	hdr.add_theme_constant_override("separation", 12)
-	var title := Label.new()
-	title.text = "DIAGNOSTIK & LOG GODOT (ANDROID)"
-	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	title.add_theme_font_size_override("font_size", 22)
-	title.add_theme_color_override("font_color", COL_MINT)
-	var btn_x := Button.new()
-	btn_x.text = "TUTUP"
-	btn_x.custom_minimum_size = Vector2(116, 42)
-	btn_x.focus_mode = Control.FOCUS_NONE
-	_style_btn(btn_x, Color(1, 1, 1, 0.08), COL_BORDER_SOFT, Color(0.95, 0.98, 1.0), 8, 1, 12, 6)
-	btn_x.pressed.connect(func() -> void:
-		AudioManager.play_ui_click()
-		_close_all_modals()
-	)
-	hdr.add_child(title)
-	hdr.add_child(btn_x)
-	vb.add_child(hdr)
-
-	var tab_row := HBoxContainer.new()
-	tab_row.add_theme_constant_override("separation", 10)
-	_diag_tab_trace = Button.new()
-	_diag_tab_trace.text = "Jejak Transisi & Status"
-	_diag_tab_trace.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_diag_tab_trace.custom_minimum_size = Vector2(0, 44)
-	_diag_tab_trace.focus_mode = Control.FOCUS_NONE
-	_diag_tab_trace.pressed.connect(func() -> void:
-		AudioManager.play_ui_click()
-		_diag_active_tab = "trace"
-		_refresh_diag_modal()
-	)
-	_diag_tab_godot = Button.new()
-	_diag_tab_godot.text = "Error Godot (godot.log)"
-	_diag_tab_godot.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_diag_tab_godot.custom_minimum_size = Vector2(0, 44)
-	_diag_tab_godot.focus_mode = Control.FOCUS_NONE
-	_diag_tab_godot.pressed.connect(func() -> void:
-		AudioManager.play_ui_click()
-		_diag_active_tab = "godot"
-		_refresh_diag_modal()
-	)
-	tab_row.add_child(_diag_tab_trace)
-	tab_row.add_child(_diag_tab_godot)
-	vb.add_child(tab_row)
-
-	_diag_text = TextEdit.new()
-	_diag_text.editable = false
-	_diag_text.wrap_mode = TextEdit.LINE_WRAPPING_BOUNDARY
-	_diag_text.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	_diag_text.add_theme_font_size_override("font_size", 15)
-	_diag_text.add_theme_color_override("font_readonly_color", Color(0.92, 0.96, 1.0, 1.0))
-	_diag_text.add_theme_color_override("background_color", Color(0.02, 0.03, 0.05, 0.96))
-	vb.add_child(_diag_text)
-
-	_diag_status_lbl = Label.new()
-	_diag_status_lbl.text = ""
-	_diag_status_lbl.add_theme_font_size_override("font_size", 14)
-	_diag_status_lbl.add_theme_color_override("font_color", COL_MINT)
-	vb.add_child(_diag_status_lbl)
-
-	var act_row := HBoxContainer.new()
-	act_row.add_theme_constant_override("separation", 12)
-	var btn_copy := Button.new()
-	btn_copy.text = "SALIN LOG"
-	btn_copy.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	btn_copy.custom_minimum_size = Vector2(0, 48)
-	btn_copy.focus_mode = Control.FOCUS_NONE
-	_style_btn(btn_copy, COL_MINT, Color(0.35, 0.98, 0.76, 0.95), COL_MINT_DARK, 10, 1, 14, 8)
-	btn_copy.pressed.connect(func() -> void:
-		AudioManager.play_ui_click()
-		DisplayServer.clipboard_set(_diag_text.text)
-		_diag_status_lbl.text = "Log disalin ke clipboard — silakan tempel untuk dianalisis."
-	)
-	var btn_refresh := Button.new()
-	btn_refresh.text = "SEGAR"
-	btn_refresh.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	btn_refresh.custom_minimum_size = Vector2(0, 48)
-	btn_refresh.focus_mode = Control.FOCUS_NONE
-	_style_btn(btn_refresh, Color(0.11, 0.15, 0.20, 0.95), COL_BORDER_SOFT, Color(0.94, 0.97, 1.0), 10, 1, 14, 8)
-	btn_refresh.pressed.connect(func() -> void:
-		AudioManager.play_ui_click()
-		_godot_log_has_err = DiagLog.godot_log_has_errors()
-		_refresh_diag_modal()
-		_update_diag_badge()
-		_diag_status_lbl.text = "Log diperbarui."
-	)
-	var btn_clear := Button.new()
-	btn_clear.text = "BERSIHKAN"
-	btn_clear.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	btn_clear.custom_minimum_size = Vector2(0, 48)
-	btn_clear.focus_mode = Control.FOCUS_NONE
-	_style_btn(btn_clear, Color(0.90, 0.28, 0.30, 0.20), Color(0.90, 0.28, 0.30, 0.45), Color(1.0, 0.84, 0.84), 10, 1, 14, 8)
-	btn_clear.pressed.connect(func() -> void:
-		AudioManager.play_ui_click()
-		DiagLog.clear()
-		_refresh_diag_modal()
-		_update_diag_badge()
-		_diag_status_lbl.text = "Jejak transisi dibersihkan."
-	)
-	var btn_retry := Button.new()
-	btn_retry.text = "UJI MASUK KOTA"
-	btn_retry.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	btn_retry.custom_minimum_size = Vector2(0, 48)
-	btn_retry.focus_mode = Control.FOCUS_NONE
-	_style_btn(btn_retry, Color(0.14, 0.22, 0.32, 0.95), Color(0.32, 0.65, 0.96, 0.65), Color(0.92, 0.97, 1.0), 10, 1, 14, 8)
-	btn_retry.pressed.connect(func() -> void:
-		AudioManager.play_ui_click()
-		_entering_world = false
-		_close_all_modals()
-		_on_play_world_pressed()
-	)
-	act_row.add_child(btn_copy)
-	act_row.add_child(btn_refresh)
-	act_row.add_child(btn_clear)
-	act_row.add_child(btn_retry)
-	vb.add_child(act_row)
-
-	add_child(_diag_modal)
-
-func _open_diag_modal(tab_name: String = "trace") -> void:
-	if _diag_modal == null:
-		return
-	_diag_active_tab = tab_name
-	_close_all_modals()
-	dim_overlay.visible = true
-	_diag_modal.visible = true
-	_diag_status_lbl.text = ""
-	_refresh_diag_modal()
-
-func _refresh_diag_modal() -> void:
-	if _diag_modal == null or _diag_text == null:
-		return
-	var trace_on := (_diag_active_tab == "trace")
-	_style_btn(
-		_diag_tab_trace,
-		Color(0.09, 0.91, 0.62, 0.18) if trace_on else Color(1, 1, 1, 0.05),
-		Color(0.09, 0.91, 0.62, 0.55) if trace_on else COL_BORDER_SOFT,
-		COL_MINT if trace_on else Color(0.75, 0.82, 0.88),
-		8, 1, 12, 6
-	)
-	_style_btn(
-		_diag_tab_godot,
-		Color(0.09, 0.91, 0.62, 0.18) if not trace_on else Color(1, 1, 1, 0.05),
-		Color(0.09, 0.91, 0.62, 0.55) if not trace_on else COL_BORDER_SOFT,
-		COL_MINT if not trace_on else Color(0.75, 0.82, 0.88),
-		8, 1, 12, 6
-	)
-	if trace_on:
-		var snap := DiagLog.build_lobby_snapshot(
-			GameManager,
-			NetworkManager,
-			UpdateManager,
-			_last_discovered_count,
-			_entering_world,
-			GameManager.WORLD_SCENE_PATH,
-			GameManager.LOADING_SCENE_PATH
-		)
-		_diag_text.text = "=== STATUS LOBI SAAT INI ===\n%s\n\n=== JEJAK TRANSISI ===\n%s" % [snap, DiagLog.get_lines_text()]
-	else:
-		_diag_text.text = DiagLog.read_godot_log_tail(100)
-
-func _update_diag_badge() -> void:
-	if _diag_dot == null:
-		return
-	var lvl := DiagLog.get_max_level()
-	if lvl == DiagLog.Level.ERROR or _godot_log_has_err:
-		_diag_dot.color = Color(0.98, 0.36, 0.36, 1.0)
-	elif lvl == DiagLog.Level.WARN:
-		_diag_dot.color = Color(0.98, 0.72, 0.22, 1.0)
-	else:
-		_diag_dot.color = COL_MINT

@@ -3,8 +3,6 @@ extends Node
 ## Pengelola state utama aplikasi, transisi scene, sesi akun lokal (pra-Phase 6),
 ## dan penanganan tombol Back native Android.
 
-const DiagLog := preload("res://scripts/core/diag_log.gd")
-
 signal profile_updated(profile: PlayerProfile)
 signal slots_updated(slots: Array, active_index: int)
 signal session_changed(is_logged_in: bool)
@@ -83,30 +81,27 @@ func _notification(what: int) -> void:
 func load_scene_async(target_path: String, custom_tip: String = "") -> bool:
 	var safe_path := target_path.strip_edges()
 	if safe_path.is_empty():
-		DiagLog.error("GameManager", "load_scene_async gagal: target_path kosong.")
+		push_error("GameManager: target_path kosong.")
 		return false
 	if not ResourceLoader.exists(safe_path):
-		DiagLog.error("GameManager", "Scene tidak ditemukan: '%s'." % safe_path)
+		push_error("GameManager: scene tidak ditemukan di '%s'." % safe_path)
 		return false
 	next_scene_path = safe_path
 	loading_tip_override = custom_tip
 	current_state = GameState.LOADING
 	var tree := get_tree()
 	if tree == null:
-		DiagLog.error("GameManager", "get_tree() bernilai null saat transisi ke '%s'." % safe_path)
 		current_state = GameState.MAIN_MENU
 		return false
 	tree.paused = false
-	DiagLog.info("GameManager", "Membuka loading screen menuju '%s'..." % safe_path)
 	var err := tree.change_scene_to_file(LOADING_SCENE_PATH)
 	if err != OK:
-		DiagLog.warn("GameManager", "change_scene_to_file(loading) gagal (err %d), coba langsung ke target." % err)
+		push_warning("GameManager: gagal membuka loading screen (%d), memuat scene langsung." % err)
 		var direct_err := tree.change_scene_to_file(safe_path)
 		if direct_err != OK:
-			DiagLog.error("GameManager", "Gagal membuka scene '%s' (err %d)." % [safe_path, direct_err])
+			push_error("GameManager: gagal membuka scene '%s' (err %d)." % [safe_path, direct_err])
 			current_state = GameState.MAIN_MENU
 			return false
-	DiagLog.info("GameManager", "Permintaan pindah ke loading screen OK.")
 	return true
 
 func login_as_guest() -> void:
@@ -682,12 +677,10 @@ func _load_last_session() -> void:
 	var manual_logout: bool = bool(cfg.get_value("session", "manual_logout", false)) if has_profile_cfg else false
 	var auto_login: bool = bool(cfg.get_value("session", "auto_login", false)) if has_profile_cfg else false
 	if manual_logout and not auto_login:
-		DiagLog.info("GameManager", "Auto-login dilewati (manual_logout=true).")
 		return
 
 	var last_user := _detect_saved_username(cfg)
 	if last_user.is_empty():
-		DiagLog.info("GameManager", "Tidak ada sesi tersimpan ditemukan.")
 		return
 
 	current_profile = PlayerProfile.new()
@@ -697,7 +690,6 @@ func _load_last_session() -> void:
 	_load_slots_for_user(last_user)
 	current_profile.is_admin = (last_user.to_lower() == ADMIN_USERNAME and not current_profile.is_guest)
 	is_logged_in = true
-	DiagLog.info("GameManager", "Sesi dipulihkan: user=%s, slots=%d, active=%d" % [last_user, character_slots.size(), active_slot_index])
 
 func _load_character_appearance_for_user(username: String) -> void:
 	if current_profile == null:

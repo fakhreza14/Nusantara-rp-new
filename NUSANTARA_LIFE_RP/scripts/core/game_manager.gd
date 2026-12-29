@@ -85,7 +85,17 @@ func load_scene_async(target_path: String, custom_tip: String = "") -> void:
 	next_scene_path = safe_path
 	loading_tip_override = custom_tip
 	current_state = GameState.LOADING
-	get_tree().change_scene_to_file(LOADING_SCENE_PATH)
+	var tree := get_tree()
+	if tree == null:
+		return
+	tree.paused = false
+	var err := tree.change_scene_to_file(LOADING_SCENE_PATH)
+	if err != OK:
+		push_warning("GameManager: gagal membuka loading screen (%d), memuat scene langsung." % err)
+		var direct_err := tree.change_scene_to_file(safe_path)
+		if direct_err != OK:
+			push_error("GameManager: gagal membuka scene '%s' (err %d)" % [safe_path, direct_err])
+			current_state = GameState.MAIN_MENU
 
 func login_as_guest() -> void:
 	current_profile = PlayerProfile.create_guest()

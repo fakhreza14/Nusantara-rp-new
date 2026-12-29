@@ -65,11 +65,19 @@ func _enter_target_scene() -> void:
 		_done = false
 		return
 	tree.paused = false
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 
 	if _target_scene == GameManager.WORLD_SCENE_PATH:
 		GameManager.current_state = GameManager.GameState.IN_WORLD
 	else:
 		GameManager.current_state = GameManager.GameState.MAIN_MENU
+
+	var packed: PackedScene = ResourceLoader.load(_target_scene, "PackedScene", ResourceLoader.CACHE_MODE_REUSE) as PackedScene
+	if packed != null:
+		var pk_err: Error = tree.change_scene_to_packed(packed)
+		if pk_err == OK:
+			return
+		push_warning("LoadingManager: change_scene_to_packed gagal (%d), mencoba change_scene_to_file..." % pk_err)
 
 	var ch_err: Error = tree.change_scene_to_file(_target_scene)
 	if ch_err != OK:

@@ -898,13 +898,13 @@ func _build_world_vehicles() -> void:
 
 	NusantaraDistrictHelper.add_vehicle_dealer(self, "DealerKendaraanNusantara", Vector3(204.0, 0.0, -80.5), 0.0, materials)
 
-	# Hanya kendaraan resmi yang dipertahankan: Polisi (2), Ambulan RS (1), & Dealer (2)
+	# Hanya kendaraan resmi yang dipertahankan: Polisi (2), Ambulan RS (1), & Dealer Sedan (1)
+	# Dealer_Sports (sports.glb 20 MB) dimuat deferred agar masuk ke dunia virtual cepat & anti-freeze di Android.
 	var spawns: Array = [
 		{"name": "PoliceCruiser_0", "type": NusantaraVehicleSpecs.VehicleType.SEDAN, "pos": Vector3(-20.5, 0.36, 4.0), "yaw": 0.0, "role": "police"},
 		{"name": "PoliceCruiser_1", "type": NusantaraVehicleSpecs.VehicleType.SUV, "pos": Vector3(-20.5, 0.36, 20.0), "yaw": 180.0, "role": "police"},
 		{"name": "Ambulance_RS", "type": NusantaraVehicleSpecs.VehicleType.MPV, "pos": Vector3(19.0, 0.36, 20.5), "yaw": 180.0, "role": "ambulance"},
 		{"name": "Dealer_Sedan", "type": NusantaraVehicleSpecs.VehicleType.SEDAN, "pos": Vector3(199.0, 0.36, -77.5), "yaw": 0.0, "role": "dealer"},
-		{"name": "Dealer_Sports", "type": NusantaraVehicleSpecs.VehicleType.SPORTS, "pos": Vector3(209.0, 0.36, -77.5), "yaw": 0.0, "role": "dealer"},
 	]
 
 	for i in range(spawns.size()):
@@ -919,7 +919,7 @@ func _build_world_vehicles() -> void:
 		elif role == "ambulance":
 			veh.custom_color = Color(0.95, 0.96, 0.98)
 		elif role == "dealer":
-			veh.custom_color = Color(0.78, 0.12, 0.14) if v_type_id == NusantaraVehicleSpecs.VehicleType.SPORTS else Color(0.14, 0.38, 0.68)
+			veh.custom_color = Color(0.14, 0.38, 0.68)
 		veh.position = s["pos"]
 		veh.rotation_degrees = Vector3(0, float(s["yaw"]), 0)
 		veh.is_locked = true
@@ -930,6 +930,8 @@ func _build_world_vehicles() -> void:
 			_attach_police_lightbar(veh, v_type_id)
 		elif role == "ambulance":
 			_attach_ambulance_lightbar(veh, v_type_id)
+
+	call_deferred("_spawn_dealer_sports_deferred", garage)
 
 	# 9 Unit Bus Dinas di Terminal Bus Utama Nusantara (3 Halte Terminal × 3 Bus)
 	var stall_offsets: Array[float] = [-5.2, 0.0, 5.2]
@@ -1098,3 +1100,21 @@ func _attach_ambulance_lightbar(veh: NusantaraVehicle, v_type_id: int) -> void:
 	cross_v.position = Vector3(0.0, -0.45, -float(sp["body_length"]) * 0.5 - 0.02)
 	cross_v.material_override = red_mat
 	veh.add_child(cross_v)
+
+func _spawn_dealer_sports_deferred(garage: Node3D) -> void:
+	if not is_inside_tree():
+		return
+	await get_tree().process_frame
+	await get_tree().process_frame
+	if not is_inside_tree() or garage == null or not is_instance_valid(garage):
+		return
+	var veh: NusantaraVehicle = VEHICLE_SCENE.instantiate() as NusantaraVehicle
+	veh.name = "Dealer_Sports"
+	veh.vehicle_type = NusantaraVehicleSpecs.VehicleType.SPORTS
+	veh.custom_color = Color(0.78, 0.12, 0.14)
+	veh.position = Vector3(209.0, 0.36, -77.5)
+	veh.rotation_degrees = Vector3(0.0, 0.0, 0.0)
+	veh.is_locked = true
+	veh.owner_id = ""
+	garage.add_child(veh)
+	veh.set_locked(true)

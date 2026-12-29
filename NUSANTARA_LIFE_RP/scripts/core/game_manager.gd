@@ -460,11 +460,19 @@ func _load_slots_for_user(username: String) -> void:
 							p.username = username
 						WardrobeCatalog.ensure_default_owned(p)
 						character_slots.append(p)
+			elif parsed is Dictionary:
+				var p_single := PlayerProfile.new()
+				p_single.from_dict(parsed as Dictionary)
+				if p_single.username.is_empty():
+					p_single.username = username
+				WardrobeCatalog.ensure_default_owned(p_single)
+				character_slots.append(p_single)
 			active_slot_index = clampi(int(scfg.get_value(found_sec, "active_index", 0)), 0, maxi(0, character_slots.size() - 1))
 	if character_slots.is_empty():
 		if current_profile == null:
 			current_profile = PlayerProfile.new()
 			current_profile.username = username
+			_load_character_appearance_for_user(username)
 		WardrobeCatalog.ensure_default_owned(current_profile)
 		current_profile.slot_id = "slot_0"
 		character_slots = [current_profile]
@@ -472,19 +480,190 @@ func _load_slots_for_user(username: String) -> void:
 	else:
 		current_profile = character_slots[active_slot_index]
 
+func discover_all_saved_slots() -> Array[Dictionary]:
+	## Memindai seluruh karakter yang pernah tersimpan di perangkat (character_slots.cfg,
+	## player_profile.cfg, dan local_accounts.cfg) agar tabel slot lobi tidak pernah kosong
+	## bila karakter lama benar-benar ada di penyimpanan lokal.
+	var results: Array[Dictionary] = []
+	var seen_users: Dictionary = {}
+
+	var scfg := ConfigFile.new()
+	var has_slots := (scfg.load(SLOTS_SAVE_PATH) == OK)
+	var pcfg := ConfigFile.new()
+	var has_prof := (pcfg.load(PROFILE_SAVE_PATH) == OK)
+	var acfg := ConfigFile.new()
+	var has_acc := (acfg.load(ACCOUNTS_SAVE_PATH) == OK)
+
+	var last_user := str(pcfg.get_value("session", "last_username", "")).strip_edges().to_lower() if has_prof else ""
+
+	# 1. Prioritaskan semua karakter dari user://character_slots.cfg
+	if has_slots:
+		var slot_secs: Array = scfg.get_sections()
+		for sec_name: String in slot_secs:
+			if not sec_name.begins_with("slots_") or sec_name.length() <= 6:
+				continue
+			var uname := sec_name.substr(6).strip_edges()
+			if uname.is_empty():
+				continue
+			var raw_json := str(scfg.get_value(sec_name, "items_json", "[]"))
+			var parsed: Variant = JSON.parse_string(raw_json)
+			var arr: Array = []
+			if parsed is Array:
+				arr = parsed as Array
+			elif parsed is Dictionary:
+				arr = [parsed]
+			var active_idx := clampi(int(scfg.get_value(sec_name, "active_index", 0)), 0, maxi(0, arr.size() - 1))
+			var added_any := false
+			for si in range(arr.size()):
+				var entry: Variant = arr[si]
+				if not (entry is Dictionary):
+					continue
+				var prof := PlayerProfile.new()
+				prof.from_dict(entry as Dictionary)
+				if prof.username.is_empty():
+					prof.username = uname
+				WardrobeCatalog.ensure_default_owned(prof)
+				results.append({
+					"username": prof.username,
+					"slot_index": si,
+					"is_active_for_user": (si == active_idx),
+					"is_last_user": (prof.username.to_lower() == last_user),
+					"profile": prof,
+				})
+				added_any = true
+			if added_any:
+				seen_users[uname.to_lower()] = true
+
+	# 2. Tambah karakter legacy dari user://player_profile.cfg yang belum punya slots_*
+	if has_prof:
+		for sec_name: String in pcfg.get_sections():
+			if not sec_name.begins_with("profile_") or sec_name.length() <= 8:
+				continue
+			var uname := sec_name.substr(8).strip_edges()
+			if uname.is_empty() or seen_users.has(uname.to_lower()):
+				continue
+			var prof := PlayerProfile.new()
+			prof.username = uname
+			prof.account_id = str(pcfg.get_value(sec_name, "account_id", "ID_" + uname))
+			prof.character_name = str(pcfg.get_value(sec_name, "character_name", uname))
+			prof.gender = str(pcfg.get_value(sec_name, "gender", "Pria"))
+			prof.skin_tone_index = int(pcfg.get_value(sec_name, "skin_tone_index", 1))
+			prof.shirt_color_index = int(pcfg.get_value(sec_name, "shirt_color_index", 0))
+			prof.pants_color_index = int(pcfg.get_value(sec_name, "pants_color_index", 0))
+			prof.hair_style_index = int(pcfg.get_value(sec_name, "hair_style_index", 0))
+			prof.cash = int(pcfg.get_value(sec_name, "cash", 500000))
+			prof.bank_balance = int(pcfg.get_value(sec_name, "bank_balance", 2500000))
+			prof.job_title = str(pcfg.get_value(sec_name, "job_title", "Warga Baru"))
+			prof.level = int(pcfg.get_value(sec_name, "level", 1))
+			prof.is_guest = uname.to_lower().begins_with("tamu_")
+			prof.is_admin = (uname.to_lower() == ADMIN_USERNAME and bool(pcfg.get_value(sec_name, "is_admin", false)))
+			WardrobeCatalog.ensure_default_owned(prof)
+			seen_users[uname.to_lower()] = true
+			results.append({
+				"username": uname,
+				"slot_index": 0,
+				"is_active_for_user": true,
+				"is_last_user": (uname.to_lower() == last_user),
+				"profile": prof,
+			})
+
+	# 3. Jika belum ada slot/profile sama sekali, cek akun warga terdaftar di local_accounts.cfg
+	if results.is_empty() and has_acc:
+		for acc_name: String in acfg.get_sections():
+			if acc_name.to_lower() == ADMIN_USERNAME:
+				continue
+			var prof := PlayerProfile.new()
+			prof.username = acc_name
+			prof.account_id = str(acfg.get_value(acc_name, "account_id", "ID_" + acc_name))
+			prof.character_name = str(acfg.get_value(acc_name, "character_name", acc_name))
+			prof.is_guest = false
+			prof.is_admin = false
+			WardrobeCatalog.ensure_default_owned(prof)
+			results.append({
+				"username": acc_name,
+				"slot_index": 0,
+				"is_active_for_user": true,
+				"is_last_user": (acc_name.to_lower() == last_user),
+				"profile": prof,
+			})
+
+	# Urutkan: karakter dari last_username di depan, lalu akun terdaftar, lalu guest
+	results.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		var a_last := bool(a.get("is_last_user", false))
+		var b_last := bool(b.get("is_last_user", false))
+		if a_last != b_last:
+			return a_last
+		var pa := a.get("profile") as PlayerProfile
+		var pb := b.get("profile") as PlayerProfile
+		var a_guest := pa.is_guest if pa != null else true
+		var b_guest := pb.is_guest if pb != null else true
+		if a_guest != b_guest:
+			return not a_guest
+		return int(a.get("slot_index", 0)) < int(b.get("slot_index", 0))
+	)
+	return results
+
+func activate_discovered_character(entry: Dictionary) -> bool:
+	var uname := str(entry.get("username", "")).strip_edges()
+	var slot_idx := int(entry.get("slot_index", 0))
+	if uname.is_empty():
+		return false
+	var pcfg := ConfigFile.new()
+	var has_p := (pcfg.load(PROFILE_SAVE_PATH) == OK)
+	current_profile = PlayerProfile.new()
+	current_profile.username = uname
+	current_profile.is_guest = uname.to_lower().begins_with("tamu_")
+	if has_p and str(pcfg.get_value("session", "last_username", "")).to_lower() == uname.to_lower():
+		current_profile.is_guest = bool(pcfg.get_value("session", "is_guest", current_profile.is_guest))
+	_load_character_appearance_for_user(uname)
+	_load_slots_for_user(uname)
+	if slot_idx >= 0 and slot_idx < character_slots.size():
+		active_slot_index = slot_idx
+		current_profile = character_slots[slot_idx]
+	current_profile.is_admin = (uname.to_lower() == ADMIN_USERNAME and not current_profile.is_guest)
+	is_logged_in = true
+	save_profile()
+	emit_signal("session_changed", true)
+	emit_signal("slots_updated", character_slots, active_slot_index)
+	emit_signal("profile_updated", current_profile)
+	return true
+
 func _detect_saved_username(pcfg: ConfigFile) -> String:
 	var last_user := str(pcfg.get_value("session", "last_username", "")).strip_edges()
-	if not last_user.is_empty():
-		return last_user
 	var scfg := ConfigFile.new()
-	if scfg.load(SLOTS_SAVE_PATH) == OK:
+	var has_slots := (scfg.load(SLOTS_SAVE_PATH) == OK)
+	if not last_user.is_empty():
+		var has_last_slot := has_slots and not _find_section_case_insensitive(scfg, "slots_" + last_user).is_empty()
+		var has_last_prof := not _find_section_case_insensitive(pcfg, "profile_" + last_user).is_empty()
+		if has_last_slot or has_last_prof:
+			return last_user
+	# Prioritaskan akun non-guest yang punya slot karakter
+	if has_slots:
+		var first_slot_user := ""
 		for sec_name: String in scfg.get_sections():
 			if sec_name.begins_with("slots_") and sec_name.length() > 6:
-				return sec_name.substr(6)
+				var u := sec_name.substr(6).strip_edges()
+				if u.is_empty():
+					continue
+				if first_slot_user.is_empty():
+					first_slot_user = u
+				if not u.to_lower().begins_with("tamu_"):
+					return u
+		if not first_slot_user.is_empty():
+			return first_slot_user
+	var first_prof_user := ""
 	for sec_name: String in pcfg.get_sections():
 		if sec_name.begins_with("profile_") and sec_name.length() > 8:
-			return sec_name.substr(8)
-	return ""
+			var u := sec_name.substr(8).strip_edges()
+			if u.is_empty():
+				continue
+			if first_prof_user.is_empty():
+				first_prof_user = u
+			if not u.to_lower().begins_with("tamu_"):
+				return u
+	if not first_prof_user.is_empty():
+		return first_prof_user
+	return last_user
 
 func _load_last_session() -> void:
 	var cfg := ConfigFile.new()
@@ -504,7 +683,7 @@ func _load_last_session() -> void:
 
 	current_profile = PlayerProfile.new()
 	current_profile.username = last_user
-	current_profile.is_guest = bool(cfg.get_value("session", "is_guest", true)) if has_profile_cfg else false
+	current_profile.is_guest = bool(cfg.get_value("session", "is_guest", last_user.to_lower().begins_with("tamu_"))) if has_profile_cfg else last_user.to_lower().begins_with("tamu_")
 	_load_character_appearance_for_user(last_user)
 	_load_slots_for_user(last_user)
 	current_profile.is_admin = (last_user.to_lower() == ADMIN_USERNAME and not current_profile.is_guest)

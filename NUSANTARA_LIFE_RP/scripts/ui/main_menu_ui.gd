@@ -99,7 +99,11 @@ func _ready() -> void:
 	_refresh_hud()
 
 	if not GameManager.is_logged_in:
-		_open_modal(login_panel)
+		var discovered := GameManager.discover_all_saved_slots()
+		if discovered.is_empty():
+			_open_modal(login_panel)
+		else:
+			hint_lbl.text = "Ketuk kartu karakter Anda untuk langsung masuk!"
 
 func _make_style(bg: Color, border: Color, radius: int = 10, border_w: int = 1, pad_l: int = 12, pad_r: int = 12, pad_t: int = 6, pad_b: int = 6) -> StyleBoxFlat:
 	var sb := StyleBoxFlat.new()
@@ -314,12 +318,16 @@ func _refresh_hud() -> void:
 	var srv_short := srv_name.split("•")[0].strip_edges()
 	server_value_lbl.text = srv_short
 
-	var slots: Array[PlayerProfile] = GameManager.get_character_slots()
+	var logged_in_ready := (GameManager.is_logged_in and GameManager.current_profile != null)
+	var slots: Array[PlayerProfile] = GameManager.get_character_slots() if logged_in_ready else []
+	var discovered_entries: Array[Dictionary] = []
+	if not logged_in_ready:
+		discovered_entries = GameManager.discover_all_saved_slots()
+	var shown_count := slots.size() if logged_in_ready else discovered_entries.size()
 	var max_slots := WardrobeCatalog.MAX_CHARACTER_SLOTS
-	slot_count_lbl.text = "%d / %d SLOTS" % [slots.size(), max_slots]
+	slot_count_lbl.text = "%d / %d SLOTS" % [shown_count, max_slots]
 
 	var net_ok := NetworkManager.is_online_ready()
-	var logged_in_ready := (GameManager.is_logged_in and GameManager.current_profile != null)
 	# Sembunyikan tombol login akun setelah login pertama berhasil
 	account_btn.visible = not logged_in_ready
 
@@ -348,6 +356,29 @@ func _refresh_hud() -> void:
 			btn_play_world.text = "▶ Masuk sbg " + short_name
 			btn_play_world.disabled = false
 		hint_lbl.text = "Ketuk 2x kartu untuk masuk cepat" if net_ok else "Menghubungkan ke server online..."
+	elif not discovered_entries.is_empty():
+		var preview_p := discovered_entries[0].get("profile") as PlayerProfile
+		if preview_p != null:
+			char_name_lbl.text = preview_p.character_name
+			job_tag_lbl.text = preview_p.job_title
+			gender_tag_lbl.text = preview_p.gender
+			level_lbl.text = "Lv.%d" % preview_p.level
+			cash_lbl.text = GameManager.format_rupiah(preview_p.cash)
+			bank_lbl.text = GameManager.format_rupiah(preview_p.bank_balance)
+			job_value_lbl.text = preview_p.job_title
+			var init_p := preview_p.character_name.strip_edges().substr(0, 1).to_upper()
+			avatar_initial_lbl.text = init_p if not init_p.is_empty() else "W"
+			var sc_p: Color = WardrobeCatalog.get_color(WardrobeCatalog.SHIRT_COLORS, preview_p.shirt_color_index)
+			avatar_badge.add_theme_stylebox_override("panel", _make_style(sc_p.darkened(0.22), COL_MINT, 999, 2, 0, 0, 0, 0))
+			var sn := preview_p.character_name.split(" ")[0]
+			if sn.length() > 12:
+				sn = sn.substr(0, 10) + "…"
+			if not _entering_world:
+				btn_play_world.text = "▶ Masuk sbg " + sn
+				btn_play_world.disabled = false
+		account_type_lbl.text = "Tersimpan • Pilih" if net_ok else "Menghubungkan..."
+		spawn_value_lbl.text = "Taman Kota"
+		hint_lbl.text = "Karakter ditemukan! Ketuk kartu atau tekan Masuk"
 	else:
 		char_name_lbl.text = "Belum Masuk"
 		job_tag_lbl.text = "Tamu"
@@ -365,7 +396,7 @@ func _refresh_hud() -> void:
 			btn_play_world.disabled = false
 		hint_lbl.text = "Pilih Login atau Guest untuk bermain"
 
-	_rebuild_slot_cards(slots, max_slots)
+	_rebuild_slot_cards(slots, max_slots, discovered_entries)
 	_refresh_asset_list()
 
 func _refresh_asset_list() -> void:
@@ -431,113 +462,160 @@ func _add_asset_row(title: String, sub: String) -> void:
 	card.add_child(row)
 	asset_list.add_child(card)
 
-func _rebuild_slot_cards(slots: Array[PlayerProfile], max_slots: int) -> void:
+func _clear_slots_row() -> void:
 	for ch: Node in slots_row.get_children():
+		slots_row.remove_child(ch)
 		ch.queue_free()
 
-	for i in range(slots.size()):
-		var prof := slots[i]
-		var is_active := (GameManager.current_profile != null and i == GameManager.active_slot_index)
-		var slot_btn := Button.new()
-		slot_btn.custom_minimum_size = Vector2(304, 88)
-		slot_btn.focus_mode = Control.FOCUS_NONE
-		var bg := Color(0.09, 0.91, 0.62, 0.16) if is_active else Color(1, 1, 1, 0.06)
-		var brd := Color(0.09, 0.91, 0.62, 0.85) if is_active else Color(1, 1, 1, 0.12)
-		_style_btn(slot_btn, bg, brd, Color(0.95, 0.98, 1.0), 12, 2 if is_active else 1, 0, 0)
+func _make_slot_card(prof: PlayerProfile, is_active: bool, on_tap: Callable) -> Control:
+	var card := PanelContainer.new()
+	card.custom_minimum_size = Vector2(304, 88)
+	card.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	var bg := Color(0.09, 0.91, 0.62, 0.16) if is_active else Color(1, 1, 1, 0.06)
+	var brd := Color(0.09, 0.91, 0.62, 0.88) if is_active else Color(1, 1, 1, 0.14)
+	card.add_theme_stylebox_override("panel", _make_style(bg, brd, 12, 2 if is_active else 1, 0, 0, 0, 0))
 
-		var row := HBoxContainer.new()
-		row.set_anchors_preset(Control.PRESET_FULL_RECT)
-		row.offset_left = 14
-		row.offset_right = -14
-		row.offset_top = 10
-		row.offset_bottom = -10
-		row.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		row.add_theme_constant_override("separation", 12)
+	var pad := MarginContainer.new()
+	pad.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	pad.add_theme_constant_override("margin_left", 14)
+	pad.add_theme_constant_override("margin_right", 14)
+	pad.add_theme_constant_override("margin_top", 10)
+	pad.add_theme_constant_override("margin_bottom", 10)
 
-		var av := PanelContainer.new()
-		av.custom_minimum_size = Vector2(48, 48)
-		av.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		av.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		var shirt_c: Color = WardrobeCatalog.get_color(WardrobeCatalog.SHIRT_COLORS, prof.shirt_color_index)
-		av.add_theme_stylebox_override("panel", _make_style(shirt_c.darkened(0.22), COL_MINT if is_active else COL_BORDER_SOFT, 999, 2 if is_active else 1, 0, 0, 0, 0))
-		var av_lbl := Label.new()
-		var init_c := prof.character_name.strip_edges().substr(0, 1).to_upper()
-		av_lbl.text = init_c if not init_c.is_empty() else "W"
-		av_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		av_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-		av_lbl.add_theme_font_size_override("font_size", 20)
-		av_lbl.add_theme_color_override("font_color", Color(0.98, 0.99, 1.0))
-		av_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		av.add_child(av_lbl)
-		row.add_child(av)
+	var row := HBoxContainer.new()
+	row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.add_theme_constant_override("separation", 12)
 
-		var col := VBoxContainer.new()
-		col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		col.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		col.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		col.add_theme_constant_override("separation", 2)
+	var av := PanelContainer.new()
+	av.custom_minimum_size = Vector2(48, 48)
+	av.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	av.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var shirt_c: Color = WardrobeCatalog.get_color(WardrobeCatalog.SHIRT_COLORS, prof.shirt_color_index)
+	av.add_theme_stylebox_override("panel", _make_style(shirt_c.darkened(0.22), COL_MINT if is_active else COL_BORDER_SOFT, 999, 2 if is_active else 1, 0, 0, 0, 0))
+	var av_lbl := Label.new()
+	var init_c := prof.character_name.strip_edges().substr(0, 1).to_upper()
+	av_lbl.text = init_c if not init_c.is_empty() else "W"
+	av_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	av_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	av_lbl.add_theme_font_size_override("font_size", 20)
+	av_lbl.add_theme_color_override("font_color", Color(0.98, 0.99, 1.0))
+	av_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	av.add_child(av_lbl)
+	row.add_child(av)
 
-		var top_r := HBoxContainer.new()
-		top_r.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		var nm_lbl := Label.new()
-		nm_lbl.text = prof.character_name
-		nm_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		nm_lbl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-		nm_lbl.add_theme_font_size_override("font_size", 16)
-		nm_lbl.add_theme_color_override("font_color", Color(0.97, 0.99, 1.0))
-		nm_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		var lv_l := Label.new()
-		lv_l.text = "Lv.%d" % prof.level
-		lv_l.add_theme_font_size_override("font_size", 13)
-		lv_l.add_theme_color_override("font_color", COL_MINT)
-		lv_l.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		top_r.add_child(nm_lbl)
-		top_r.add_child(lv_l)
+	var col := VBoxContainer.new()
+	col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	col.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	col.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	col.add_theme_constant_override("separation", 2)
 
-		var jb_lbl := Label.new()
-		jb_lbl.text = prof.job_title
-		jb_lbl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-		jb_lbl.add_theme_font_size_override("font_size", 13)
-		jb_lbl.add_theme_color_override("font_color", Color(0.68, 0.75, 0.81))
-		jb_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var top_r := HBoxContainer.new()
+	top_r.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var nm_lbl := Label.new()
+	nm_lbl.text = prof.character_name
+	nm_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	nm_lbl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	nm_lbl.add_theme_font_size_override("font_size", 16)
+	nm_lbl.add_theme_color_override("font_color", Color(0.97, 0.99, 1.0))
+	nm_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var lv_l := Label.new()
+	lv_l.text = "Lv.%d" % prof.level
+	lv_l.add_theme_font_size_override("font_size", 13)
+	lv_l.add_theme_color_override("font_color", COL_MINT)
+	lv_l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	top_r.add_child(nm_lbl)
+	top_r.add_child(lv_l)
 
-		var mn_lbl := Label.new()
-		mn_lbl.text = "%s • %s" % [GameManager.format_rupiah(prof.cash), GameManager.format_rupiah(prof.bank_balance)]
-		mn_lbl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-		mn_lbl.add_theme_font_size_override("font_size", 12)
-		mn_lbl.add_theme_color_override("font_color", Color(0.32, 0.92, 0.67) if is_active else Color(0.58, 0.66, 0.72))
-		mn_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var jb_lbl := Label.new()
+	jb_lbl.text = prof.job_title
+	jb_lbl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	jb_lbl.add_theme_font_size_override("font_size", 13)
+	jb_lbl.add_theme_color_override("font_color", Color(0.70, 0.77, 0.83))
+	jb_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 
-		col.add_child(top_r)
-		col.add_child(jb_lbl)
-		col.add_child(mn_lbl)
-		row.add_child(col)
-		slot_btn.add_child(row)
+	var mn_lbl := Label.new()
+	mn_lbl.text = "%s • %s" % [GameManager.format_rupiah(prof.cash), GameManager.format_rupiah(prof.bank_balance)]
+	mn_lbl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	mn_lbl.add_theme_font_size_override("font_size", 12)
+	mn_lbl.add_theme_color_override("font_color", Color(0.32, 0.92, 0.67) if is_active else Color(0.60, 0.68, 0.74))
+	mn_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 
-		var idx_cap := i
-		slot_btn.pressed.connect(func() -> void:
-			AudioManager.play_ui_click()
-			var now := Time.get_ticks_msec()
-			var is_double := (_last_slot_tap_idx == idx_cap and (now - _last_slot_tap_msec) <= 380)
-			_last_slot_tap_idx = idx_cap
-			_last_slot_tap_msec = now
-			GameManager.switch_character_slot(idx_cap)
-			if is_double:
-				call_deferred("_on_play_world_pressed")
-		)
-		slots_row.add_child(slot_btn)
+	col.add_child(top_r)
+	col.add_child(jb_lbl)
+	col.add_child(mn_lbl)
+	row.add_child(col)
+	pad.add_child(row)
+	card.add_child(pad)
 
-	if slots.size() < max_slots:
-		var create_btn := Button.new()
-		create_btn.custom_minimum_size = Vector2(246, 88)
-		create_btn.focus_mode = Control.FOCUS_NONE
-		_style_btn(create_btn, Color(1, 1, 1, 0.04), Color(1, 1, 1, 0.16), Color(0.90, 0.95, 0.99), 12, 1, 0, 0)
+	var hit := Button.new()
+	hit.flat = true
+	hit.focus_mode = Control.FOCUS_NONE
+	hit.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	hit.add_theme_stylebox_override("normal", StyleBoxEmpty.new())
+	hit.add_theme_stylebox_override("hover", _make_style(Color(1, 1, 1, 0.05), Color(0, 0, 0, 0), 12, 0, 0, 0, 0, 0))
+	hit.add_theme_stylebox_override("pressed", _make_style(Color(0.09, 0.91, 0.62, 0.14), Color(0, 0, 0, 0), 12, 0, 0, 0, 0, 0))
+	hit.pressed.connect(on_tap)
+	card.add_child(hit)
+	return card
+
+func _rebuild_slot_cards(slots: Array[PlayerProfile], max_slots: int, discovered_entries: Array[Dictionary] = []) -> void:
+	_clear_slots_row()
+	var shown_slots := 0
+
+	if not slots.is_empty():
+		shown_slots = slots.size()
+		for i in range(slots.size()):
+			var prof := slots[i]
+			var is_active := (GameManager.current_profile != null and i == GameManager.active_slot_index)
+			var idx_cap := i
+			var card := _make_slot_card(prof, is_active, func() -> void:
+				AudioManager.play_ui_click()
+				var now := Time.get_ticks_msec()
+				var is_double := (_last_slot_tap_idx == idx_cap and (now - _last_slot_tap_msec) <= 380)
+				_last_slot_tap_idx = idx_cap
+				_last_slot_tap_msec = now
+				GameManager.switch_character_slot(idx_cap)
+				if is_double:
+					call_deferred("_on_play_world_pressed")
+			)
+			slots_row.add_child(card)
+	elif not discovered_entries.is_empty():
+		shown_slots = discovered_entries.size()
+		for i in range(discovered_entries.size()):
+			var entry: Dictionary = discovered_entries[i]
+			var prof := entry.get("profile") as PlayerProfile
+			if prof == null:
+				continue
+			var entry_cap := entry
+			var idx_cap := i
+			var card := _make_slot_card(prof, i == 0, func() -> void:
+				AudioManager.play_ui_click()
+				var now := Time.get_ticks_msec()
+				var is_double := (_last_slot_tap_idx == idx_cap and (now - _last_slot_tap_msec) <= 380)
+				_last_slot_tap_idx = idx_cap
+				_last_slot_tap_msec = now
+				GameManager.activate_discovered_character(entry_cap)
+				if is_double:
+					call_deferred("_on_play_world_pressed")
+			)
+			slots_row.add_child(card)
+
+	if shown_slots < max_slots:
+		var create_card := PanelContainer.new()
+		create_card.custom_minimum_size = Vector2(246, 88)
+		create_card.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		create_card.add_theme_stylebox_override("panel", _make_style(Color(1, 1, 1, 0.04), Color(1, 1, 1, 0.16), 12, 1, 0, 0, 0, 0))
+		var cpad := MarginContainer.new()
+		cpad.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		cpad.add_theme_constant_override("margin_left", 14)
+		cpad.add_theme_constant_override("margin_right", 14)
+		cpad.add_theme_constant_override("margin_top", 10)
+		cpad.add_theme_constant_override("margin_bottom", 10)
 		var crow := HBoxContainer.new()
-		crow.set_anchors_preset(Control.PRESET_FULL_RECT)
-		crow.offset_left = 14
-		crow.offset_right = -14
-		crow.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		crow.alignment = BoxContainer.ALIGNMENT_CENTER
+		crow.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		crow.add_theme_constant_override("separation", 10)
 		var plus_l := Label.new()
 		plus_l.text = "+"
@@ -553,7 +631,7 @@ func _rebuild_slot_cards(slots: Array[PlayerProfile], max_slots: int) -> void:
 		ct.add_theme_color_override("font_color", Color(0.93, 0.96, 0.99))
 		ct.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		var cs := Label.new()
-		cs.text = "Slot %d dari %d" % [slots.size() + 1, max_slots]
+		cs.text = "Slot %d dari %d" % [shown_slots + 1, max_slots]
 		cs.add_theme_font_size_override("font_size", 13)
 		cs.add_theme_color_override("font_color", Color(0.60, 0.68, 0.76))
 		cs.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -561,12 +639,22 @@ func _rebuild_slot_cards(slots: Array[PlayerProfile], max_slots: int) -> void:
 		cv.add_child(cs)
 		crow.add_child(plus_l)
 		crow.add_child(cv)
-		create_btn.add_child(crow)
-		create_btn.pressed.connect(func() -> void:
+		cpad.add_child(crow)
+		create_card.add_child(cpad)
+
+		var create_hit := Button.new()
+		create_hit.flat = true
+		create_hit.focus_mode = Control.FOCUS_NONE
+		create_hit.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+		create_hit.add_theme_stylebox_override("normal", StyleBoxEmpty.new())
+		create_hit.add_theme_stylebox_override("hover", _make_style(Color(1, 1, 1, 0.05), Color(0, 0, 0, 0), 12, 0, 0, 0, 0, 0))
+		create_hit.add_theme_stylebox_override("pressed", _make_style(Color(0.09, 0.91, 0.62, 0.14), Color(0, 0, 0, 0), 12, 0, 0, 0, 0, 0))
+		create_hit.pressed.connect(func() -> void:
 			AudioManager.play_ui_click()
 			_open_modal(character_panel)
 		)
-		slots_row.add_child(create_btn)
+		create_card.add_child(create_hit)
+		slots_row.add_child(create_card)
 
 func _open_modal(target: Control) -> void:
 	_close_all_modals()
@@ -595,9 +683,13 @@ func _on_play_world_pressed() -> void:
 		NetworkManager.retry_reconnect_now()
 		return
 	if not GameManager.is_logged_in or GameManager.current_profile == null:
-		hint_lbl.text = "Masuk akun atau Guest terlebih dahulu."
-		_open_modal(login_panel)
-		return
+		var discovered := GameManager.discover_all_saved_slots()
+		if not discovered.is_empty():
+			GameManager.activate_discovered_character(discovered[0])
+		else:
+			hint_lbl.text = "Masuk akun atau Guest terlebih dahulu."
+			_open_modal(login_panel)
+			return
 
 	_close_all_modals()
 	_entering_world = true

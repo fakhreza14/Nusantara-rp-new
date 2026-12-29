@@ -78,16 +78,21 @@ func _notification(what: int) -> void:
 		save_profile()
 		get_tree().quit()
 
-func load_scene_async(target_path: String, custom_tip: String = "") -> void:
-	var safe_path := target_path
-	if safe_path.is_empty() or not ResourceLoader.exists(safe_path):
-		safe_path = MAIN_MENU_SCENE_PATH
+func load_scene_async(target_path: String, custom_tip: String = "") -> bool:
+	var safe_path := target_path.strip_edges()
+	if safe_path.is_empty():
+		push_error("GameManager: target_path kosong.")
+		return false
+	if not ResourceLoader.exists(safe_path):
+		push_error("GameManager: scene tidak ditemukan di '%s'." % safe_path)
+		return false
 	next_scene_path = safe_path
 	loading_tip_override = custom_tip
 	current_state = GameState.LOADING
 	var tree := get_tree()
 	if tree == null:
-		return
+		current_state = GameState.MAIN_MENU
+		return false
 	tree.paused = false
 	var err := tree.change_scene_to_file(LOADING_SCENE_PATH)
 	if err != OK:
@@ -96,6 +101,8 @@ func load_scene_async(target_path: String, custom_tip: String = "") -> void:
 		if direct_err != OK:
 			push_error("GameManager: gagal membuka scene '%s' (err %d)" % [safe_path, direct_err])
 			current_state = GameState.MAIN_MENU
+			return false
+	return true
 
 func login_as_guest() -> void:
 	current_profile = PlayerProfile.create_guest()

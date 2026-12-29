@@ -1,28 +1,28 @@
 extends Control
 
-## Controller Utama Lobi Pemilihan Karakter Bergaya City RP (Ultra-Ringan 2D).
-## Tanpa interior 3D kamar / tanpa cermin SubViewport kedua agar ringan 60 FPS di semua perangkat.
+## Controller Lobi Pemilihan Karakter bergaya City RP (Ultra-Ringan 2D).
+## Mengikuti tata letak referensi: pill minimalis di atas, kartu profil vertikal ramping di kiri,
+## serta dok slot karakter kompak di tengah bawah dengan tombol aksi hijau emerald.
 
 @onready var city_bg: TextureRect = $CityBgClip/CityBgTexture
 
 @onready var brand_pill: PanelContainer = $TopBar/TopHBox/BrandPill
-@onready var fps_pill: PanelContainer = $TopBar/TopHBox/FpsPill
-@onready var fps_label: Label = $TopBar/TopHBox/FpsPill/FpsLabel
+@onready var fps_label: Label = $TopBar/TopHBox/FpsLabel
 @onready var slot_count_pill: PanelContainer = $TopBar/TopHBox/SlotCountPill
 @onready var slot_count_lbl: Label = $TopBar/TopHBox/SlotCountPill/SlotCountHBox/SlotCountLabel
 @onready var camera_pill: PanelContainer = $TopBar/TopHBox/CameraPill
 @onready var cam_label: Label = $TopBar/TopHBox/CameraPill/CamHBox/CamLabel
 @onready var btn_cam_prev: Button = $TopBar/TopHBox/CameraPill/CamHBox/BtnCamPrev
 @onready var btn_cam_next: Button = $TopBar/TopHBox/CameraPill/CamHBox/BtnCamNext
-@onready var server_chip_btn: Button = $TopBar/TopHBox/ServerChipButton
-@onready var account_btn: Button = $TopBar/TopHBox/AccountButton
-@onready var btn_settings: Button = $TopBar/TopHBox/BtnSettings
 
 @onready var char_info_card: PanelContainer = $CharacterInfoCard
 @onready var avatar_badge: PanelContainer = $CharacterInfoCard/CardVBox/HeaderRow/AvatarBadge
 @onready var avatar_initial_lbl: Label = $CharacterInfoCard/CardVBox/HeaderRow/AvatarBadge/AvatarInitial
 @onready var char_name_lbl: Label = $CharacterInfoCard/CardVBox/HeaderRow/IdentityCol/CharNameLabel
-@onready var sub_meta_lbl: Label = $CharacterInfoCard/CardVBox/HeaderRow/IdentityCol/SubMetaLabel
+@onready var job_tag: PanelContainer = $CharacterInfoCard/CardVBox/HeaderRow/IdentityCol/TagRow/JobTag
+@onready var job_tag_lbl: Label = $CharacterInfoCard/CardVBox/HeaderRow/IdentityCol/TagRow/JobTag/JobTagLabel
+@onready var gender_tag: PanelContainer = $CharacterInfoCard/CardVBox/HeaderRow/IdentityCol/TagRow/GenderTag
+@onready var gender_tag_lbl: Label = $CharacterInfoCard/CardVBox/HeaderRow/IdentityCol/TagRow/GenderTag/GenderTagLabel
 @onready var level_pill: PanelContainer = $CharacterInfoCard/CardVBox/HeaderRow/LevelPill
 @onready var level_lbl: Label = $CharacterInfoCard/CardVBox/HeaderRow/LevelPill/LevelLabel
 @onready var cash_box: PanelContainer = $CharacterInfoCard/CardVBox/MoneyRow/CashBox
@@ -30,22 +30,25 @@ extends Control
 @onready var bank_box: PanelContainer = $CharacterInfoCard/CardVBox/MoneyRow/BankBox
 @onready var bank_lbl: Label = $CharacterInfoCard/CardVBox/MoneyRow/BankBox/BankVBox/BankLabel
 @onready var job_value_lbl: Label = $CharacterInfoCard/CardVBox/MetaGrid/JobCol/JobValue
-@onready var account_type_lbl: Label = $CharacterInfoCard/CardVBox/MetaGrid/SessionCol/AccountTypeLabel
 @onready var server_value_lbl: Label = $CharacterInfoCard/CardVBox/MetaGrid/ServerCol/ServerValue
+@onready var account_type_lbl: Label = $CharacterInfoCard/CardVBox/MetaGrid/SessionCol/AccountTypeLabel
 @onready var spawn_value_lbl: Label = $CharacterInfoCard/CardVBox/MetaGrid/SpawnCol/SpawnValue
 @onready var btn_tab_properties: Button = $CharacterInfoCard/CardVBox/TabRow/BtnTabProperties
 @onready var btn_tab_vehicles: Button = $CharacterInfoCard/CardVBox/TabRow/BtnTabVehicles
-@onready var asset_box: PanelContainer = $CharacterInfoCard/CardVBox/AssetBox
-@onready var asset_scroll: ScrollContainer = $CharacterInfoCard/CardVBox/AssetBox/AssetScroll
-@onready var asset_list: VBoxContainer = $CharacterInfoCard/CardVBox/AssetBox/AssetScroll/AssetList
+@onready var asset_scroll: ScrollContainer = $CharacterInfoCard/CardVBox/AssetScroll
+@onready var asset_list: VBoxContainer = $CharacterInfoCard/CardVBox/AssetScroll/AssetList
 
 @onready var bottom_dock: PanelContainer = $BottomDock
 @onready var slots_scroll: ScrollContainer = $BottomDock/DockVBox/SlotsScroll
 @onready var slots_row: HBoxContainer = $BottomDock/DockVBox/SlotsScroll/SlotsRow
-@onready var hint_lbl: Label = $BottomDock/DockVBox/ActionRow/HintLabel
+@onready var server_chip_btn: Button = $BottomDock/DockVBox/ActionRow/ServerChipButton
+@onready var account_btn: Button = $BottomDock/DockVBox/ActionRow/AccountButton
+@onready var btn_settings: Button = $BottomDock/DockVBox/ActionRow/BtnSettings
 @onready var btn_exit: Button = $BottomDock/DockVBox/ActionRow/BtnExit
+@onready var hint_lbl: Label = $BottomDock/DockVBox/ActionRow/HintLabel
 @onready var btn_character: Button = $BottomDock/DockVBox/ActionRow/BtnCharacter
 @onready var btn_play_world: Button = $BottomDock/DockVBox/ActionRow/BtnPlayWorld
+@onready var version_watermark: Label = $VersionWatermark
 
 @onready var dim_overlay: ColorRect = $DimOverlay
 @onready var login_panel: NusantaraLoginPanel = $LoginPanel
@@ -59,17 +62,18 @@ extends Control
 @onready var info_btn_confirm: Button = $InfoModal/Margin/VBox/BtnRow/BtnConfirm
 @onready var info_btn_cancel: Button = $InfoModal/Margin/VBox/BtnRow/BtnCancel
 
-const COL_GLASS_BG := Color(0.05, 0.08, 0.12, 0.80)
-const COL_GLASS_DARK := Color(0.03, 0.05, 0.08, 0.86)
-const COL_GLASS_BORDER := Color(0.45, 0.58, 0.68, 0.28)
-const COL_MINT := Color(0.0627451, 0.85098, 0.584314, 1.0)
-const COL_MINT_DARK := Color(0.02, 0.16, 0.11, 1.0)
-const COL_INSET_BG := Color(0.08, 0.12, 0.17, 0.72)
+const COL_GLASS_PILL := Color(0.05, 0.07, 0.10, 0.72)
+const COL_GLASS_CARD := Color(0.05, 0.07, 0.10, 0.78)
+const COL_GLASS_DOCK := Color(0.05, 0.07, 0.10, 0.84)
+const COL_BORDER_SOFT := Color(1.0, 1.0, 1.0, 0.12)
+const COL_INSET_BG := Color(0.10, 0.13, 0.17, 0.62)
+const COL_MINT := Color(0.09, 0.91, 0.62, 1.0)
+const COL_MINT_DARK := Color(0.02, 0.14, 0.10, 1.0)
 
 const CAMERA_PRESETS: Array[Dictionary] = [
-	{"name": "Alun-Alun Kota", "offset": Vector2(28.0, 6.0)},
-	{"name": "Jalan Protokol", "offset": Vector2(-58.0, -8.0)},
-	{"name": "Panorama Skyline", "offset": Vector2(-8.0, 26.0)},
+	{"name": "Alun-Alun Kota", "offset": Vector2(30.0, 8.0)},
+	{"name": "Jalan Protokol", "offset": Vector2(-64.0, -6.0)},
+	{"name": "Panorama Skyline", "offset": Vector2(-10.0, 28.0)},
 ]
 
 var _pending_exit: bool = false
@@ -77,8 +81,10 @@ var _entering_world: bool = false
 var _active_asset_tab: String = "properties"
 var _cam_preset_idx: int = 0
 var _drift_time: float = 0.0
-var _current_bg_offset: Vector2 = Vector2(28.0, 6.0)
+var _current_bg_offset: Vector2 = Vector2(30.0, 8.0)
 var _last_fps_shown: int = -1
+var _last_slot_tap_idx: int = -1
+var _last_slot_tap_msec: int = 0
 
 func _ready() -> void:
 	GameManager.current_state = GameManager.GameState.MAIN_MENU
@@ -87,6 +93,7 @@ func _ready() -> void:
 	_connect_signals()
 	TouchScrollHelper.attach(asset_scroll, false)
 	TouchScrollHelper.attach(slots_scroll, true)
+	version_watermark.text = "Nusantara Life RP • %s" % UpdateManager.get_version_label()
 	_close_all_modals()
 	_update_camera_label()
 	_refresh_hud()
@@ -94,23 +101,23 @@ func _ready() -> void:
 	if not GameManager.is_logged_in:
 		_open_modal(login_panel)
 
-func _make_glass_style(bg: Color, border: Color, radius: int = 14, border_w: int = 1, pad_h: int = 14, pad_v: int = 10) -> StyleBoxFlat:
+func _make_style(bg: Color, border: Color, radius: int = 10, border_w: int = 1, pad_l: int = 12, pad_r: int = 12, pad_t: int = 6, pad_b: int = 6) -> StyleBoxFlat:
 	var sb := StyleBoxFlat.new()
 	sb.bg_color = bg
 	sb.border_color = border
 	sb.set_border_width_all(border_w)
 	sb.set_corner_radius_all(radius)
-	sb.content_margin_left = pad_h
-	sb.content_margin_right = pad_h
-	sb.content_margin_top = pad_v
-	sb.content_margin_bottom = pad_v
+	sb.content_margin_left = pad_l
+	sb.content_margin_right = pad_r
+	sb.content_margin_top = pad_t
+	sb.content_margin_bottom = pad_b
 	return sb
 
-func _style_flat_button(btn: Button, bg: Color, border: Color, fg: Color, radius: int = 10, border_w: int = 1) -> void:
-	var n := _make_glass_style(bg, border, radius, border_w, 14, 7)
-	var h := _make_glass_style(bg.lightened(0.10), border.lightened(0.18), radius, border_w, 14, 7)
-	var p := _make_glass_style(bg.darkened(0.10), border, radius, border_w, 14, 7)
-	var d := _make_glass_style(Color(bg.r, bg.g, bg.b, 0.45), Color(border.r, border.g, border.b, 0.25), radius, border_w, 14, 7)
+func _style_btn(btn: Button, bg: Color, border: Color, fg: Color, radius: int = 8, border_w: int = 1, pad_h: int = 10, pad_v: int = 5) -> void:
+	var n := _make_style(bg, border, radius, border_w, pad_h, pad_h, pad_v, pad_v)
+	var h := _make_style(bg.lightened(0.09), border.lightened(0.16), radius, border_w, pad_h, pad_h, pad_v, pad_v)
+	var p := _make_style(bg.darkened(0.09), border, radius, border_w, pad_h, pad_h, pad_v, pad_v)
+	var d := _make_style(Color(bg.r, bg.g, bg.b, 0.45), Color(border.r, border.g, border.b, 0.25), radius, border_w, pad_h, pad_h, pad_v, pad_v)
 	btn.add_theme_stylebox_override("normal", n)
 	btn.add_theme_stylebox_override("hover", h)
 	btn.add_theme_stylebox_override("pressed", p)
@@ -121,31 +128,31 @@ func _style_flat_button(btn: Button, bg: Color, border: Color, fg: Color, radius
 	btn.add_theme_color_override("font_disabled_color", Color(fg.r, fg.g, fg.b, 0.55))
 
 func _apply_styles() -> void:
-	brand_pill.add_theme_stylebox_override("panel", _make_glass_style(COL_GLASS_DARK, COL_GLASS_BORDER, 999, 1, 16, 8))
-	fps_pill.add_theme_stylebox_override("panel", _make_glass_style(COL_GLASS_DARK, Color(0.06, 0.85, 0.58, 0.35), 999, 1, 12, 8))
-	slot_count_pill.add_theme_stylebox_override("panel", _make_glass_style(COL_GLASS_DARK, COL_GLASS_BORDER, 999, 1, 14, 8))
-	camera_pill.add_theme_stylebox_override("panel", _make_glass_style(COL_GLASS_DARK, COL_GLASS_BORDER, 999, 1, 10, 5))
+	brand_pill.add_theme_stylebox_override("panel", _make_style(COL_GLASS_PILL, COL_BORDER_SOFT, 8, 1, 12, 12, 6, 6))
+	slot_count_pill.add_theme_stylebox_override("panel", _make_style(COL_GLASS_PILL, COL_BORDER_SOFT, 8, 1, 11, 11, 6, 6))
+	camera_pill.add_theme_stylebox_override("panel", _make_style(COL_GLASS_PILL, COL_BORDER_SOFT, 8, 1, 6, 6, 4, 4))
 
-	_style_flat_button(btn_cam_prev, Color(0.12, 0.16, 0.22, 0.80), COL_GLASS_BORDER, Color(0.92, 0.96, 1.0), 999, 1)
-	_style_flat_button(btn_cam_next, Color(0.12, 0.16, 0.22, 0.80), COL_GLASS_BORDER, Color(0.92, 0.96, 1.0), 999, 1)
-	_style_flat_button(server_chip_btn, COL_GLASS_DARK, COL_GLASS_BORDER, Color(0.92, 0.96, 0.99), 999, 1)
-	_style_flat_button(account_btn, COL_GLASS_DARK, COL_GLASS_BORDER, Color(0.92, 0.96, 0.99), 999, 1)
-	_style_flat_button(btn_settings, COL_GLASS_DARK, COL_GLASS_BORDER, Color(0.92, 0.96, 0.99), 999, 1)
+	_style_btn(btn_cam_prev, Color(1, 1, 1, 0.06), Color(1, 1, 1, 0.08), Color(0.90, 0.94, 0.97), 6, 1, 4, 1)
+	_style_btn(btn_cam_next, Color(1, 1, 1, 0.06), Color(1, 1, 1, 0.08), Color(0.90, 0.94, 0.97), 6, 1, 4, 1)
 
-	char_info_card.add_theme_stylebox_override("panel", _make_glass_style(COL_GLASS_BG, COL_GLASS_BORDER, 16, 1, 16, 16))
-	level_pill.add_theme_stylebox_override("panel", _make_glass_style(Color(0.06, 0.85, 0.58, 0.16), Color(0.06, 0.85, 0.58, 0.55), 999, 1, 10, 4))
-	cash_box.add_theme_stylebox_override("panel", _make_glass_style(COL_INSET_BG, Color(0.06, 0.85, 0.58, 0.25), 10, 1, 12, 9))
-	bank_box.add_theme_stylebox_override("panel", _make_glass_style(COL_INSET_BG, Color(0.42, 0.72, 1.0, 0.25), 10, 1, 12, 9))
-	asset_box.add_theme_stylebox_override("panel", _make_glass_style(Color(0.03, 0.05, 0.08, 0.56), COL_GLASS_BORDER, 10, 1, 10, 10))
+	char_info_card.add_theme_stylebox_override("panel", _make_style(COL_GLASS_CARD, COL_BORDER_SOFT, 14, 1, 15, 15, 15, 14))
+	job_tag.add_theme_stylebox_override("panel", _make_style(Color(1, 1, 1, 0.08), Color(1, 1, 1, 0.08), 5, 1, 6, 6, 2, 2))
+	gender_tag.add_theme_stylebox_override("panel", _make_style(Color(1, 1, 1, 0.06), Color(1, 1, 1, 0.08), 5, 1, 6, 6, 2, 2))
+	level_pill.add_theme_stylebox_override("panel", _make_style(Color(0.09, 0.91, 0.62, 0.14), Color(0.09, 0.91, 0.62, 0.42), 999, 1, 8, 8, 3, 3))
+	cash_box.add_theme_stylebox_override("panel", _make_style(COL_INSET_BG, Color(1, 1, 1, 0.07), 8, 1, 10, 10, 8, 8))
+	bank_box.add_theme_stylebox_override("panel", _make_style(COL_INSET_BG, Color(1, 1, 1, 0.07), 8, 1, 10, 10, 8, 8))
 
-	bottom_dock.add_theme_stylebox_override("panel", _make_glass_style(COL_GLASS_DARK, COL_GLASS_BORDER, 16, 1, 14, 12))
-	_style_flat_button(btn_exit, Color(0.24, 0.09, 0.11, 0.82), Color(0.90, 0.34, 0.36, 0.45), Color(1.0, 0.82, 0.82), 10, 1)
-	_style_flat_button(btn_character, Color(0.11, 0.16, 0.22, 0.90), COL_GLASS_BORDER, Color(0.92, 0.96, 0.99), 10, 1)
-	_style_flat_button(btn_play_world, COL_MINT, Color(0.35, 0.96, 0.75, 0.9), COL_MINT_DARK, 10, 1)
+	bottom_dock.add_theme_stylebox_override("panel", _make_style(COL_GLASS_DOCK, COL_BORDER_SOFT, 14, 1, 12, 12, 10, 9))
+	_style_btn(server_chip_btn, Color(1, 1, 1, 0.07), Color(1, 1, 1, 0.12), Color(0.84, 0.89, 0.93), 6, 1, 9, 4)
+	_style_btn(account_btn, Color(1, 1, 1, 0.07), Color(1, 1, 1, 0.12), Color(0.84, 0.89, 0.93), 6, 1, 9, 4)
+	_style_btn(btn_settings, Color(1, 1, 1, 0.07), Color(1, 1, 1, 0.12), Color(0.84, 0.89, 0.93), 6, 1, 9, 4)
+	_style_btn(btn_exit, Color(0.90, 0.28, 0.30, 0.16), Color(0.90, 0.28, 0.30, 0.35), Color(1.0, 0.78, 0.78), 6, 1, 9, 4)
+	_style_btn(btn_character, Color(0.11, 0.15, 0.20, 0.88), Color(1, 1, 1, 0.18), Color(0.92, 0.96, 0.99), 8, 1, 12, 6)
+	_style_btn(btn_play_world, COL_MINT, Color(0.35, 0.98, 0.76, 0.95), COL_MINT_DARK, 8, 1, 14, 6)
 
-	info_modal.add_theme_stylebox_override("panel", _make_glass_style(COL_GLASS_DARK, COL_MINT, 18, 2, 16, 16))
-	_style_flat_button(info_btn_confirm, COL_MINT, Color(0.35, 0.96, 0.75, 0.9), COL_MINT_DARK, 10, 1)
-	_style_flat_button(info_btn_cancel, Color(0.11, 0.16, 0.22, 0.90), COL_GLASS_BORDER, Color(0.92, 0.96, 0.99), 10, 1)
+	info_modal.add_theme_stylebox_override("panel", _make_style(COL_GLASS_DOCK, COL_MINT, 16, 2, 16, 16, 16, 16))
+	_style_btn(info_btn_confirm, COL_MINT, Color(0.35, 0.98, 0.76, 0.95), COL_MINT_DARK, 8, 1, 14, 8)
+	_style_btn(info_btn_cancel, Color(0.11, 0.15, 0.20, 0.88), COL_BORDER_SOFT, Color(0.92, 0.96, 0.99), 8, 1, 14, 8)
 
 	_refresh_asset_tab_styles()
 
@@ -233,7 +240,10 @@ func _connect_signals() -> void:
 	btn_play_world.pressed.connect(_on_play_world_pressed)
 	btn_exit.pressed.connect(_on_exit_pressed)
 
-	login_panel.closed.connect(_close_all_modals)
+	login_panel.closed.connect(func() -> void:
+		_close_all_modals()
+		_refresh_hud()
+	)
 	character_panel.closed.connect(func() -> void:
 		_close_all_modals()
 		_refresh_hud()
@@ -255,23 +265,21 @@ func _connect_signals() -> void:
 	)
 
 func _update_camera_label() -> void:
-	var preset: Dictionary = CAMERA_PRESETS[_cam_preset_idx]
-	cam_label.text = "KAMERA • " + str(preset["name"])
+	cam_label.text = str(CAMERA_PRESETS[_cam_preset_idx]["name"])
 
 func _process(delta: float) -> void:
-	# Pergerakan latar 2D ultra-ringan (tanpa 3D render pass sama sekali)
 	_drift_time += delta
 	if city_bg != null:
 		var target_off: Vector2 = CAMERA_PRESETS[_cam_preset_idx]["offset"] as Vector2
 		var sway := Vector2(sin(_drift_time * 0.16) * 14.0, cos(_drift_time * 0.12) * 6.0)
 		_current_bg_offset = _current_bg_offset.lerp(target_off + sway, clampf(delta * 2.2, 0.0, 1.0))
-		city_bg.offset_left = -80.0 + _current_bg_offset.x
-		city_bg.offset_right = 80.0 + _current_bg_offset.x
-		city_bg.offset_top = -45.0 + _current_bg_offset.y
-		city_bg.offset_bottom = 45.0 + _current_bg_offset.y
+		city_bg.offset_left = -90.0 + _current_bg_offset.x
+		city_bg.offset_right = 90.0 + _current_bg_offset.x
+		city_bg.offset_top = -50.0 + _current_bg_offset.y
+		city_bg.offset_bottom = 50.0 + _current_bg_offset.y
 
 	var show_fps := SettingsManager.show_fps_counter
-	fps_pill.visible = show_fps
+	fps_label.visible = show_fps
 	if show_fps:
 		var fps := Engine.get_frames_per_second()
 		if fps != _last_fps_shown:
@@ -280,75 +288,78 @@ func _process(delta: float) -> void:
 
 func _refresh_asset_tab_styles() -> void:
 	var prop_active := (_active_asset_tab == "properties")
-	_style_flat_button(
+	_style_btn(
 		btn_tab_properties,
-		Color(0.06, 0.85, 0.58, 0.22) if prop_active else COL_INSET_BG,
-		Color(0.06, 0.85, 0.58, 0.75) if prop_active else COL_GLASS_BORDER,
-		COL_MINT if prop_active else Color(0.80, 0.87, 0.92),
+		Color(0.09, 0.91, 0.62, 0.16) if prop_active else Color(1, 1, 1, 0.04),
+		Color(0.09, 0.91, 0.62, 0.45) if prop_active else Color(1, 1, 1, 0.08),
+		COL_MINT if prop_active else Color(0.68, 0.75, 0.80),
+		7,
+		1,
 		8,
-		1
+		4
 	)
-	_style_flat_button(
+	_style_btn(
 		btn_tab_vehicles,
-		Color(0.06, 0.85, 0.58, 0.22) if not prop_active else COL_INSET_BG,
-		Color(0.06, 0.85, 0.58, 0.75) if not prop_active else COL_GLASS_BORDER,
-		COL_MINT if not prop_active else Color(0.80, 0.87, 0.92),
+		Color(0.09, 0.91, 0.62, 0.16) if not prop_active else Color(1, 1, 1, 0.04),
+		Color(0.09, 0.91, 0.62, 0.45) if not prop_active else Color(1, 1, 1, 0.08),
+		COL_MINT if not prop_active else Color(0.68, 0.75, 0.80),
+		7,
+		1,
 		8,
-		1
+		4
 	)
 
 func _refresh_hud() -> void:
 	var srv_name := str(GameManager.selected_server.get("name", "ID-JKT-01 • Nusantara Alpha"))
 	var srv_short := srv_name.split("•")[0].strip_edges()
-	server_chip_btn.text = "SERVER: " + srv_short
 	server_value_lbl.text = srv_short
 
 	var slots: Array[PlayerProfile] = GameManager.get_character_slots()
 	var max_slots := WardrobeCatalog.MAX_CHARACTER_SLOTS
-	slot_count_lbl.text = "%d / %d SLOT" % [slots.size(), max_slots]
+	slot_count_lbl.text = "%d / %d SLOTS" % [slots.size(), max_slots]
 
 	var net_ok := NetworkManager.is_online_ready()
 	if GameManager.is_logged_in and GameManager.current_profile != null:
 		var p := GameManager.current_profile
-		account_btn.text = p.username
 		char_name_lbl.text = p.character_name
-		sub_meta_lbl.text = "%s • %s" % [p.job_title, p.gender]
-		level_lbl.text = "Lv. %d" % p.level
+		job_tag_lbl.text = p.job_title
+		gender_tag_lbl.text = p.gender
+		level_lbl.text = "Lv.%d" % p.level
 		cash_lbl.text = GameManager.format_rupiah(p.cash)
 		bank_lbl.text = GameManager.format_rupiah(p.bank_balance)
 		job_value_lbl.text = p.job_title
 		var role_tag := "Tamu" if p.is_guest else ("Admin" if p.is_admin else "Warga")
-		account_type_lbl.text = ("Online • %s" if net_ok else "Menghubungkan...") % role_tag
-		spawn_value_lbl.text = "Koordinat Terakhir" if GameManager.get_saved_checkpoint().get("valid", false) else "Taman Kota"
+		account_type_lbl.text = ("Online • %s" % role_tag) if net_ok else "Menghubungkan..."
+		spawn_value_lbl.text = "Koordinat Akhir" if GameManager.get_saved_checkpoint().get("valid", false) else "Taman Kota"
 
 		var initial := p.character_name.strip_edges().substr(0, 1).to_upper()
 		avatar_initial_lbl.text = initial if not initial.is_empty() else "W"
 		var shirt_col: Color = WardrobeCatalog.get_color(WardrobeCatalog.SHIRT_COLORS, p.shirt_color_index)
-		avatar_badge.add_theme_stylebox_override("panel", _make_glass_style(shirt_col.darkened(0.18), COL_MINT, 999, 2, 0, 0))
+		avatar_badge.add_theme_stylebox_override("panel", _make_style(shirt_col.darkened(0.22), COL_MINT, 999, 2, 0, 0, 0, 0))
 
 		var short_name := p.character_name.split(" ")[0]
-		if short_name.length() > 14:
-			short_name = short_name.substr(0, 12) + "…"
+		if short_name.length() > 12:
+			short_name = short_name.substr(0, 10) + "…"
 		if not _entering_world:
-			btn_play_world.text = "▶ Masuk sebagai " + short_name
+			btn_play_world.text = "▶ Masuk sbg " + short_name
 			btn_play_world.disabled = false
-		hint_lbl.text = "Pilih kartu karakter lalu tekan Masuk sebagai %s" % short_name if net_ok else "Menghubungkan ke server online Nusantara Life RP..."
+		hint_lbl.text = "Ketuk 2x kartu untuk masuk cepat" if net_ok else "Menghubungkan ke server online..."
 	else:
-		account_btn.text = "LOGIN"
 		char_name_lbl.text = "Belum Masuk"
-		sub_meta_lbl.text = "Silakan Login atau Guest"
-		level_lbl.text = "Lv. -"
+		job_tag_lbl.text = "Tamu"
+		gender_tag_lbl.text = "-"
+		level_lbl.text = "Lv.-"
 		cash_lbl.text = "Rp 0"
 		bank_lbl.text = "Rp 0"
 		job_value_lbl.text = "-"
 		account_type_lbl.text = "Belum Aktif" if net_ok else "Menghubungkan..."
 		spawn_value_lbl.text = "Taman Kota"
 		avatar_initial_lbl.text = "?"
-		avatar_badge.add_theme_stylebox_override("panel", _make_glass_style(Color(0.15, 0.20, 0.26, 0.90), COL_GLASS_BORDER, 999, 2, 0, 0))
+		avatar_badge.add_theme_stylebox_override("panel", _make_style(Color(0.14, 0.18, 0.24, 0.90), COL_BORDER_SOFT, 999, 2, 0, 0, 0, 0))
 		if not _entering_world:
 			btn_play_world.text = "▶ Masuk Akun"
 			btn_play_world.disabled = false
-		hint_lbl.text = "Masuk akun atau pilih mode Guest untuk mulai bermain"
+		hint_lbl.text = "Pilih Login atau Guest untuk bermain"
 
 	_rebuild_slot_cards(slots, max_slots)
 	_refresh_asset_list()
@@ -356,26 +367,28 @@ func _refresh_hud() -> void:
 func _refresh_asset_list() -> void:
 	var house_count := RoleplayManager.owned_houses.size()
 	var veh_count := RoleplayManager.owned_vehicles.size()
-	btn_tab_properties.text = "Properti (%d)" % house_count
-	btn_tab_vehicles.text = "Kendaraan (%d)" % veh_count
+	btn_tab_properties.text = "Properti  %d" % house_count
+	btn_tab_vehicles.text = "Kendaraan  %d" % veh_count
 
 	for ch: Node in asset_list.get_children():
 		ch.queue_free()
 
 	if _active_asset_tab == "properties":
+		asset_list.alignment = BoxContainer.ALIGNMENT_CENTER if house_count == 0 else BoxContainer.ALIGNMENT_BEGIN
 		if house_count == 0:
-			_add_asset_empty("Belum ada properti yang dimiliki")
+			_add_asset_empty("Belum ada properti dimiliki")
 		else:
 			for h_name: String in RoleplayManager.owned_houses:
-				_add_asset_row(h_name, "Properti Aktif")
+				_add_asset_row(h_name, "Dimiliki")
 	else:
+		asset_list.alignment = BoxContainer.ALIGNMENT_CENTER if veh_count == 0 else BoxContainer.ALIGNMENT_BEGIN
 		if veh_count == 0:
-			_add_asset_empty("Belum ada kendaraan yang dimiliki")
+			_add_asset_empty("Belum ada kendaraan dimiliki")
 		else:
 			for v_type: int in RoleplayManager.owned_vehicles:
 				var v_name := _get_vehicle_catalog_name(v_type)
 				var plate := RoleplayManager.get_owned_vehicle_plate(v_type)
-				_add_asset_row(v_name, plate if not plate.is_empty() else "Terdaftar")
+				_add_asset_row(v_name, plate if not plate.is_empty() else "Aktif")
 
 func _get_vehicle_catalog_name(v_type: int) -> String:
 	for entry: Dictionary in RoleplayManager.VEHICLE_CATALOG:
@@ -389,25 +402,25 @@ func _add_asset_empty(msg: String) -> void:
 	lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	lbl.custom_minimum_size = Vector2(0, 62)
-	lbl.add_theme_font_size_override("font_size", 13)
-	lbl.add_theme_color_override("font_color", Color(0.55, 0.64, 0.72, 0.9))
+	lbl.custom_minimum_size = Vector2(0, 120)
+	lbl.add_theme_font_size_override("font_size", 12)
+	lbl.add_theme_color_override("font_color", Color(0.55, 0.62, 0.68, 0.85))
 	asset_list.add_child(lbl)
 
 func _add_asset_row(title: String, sub: String) -> void:
 	var card := PanelContainer.new()
-	card.add_theme_stylebox_override("panel", _make_glass_style(Color(0.09, 0.14, 0.20, 0.76), COL_GLASS_BORDER, 8, 1, 10, 7))
+	card.add_theme_stylebox_override("panel", _make_style(Color(1, 1, 1, 0.05), Color(1, 1, 1, 0.08), 8, 1, 10, 10, 7, 7))
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 8)
 	var t_lbl := Label.new()
 	t_lbl.text = title
 	t_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	t_lbl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	t_lbl.add_theme_font_size_override("font_size", 13)
-	t_lbl.add_theme_color_override("font_color", Color(0.94, 0.97, 0.99))
+	t_lbl.add_theme_font_size_override("font_size", 12)
+	t_lbl.add_theme_color_override("font_color", Color(0.92, 0.96, 0.99))
 	var s_lbl := Label.new()
 	s_lbl.text = sub
-	s_lbl.add_theme_font_size_override("font_size", 12)
+	s_lbl.add_theme_font_size_override("font_size", 11)
 	s_lbl.add_theme_color_override("font_color", COL_MINT)
 	row.add_child(t_lbl)
 	row.add_child(s_lbl)
@@ -422,34 +435,33 @@ func _rebuild_slot_cards(slots: Array[PlayerProfile], max_slots: int) -> void:
 		var prof := slots[i]
 		var is_active := (GameManager.is_logged_in and i == GameManager.active_slot_index)
 		var slot_btn := Button.new()
-		slot_btn.custom_minimum_size = Vector2(246, 72)
+		slot_btn.custom_minimum_size = Vector2(226, 62)
 		slot_btn.focus_mode = Control.FOCUS_NONE
-		var bg := Color(0.06, 0.85, 0.58, 0.17) if is_active else Color(0.08, 0.12, 0.17, 0.78)
-		var brd := COL_MINT if is_active else COL_GLASS_BORDER
-		_style_flat_button(slot_btn, bg, brd, Color(0.95, 0.98, 1.0), 12, 2 if is_active else 1)
+		var bg := Color(0.09, 0.91, 0.62, 0.14) if is_active else Color(1, 1, 1, 0.05)
+		var brd := Color(0.09, 0.91, 0.62, 0.78) if is_active else Color(1, 1, 1, 0.10)
+		_style_btn(slot_btn, bg, brd, Color(0.95, 0.98, 1.0), 10, 2 if is_active else 1, 0, 0)
 
 		var row := HBoxContainer.new()
 		row.set_anchors_preset(Control.PRESET_FULL_RECT)
 		row.offset_left = 10
 		row.offset_right = -10
-		row.offset_top = 8
-		row.offset_bottom = -8
+		row.offset_top = 6
+		row.offset_bottom = -6
 		row.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		row.add_theme_constant_override("separation", 10)
+		row.add_theme_constant_override("separation", 9)
 
 		var av := PanelContainer.new()
-		av.custom_minimum_size = Vector2(44, 44)
+		av.custom_minimum_size = Vector2(36, 36)
 		av.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		av.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		var shirt_c: Color = WardrobeCatalog.get_color(WardrobeCatalog.SHIRT_COLORS, prof.shirt_color_index)
-		av.add_theme_stylebox_override("panel", _make_glass_style(shirt_c.darkened(0.18), COL_MINT if is_active else COL_GLASS_BORDER, 999, 2 if is_active else 1, 0, 0))
+		av.add_theme_stylebox_override("panel", _make_style(shirt_c.darkened(0.22), COL_MINT if is_active else COL_BORDER_SOFT, 999, 2 if is_active else 1, 0, 0, 0, 0))
 		var av_lbl := Label.new()
-		av_lbl.text = prof.character_name.strip_edges().substr(0, 1).to_upper()
-		if av_lbl.text.is_empty():
-			av_lbl.text = "W"
+		var init_c := prof.character_name.strip_edges().substr(0, 1).to_upper()
+		av_lbl.text = init_c if not init_c.is_empty() else "W"
 		av_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		av_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-		av_lbl.add_theme_font_size_override("font_size", 18)
+		av_lbl.add_theme_font_size_override("font_size", 15)
 		av_lbl.add_theme_color_override("font_color", Color(0.98, 0.99, 1.0))
 		av_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		av.add_child(av_lbl)
@@ -459,7 +471,7 @@ func _rebuild_slot_cards(slots: Array[PlayerProfile], max_slots: int) -> void:
 		col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		col.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		col.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		col.add_theme_constant_override("separation", 2)
+		col.add_theme_constant_override("separation", 1)
 
 		var top_r := HBoxContainer.new()
 		top_r.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -467,12 +479,12 @@ func _rebuild_slot_cards(slots: Array[PlayerProfile], max_slots: int) -> void:
 		nm_lbl.text = prof.character_name
 		nm_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		nm_lbl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-		nm_lbl.add_theme_font_size_override("font_size", 14)
-		nm_lbl.add_theme_color_override("font_color", Color(0.97, 0.99, 1.0))
+		nm_lbl.add_theme_font_size_override("font_size", 12)
+		nm_lbl.add_theme_color_override("font_color", Color(0.96, 0.98, 1.0))
 		nm_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		var lv_l := Label.new()
 		lv_l.text = "Lv.%d" % prof.level
-		lv_l.add_theme_font_size_override("font_size", 11)
+		lv_l.add_theme_font_size_override("font_size", 10)
 		lv_l.add_theme_color_override("font_color", COL_MINT)
 		lv_l.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		top_r.add_child(nm_lbl)
@@ -481,15 +493,15 @@ func _rebuild_slot_cards(slots: Array[PlayerProfile], max_slots: int) -> void:
 		var jb_lbl := Label.new()
 		jb_lbl.text = prof.job_title
 		jb_lbl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-		jb_lbl.add_theme_font_size_override("font_size", 11)
-		jb_lbl.add_theme_color_override("font_color", Color(0.68, 0.76, 0.82))
+		jb_lbl.add_theme_font_size_override("font_size", 10)
+		jb_lbl.add_theme_color_override("font_color", Color(0.65, 0.72, 0.78))
 		jb_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 
 		var mn_lbl := Label.new()
 		mn_lbl.text = "%s • %s" % [GameManager.format_rupiah(prof.cash), GameManager.format_rupiah(prof.bank_balance)]
 		mn_lbl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-		mn_lbl.add_theme_font_size_override("font_size", 11)
-		mn_lbl.add_theme_color_override("font_color", Color(0.32, 0.88, 0.66) if is_active else Color(0.58, 0.70, 0.78))
+		mn_lbl.add_theme_font_size_override("font_size", 9)
+		mn_lbl.add_theme_color_override("font_color", Color(0.32, 0.90, 0.66) if is_active else Color(0.56, 0.64, 0.70))
 		mn_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 
 		col.add_child(top_r)
@@ -501,25 +513,31 @@ func _rebuild_slot_cards(slots: Array[PlayerProfile], max_slots: int) -> void:
 		var idx_cap := i
 		slot_btn.pressed.connect(func() -> void:
 			AudioManager.play_ui_click()
+			var now := Time.get_ticks_msec()
+			var is_double := (_last_slot_tap_idx == idx_cap and (now - _last_slot_tap_msec) <= 380)
+			_last_slot_tap_idx = idx_cap
+			_last_slot_tap_msec = now
 			GameManager.switch_character_slot(idx_cap)
+			if is_double:
+				call_deferred("_on_play_world_pressed")
 		)
 		slots_row.add_child(slot_btn)
 
 	if slots.size() < max_slots:
 		var create_btn := Button.new()
-		create_btn.custom_minimum_size = Vector2(216, 72)
+		create_btn.custom_minimum_size = Vector2(186, 62)
 		create_btn.focus_mode = Control.FOCUS_NONE
-		_style_flat_button(create_btn, Color(0.06, 0.09, 0.14, 0.54), Color(0.45, 0.58, 0.68, 0.35), Color(0.88, 0.94, 0.98), 12, 1)
+		_style_btn(create_btn, Color(1, 1, 1, 0.03), Color(1, 1, 1, 0.14), Color(0.88, 0.94, 0.98), 10, 1, 0, 0)
 		var crow := HBoxContainer.new()
 		crow.set_anchors_preset(Control.PRESET_FULL_RECT)
-		crow.offset_left = 14
-		crow.offset_right = -14
+		crow.offset_left = 12
+		crow.offset_right = -12
 		crow.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		crow.alignment = BoxContainer.ALIGNMENT_CENTER
-		crow.add_theme_constant_override("separation", 10)
+		crow.add_theme_constant_override("separation", 8)
 		var plus_l := Label.new()
 		plus_l.text = "+"
-		plus_l.add_theme_font_size_override("font_size", 24)
+		plus_l.add_theme_font_size_override("font_size", 20)
 		plus_l.add_theme_color_override("font_color", COL_MINT)
 		plus_l.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		var cv := VBoxContainer.new()
@@ -527,13 +545,13 @@ func _rebuild_slot_cards(slots: Array[PlayerProfile], max_slots: int) -> void:
 		cv.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		var ct := Label.new()
 		ct.text = "Buat Karakter"
-		ct.add_theme_font_size_override("font_size", 14)
-		ct.add_theme_color_override("font_color", Color(0.92, 0.96, 0.99))
+		ct.add_theme_font_size_override("font_size", 12)
+		ct.add_theme_color_override("font_color", Color(0.90, 0.95, 0.98))
 		ct.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		var cs := Label.new()
 		cs.text = "Slot %d dari %d" % [slots.size() + 1, max_slots]
-		cs.add_theme_font_size_override("font_size", 11)
-		cs.add_theme_color_override("font_color", Color(0.58, 0.68, 0.76))
+		cs.add_theme_font_size_override("font_size", 10)
+		cs.add_theme_color_override("font_color", Color(0.56, 0.64, 0.72))
 		cs.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		cv.add_child(ct)
 		cv.add_child(cs)
@@ -568,23 +586,29 @@ func _on_play_world_pressed() -> void:
 		return
 	AudioManager.play_ui_click()
 	if not NetworkManager.is_online_ready():
-		hint_lbl.text = "Koneksi server belum siap — mencoba menghubungkan ulang..."
+		hint_lbl.text = "Koneksi belum siap — mencoba ulang..."
 		account_type_lbl.text = "Menghubungkan..."
 		NetworkManager.retry_reconnect_now()
 		return
 	if not GameManager.is_logged_in or GameManager.current_profile == null:
+		hint_lbl.text = "Masuk akun atau Guest terlebih dahulu."
 		_open_modal(login_panel)
 		return
 
+	_close_all_modals()
 	_entering_world = true
 	btn_play_world.disabled = true
 	btn_play_world.text = "Memasuki Kota..."
 	hint_lbl.text = "Menyiapkan dunia Nusantara Life RP..."
 
-	GameManager.load_scene_async(
+	var started := GameManager.load_scene_async(
 		GameManager.WORLD_SCENE_PATH,
 		"Tips: Gunakan joystick kiri untuk berjalan/berlari, geser sisi kanan layar untuk kamera, dan dekati bangku atau kendaraan untuk berinteraksi."
 	)
+	if not started:
+		_entering_world = false
+		hint_lbl.text = "Gagal membuka dunia — periksa file scene di Godot."
+		_refresh_hud()
 
 func _on_exit_pressed() -> void:
 	AudioManager.play_ui_click()

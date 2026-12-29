@@ -34,8 +34,10 @@ const PROBE_URLS: Array[String] = [
 	"https://www.gstatic.com/generate_204",
 	"https://connectivitycheck.gstatic.com/generate_204",
 	"https://cp.cloudflare.com/generate_204",
+	"http://connectivitycheck.gstatic.com/generate_204",
 ]
 const PROBE_TIMEOUT_SEC := 3.8
+const PROBE_WATCHDOG_SEC := 6.5
 const HEARTBEAT_INTERVAL_SEC := 5.0
 const CONFIRM_FAIL_DELAY_SEC := 1.0
 const RETRY_BASE_DELAY_SEC := 2.0
@@ -58,6 +60,7 @@ var _probe_http: HTTPRequest = null
 var _probe_in_flight: bool = false
 var _probe_url_idx: int = 0
 var _probe_start_msec: int = 0
+var _probe_watchdog_timer: float = 0.0
 var _heartbeat_timer: float = 0.0
 var _confirm_fail_pending: bool = false
 var _confirm_fail_timer: float = 0.0
@@ -109,8 +112,8 @@ func is_blocking_reconnect() -> bool:
 	if _enet_reconnect_pending:
 		return true
 	if connection_phase == ConnectionPhase.CHECKING_INITIAL and not is_internet_online:
-		# Di luar BOOT (mis. sudah masuk lobi/dunia), blok penuh jika status masih cek awal
-		if GameManager != null and GameManager.current_state != GameManager.GameState.BOOT:
+		# Di luar BOOT & LOADING (mis. sudah masuk lobi/dunia), blok penuh jika status masih cek awal
+		if GameManager != null and GameManager.current_state != GameManager.GameState.BOOT and GameManager.current_state != GameManager.GameState.LOADING:
 			return true
 	return false
 
@@ -124,6 +127,10 @@ func retry_reconnect_now() -> void:
 	_confirm_fail_pending = false
 	if _enet_reconnect_pending and not _last_enet_host.is_empty():
 		_attempt_enet_reconnect()
+	if _probe_in_flight and _probe_watchdog_timer >= 2.0 and _probe_http != null and is_instance_valid(_probe_http):
+		_probe_http.cancel_request()
+		_probe_in_flight = false
+		_probe_watchdog_timer = 0.0
 	if not _probe_in_flight:
 		reconnect_attempt = maxi(1, reconnect_attempt + 1)
 		_start_internet_probe()
@@ -167,14 +174,17 @@ func _start_internet_probe() -> void:
 		"Pragma: no-cache",
 	])
 	_probe_in_flight = true
+	_probe_watchdog_timer = 0.0
 	_probe_start_msec = Time.get_ticks_msec()
 	var err := _probe_http.request(final_url, headers, HTTPClient.METHOD_GET)
 	if err != OK:
 		_probe_in_flight = false
+		_probe_watchdog_timer = 0.0
 		_handle_probe_failure("request_err_%d" % err)
 
 func _on_probe_completed(result: int, response_code: int, _headers: PackedStringArray, _body: PackedByteArray) -> void:
 	_probe_in_flight = false
+	_probe_watchdog_timer = 0.0
 	var rtt := maxi(1, Time.get_ticks_msec() - _probe_start_msec)
 	var ok := (result == HTTPRequest.RESULT_SUCCESS and response_code >= 200 and response_code < 400)
 	if ok:
@@ -251,6 +261,15 @@ func _save_safety_checkpoint() -> void:
 func _process(delta: float) -> void:
 	if _is_headless:
 		return
+
+	if _probe_in_flight:
+		_probe_watchdog_timer += delta
+		if _probe_watchdog_timer >= PROBE_WATCHDOG_SEC:
+			_probe_watchdog_timer = 0.0
+			_probe_in_flight = false
+			if _probe_http != null and is_instance_valid(_probe_http):
+				_probe_http.cancel_request()
+			_handle_probe_failure("probe_watchdog_timeout")
 
 	if connection_phase == ConnectionPhase.RECOVERED:
 		_recovered_timer -= delta
@@ -617,8 +636,10 @@ func sync_police_status() -> void:
 		return
 	var pol_flag := RoleplayManager.is_police_officer()
 	if multiplayer.is_server():
-		if remote_players.has(1):
-			(remote_players[1] as Dictionary)["is_police"] = pol_flag
+		if remote_players.has(1) and remote_players[1] is Dictionary:
+			var d1 := remote_players[1] as Dictionary
+			d1["is_police"] = pol_flag
+			remote_players[1] = d1
 	else:
 		rpc_sync_police_status.rpc_id(1, pol_flag)
 
@@ -627,7 +648,7 @@ func rpc_sync_police_status(is_pol: bool) -> void:
 	if not multiplayer.is_server():
 		return
 	var sender_id := multiplayer.get_remote_sender_id()
-	if remote_players.has(sender_id):
+	if remote_players.has(sender_id) and remote_players[sender_id] is Dictionary:
 		var pd := remote_players[sender_id] as Dictionary
 		pd["is_police"] = is_pol
 		remote_players[sender_id] = pd
@@ -637,8 +658,10 @@ func sync_medical_status() -> void:
 		return
 	var med_flag := RoleplayManager.is_medical_on_duty()
 	if multiplayer.is_server():
-		if remote_players.has(1):
-			(remote_players[1] as Dictionary)["is_medical"] = med_flag
+		if remote_players.has(1) and remote_players[1] is Dictionary:
+			var d1 := remote_players[1] as Dictionary
+			d1["is_medical"] = med_flag
+			remote_players[1] = d1
 	else:
 		rpc_sync_medical_status.rpc_id(1, med_flag)
 
@@ -647,7 +670,7 @@ func rpc_sync_medical_status(is_med: bool) -> void:
 	if not multiplayer.is_server():
 		return
 	var sender_id := multiplayer.get_remote_sender_id()
-	if remote_players.has(sender_id):
+	if remote_players.has(sender_id) and remote_players[sender_id] is Dictionary:
 		var pd := remote_players[sender_id] as Dictionary
 		pd["is_medical"] = is_med
 		remote_players[sender_id] = pd

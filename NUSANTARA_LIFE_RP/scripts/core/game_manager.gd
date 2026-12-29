@@ -79,7 +79,10 @@ func _notification(what: int) -> void:
 		get_tree().quit()
 
 func load_scene_async(target_path: String, custom_tip: String = "") -> void:
-	next_scene_path = target_path
+	var safe_path := target_path
+	if safe_path.is_empty() or not ResourceLoader.exists(safe_path):
+		safe_path = MAIN_MENU_SCENE_PATH
+	next_scene_path = safe_path
 	loading_tip_override = custom_tip
 	current_state = GameState.LOADING
 	get_tree().change_scene_to_file(LOADING_SCENE_PATH)

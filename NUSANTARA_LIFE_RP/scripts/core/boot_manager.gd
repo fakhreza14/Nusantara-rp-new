@@ -42,7 +42,10 @@ func _ready() -> void:
 	UpdateManager.update_finished.connect(_on_update_finished)
 	UpdateManager.background_download_started.connect(_on_bg_download_started)
 	NetworkManager.connection_state_changed.connect(_on_network_connection_changed)
-	UpdateManager.check_and_update(false)
+	if not UpdateManager.is_busy():
+		UpdateManager.check_and_update(false)
+	else:
+		status_label.text = "Melanjutkan pemeriksaan pembaruan..."
 
 func _exit_tree() -> void:
 	if UpdateManager.update_status_changed.is_connected(_on_update_status_changed):
@@ -110,11 +113,17 @@ func _process(delta: float) -> void:
 
 	if _ready_to_transition:
 		if not NetworkManager.is_online_ready():
+			var is_initial_check := (NetworkManager.connection_phase == NetworkManager.ConnectionPhase.CHECKING_INITIAL)
 			if not _waiting_online:
 				_waiting_online = true
-				status_label.text = "Tidak ada koneksi internet. Auto-reconnect berjalan..."
 				update_bar_row.visible = false
-				NetworkManager.retry_reconnect_now()
+				if is_initial_check:
+					status_label.text = "Memeriksa koneksi internet server..."
+				else:
+					status_label.text = "Tidak ada koneksi internet. Auto-reconnect berjalan..."
+					NetworkManager.retry_reconnect_now()
+			elif not is_initial_check and status_label.text == "Memeriksa koneksi internet server...":
+				status_label.text = "Tidak ada koneksi internet. Auto-reconnect berjalan..."
 			return
 		elif _waiting_online:
 			_waiting_online = false
@@ -128,11 +137,17 @@ func _process(delta: float) -> void:
 			_go_to_loading()
 
 func _go_to_loading() -> void:
-	var resume_world := GameManager.consume_auto_enter_world_after_update() and GameManager.is_logged_in
+	var auto_enter := GameManager.consume_auto_enter_world_after_update()
+	var resume_world := auto_enter and GameManager.is_logged_in and GameManager.current_profile != null
 	var target_scene := GameManager.WORLD_SCENE_PATH if resume_world else GameManager.MAIN_MENU_SCENE_PATH
+	if not ResourceLoader.exists(target_scene):
+		resume_world = false
+		target_scene = GameManager.MAIN_MENU_SCENE_PATH
 	var tween := create_tween()
 	tween.tween_property(logo_box, "modulate:a", 0.0, 0.35)
 	tween.finished.connect(func() -> void:
+		if not is_inside_tree():
+			return
 		var tip := "Tips: Gunakan preset MEDIUM atau LOW pada HP dengan RAM 4GB agar suhu tetap stabil."
 		if resume_world:
 			tip = "Pembaruan selesai! Mengembalikan karakter ke koordinat terakhir..."

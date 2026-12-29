@@ -1244,11 +1244,19 @@ func set_skeletal_lod(distant: bool) -> void:
 	if _distant_lod == distant:
 		return
 	_distant_lod = distant
+	if distant and _spawn_fade_active:
+		_spawn_fade_active = false
+		_spawn_fade_timer = 0.0
+		for gi: GeometryInstance3D in _spawn_fade_meshes:
+			if is_instance_valid(gi):
+				gi.transparency = 0.0
+		_spawn_fade_meshes.clear()
 	if anim_tree != null and not _using_external_glb:
 		anim_tree.active = not distant
 		if not distant and state_machine != null and not _current_anim.is_empty():
-			state_machine.start(_current_anim)
-			_current_sm_state = _current_anim
+			var sm_anim := "idle" if _current_anim == "fainted" else _current_anim
+			state_machine.start(sm_anim)
+			_current_sm_state = sm_anim
 
 func _collect_fade_meshes(node: Node, out_arr: Array[GeometryInstance3D]) -> void:
 	if node is GeometryInstance3D:
@@ -3052,15 +3060,19 @@ func play_animation(anim_name: String, speed_scale: float = 1.0) -> void:
 	var target_anim := anim_name
 	if target_anim == "jump":
 		target_anim = "jump_airborne"
+	var logical_anim := target_anim
 	if not anim_player.has_animation(target_anim):
 		if _using_external_glb and target_anim.begins_with("jump") and anim_player.has_animation("jump"):
 			target_anim = "jump"
+			logical_anim = "jump"
 		elif anim_player.has_animation("idle"):
 			target_anim = "idle"
+			if logical_anim != "fainted":
+				logical_anim = "idle"
 		else:
 			return
 
-	_current_anim = target_anim
+	_current_anim = logical_anim
 	if _distant_lod:
 		return
 	if anim_tree != null and state_machine != null and not _using_external_glb:

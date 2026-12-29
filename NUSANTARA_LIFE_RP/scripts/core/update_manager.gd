@@ -32,6 +32,7 @@ const USER_VERSION_PATH := "user://updates/version.json"
 const UPDATE_BADGE_SCRIPT := "res://scripts/ui/update_badge_hud.gd"
 
 const CHECK_TIMEOUT_SEC := 6.5
+const CHECK_WATCHDOG_SEC := 9.0
 const DOWNLOAD_STALL_TIMEOUT_SEC := 25.0
 const BACKGROUND_CHECK_INTERVAL_SEC := 90.0
 const RETRY_DELAY_SEC := 45.0
@@ -67,6 +68,8 @@ var _is_background_mode: bool = false
 var _last_check_silent: bool = false
 var _next_poll_timer: float = -1.0
 var _pending_restart: bool = false
+var _pending_patch_to_load: bool = false
+var _check_watchdog_timer: float = 0.0
 
 func _ready() -> void:
 	_is_headless = DisplayServer.get_name().contains("headless")
@@ -114,9 +117,28 @@ func restart_to_apply() -> void:
 			var save_pos: Vector3 = veh.global_position if (veh != null and is_instance_valid(veh)) else p.global_position
 			var save_yaw: float = veh.global_rotation.y if (veh != null and is_instance_valid(veh)) else (p.visual_root.rotation.y if p.visual_root != null else 0.0)
 			GameManager.save_checkpoint(save_pos, save_yaw, true)
+	if _pending_patch_to_load and FileAccess.file_exists(PATCH_FILE_PATH):
+		if _is_valid_pck_file(PATCH_FILE_PATH, 0) and ProjectSettings.load_resource_pack(PATCH_FILE_PATH, true):
+			var meta := _read_json_file(USER_VERSION_PATH)
+			var m_build := int(meta.get("build", current_build))
+			var m_ver := str(meta.get("version", current_version))
+			if m_build > current_build:
+				current_build = m_build
+			if not m_ver.is_empty():
+				current_version = m_ver
+			patch_loaded_from_disk = true
+		else:
+			_remove_cached_patch()
+	_pending_patch_to_load = false
 	_pending_restart = false
+	_finished_emitted = false
+	_is_background_mode = false
+	_last_check_silent = false
+	_check_watchdog_timer = 0.0
 	_next_poll_timer = BACKGROUND_CHECK_INTERVAL_SEC
 	_set_state(UpdateState.IDLE)
+	if GameManager != null:
+		GameManager.current_state = GameManager.GameState.BOOT
 	if tree != null:
 		tree.paused = false
 		tree.change_scene_to_file("res://scenes/boot/boot_screen.tscn")
@@ -150,6 +172,7 @@ func check_and_update(silent_background: bool = false) -> void:
 		"User-Agent: NusantaraLifeRP-Updater/1.0",
 	])
 
+	_check_watchdog_timer = 0.0
 	_set_state(UpdateState.CHECKING)
 	if not silent_background:
 		emit_signal("update_status_changed", "Memeriksa pembaruan aplikasi...", 0.0, true)
@@ -174,6 +197,18 @@ func _process(delta: float) -> void:
 				if _next_poll_timer <= 0.0:
 					_next_poll_timer = BACKGROUND_CHECK_INTERVAL_SEC
 					check_and_update(true)
+
+	if update_state == UpdateState.CHECKING:
+		_check_watchdog_timer += delta
+		if _check_watchdog_timer >= CHECK_WATCHDOG_SEC:
+			_check_watchdog_timer = 0.0
+			if _http != null:
+				_http.cancel_request()
+			_next_poll_timer = RETRY_DELAY_SEC
+			if not _is_background_mode:
+				emit_signal("update_status_changed", "Pemeriksaan update melewati batas waktu. Melanjutkan...", 100.0, false)
+			_finish_update(false, "check_timeout")
+		return
 
 	if update_state != UpdateState.DOWNLOADING or _http == null:
 		return
@@ -370,8 +405,23 @@ func _handle_patch_downloaded(result: int, response_code: int) -> void:
 		wf.store_string(JSON.stringify(saved_meta, "  "))
 		wf.close()
 
+	# If player is already inside lobby / gameplay, DO NOT hot-overwrite active PCK resources mid-scene.
+	# Defer load_resource_pack until restart_to_apply() (or next cold boot) to prevent stale/corrupt scenes.
+	if GameManager != null and GameManager.current_state != GameManager.GameState.BOOT:
+		_pending_patch_to_load = true
+		_pending_restart = true
+		last_progress_pct = 100.0
+		emit_signal("update_progress_changed", 100.0, last_downloaded_bytes, maxi(last_downloaded_bytes, last_total_bytes))
+		_set_state(UpdateState.READY_TO_APPLY)
+		emit_signal("update_ready_to_restart", new_version, last_notes)
+		if not _finished_emitted:
+			_finished_emitted = true
+			emit_signal("update_finished", true, "updated_ready")
+		return
+
 	var ok_load := ProjectSettings.load_resource_pack(PATCH_FILE_PATH, true)
 	if not ok_load:
+		_remove_cached_patch()
 		_next_poll_timer = RETRY_DELAY_SEC
 		emit_signal("update_failed_bg", "pack_load")
 		emit_signal("update_status_changed", "Gagal memuat paket pembaruan.", 100.0, false)
@@ -381,19 +431,9 @@ func _handle_patch_downloaded(result: int, response_code: int) -> void:
 	current_build = new_build
 	current_version = new_version
 	patch_loaded_from_disk = true
+	_pending_patch_to_load = false
 	last_progress_pct = 100.0
 	emit_signal("update_progress_changed", 100.0, last_downloaded_bytes, maxi(last_downloaded_bytes, last_total_bytes))
-
-	# If player is already inside lobby / gameplay, keep them playing and show the emerald ready badge.
-	if GameManager != null and GameManager.current_state != GameManager.GameState.BOOT:
-		_pending_restart = true
-		_set_state(UpdateState.READY_TO_APPLY)
-		emit_signal("update_ready_to_restart", current_version, last_notes)
-		if not _finished_emitted:
-			_finished_emitted = true
-			emit_signal("update_finished", true, "updated_ready")
-		return
-
 	emit_signal("update_status_changed", "Pembaruan v%s berhasil dipasang! Membuka lobi..." % current_version, 100.0, true)
 	_finish_update(true, "updated")
 

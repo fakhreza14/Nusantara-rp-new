@@ -2,6 +2,7 @@ extends Control
 
 ## Controller Utama Halaman Main Menu & Lobby 3D.
 
+@onready var lobby_subviewport: SubViewport = $StageViewportContainer/LobbySubViewport
 @onready var lobby_stage: NusantaraLobbyStage = $StageViewportContainer/LobbySubViewport/Lobby3DStage
 @onready var touch_rotate_area: Control = $TouchRotateArea
 
@@ -39,11 +40,14 @@ extends Control
 
 var _is_dragging_3d: bool = false
 var _pending_exit: bool = false
+var _stage_warmup_frames: int = 2
+var _modal_pauses_stage: bool = false
 
 func _ready() -> void:
 	GameManager.current_state = GameManager.GameState.MAIN_MENU
 	_apply_styles()
 	_connect_signals()
+	_sync_lobby_viewport_quality(SettingsManager.quality_preset)
 	_refresh_hud()
 	_close_all_modals()
 
@@ -79,6 +83,21 @@ func _exit_tree() -> void:
 		GameManager.android_back_pressed.disconnect(_on_android_back)
 	if NetworkManager.connection_state_changed.is_connected(_on_net_state_changed):
 		NetworkManager.connection_state_changed.disconnect(_on_net_state_changed)
+	if SettingsManager.graphics_applied.is_connected(_sync_lobby_viewport_quality):
+		SettingsManager.graphics_applied.disconnect(_sync_lobby_viewport_quality)
+
+func _sync_lobby_viewport_quality(preset_q: int = -1) -> void:
+	if lobby_subviewport == null:
+		return
+	var q: int = preset_q if preset_q >= 0 else SettingsManager.quality_preset
+	var p := GraphicsPresets.get_preset_data(q)
+	lobby_subviewport.scaling_3d_mode = Viewport.SCALING_3D_MODE_BILINEAR
+	lobby_subviewport.scaling_3d_scale = clampf(SettingsManager.get_effective_render_scale(), 0.50, 1.0)
+	lobby_subviewport.msaa_3d = int(p.get("msaa_3d", Viewport.MSAA_DISABLED)) as Viewport.MSAA
+	lobby_subviewport.screen_space_aa = Viewport.SCREEN_SPACE_AA_DISABLED
+	lobby_subviewport.use_occlusion_culling = false
+	if _modal_pauses_stage and _stage_warmup_frames <= 0:
+		lobby_subviewport.render_target_update_mode = SubViewport.UPDATE_ONCE
 
 func _on_net_state_changed(_ok: bool, _msg: String) -> void:
 	_refresh_hud()
@@ -98,6 +117,7 @@ func _connect_signals() -> void:
 	GameManager.server_selected.connect(_on_server_selected)
 	GameManager.android_back_pressed.connect(_on_android_back)
 	NetworkManager.connection_state_changed.connect(_on_net_state_changed)
+	SettingsManager.graphics_applied.connect(_sync_lobby_viewport_quality)
 
 	touch_rotate_area.gui_input.connect(_on_touch_rotate_input)
 
@@ -159,6 +179,10 @@ func _connect_signals() -> void:
 	)
 
 func _process(_delta: float) -> void:
+	if _stage_warmup_frames > 0:
+		_stage_warmup_frames -= 1
+		if _stage_warmup_frames == 0 and _modal_pauses_stage and lobby_subviewport != null:
+			lobby_subviewport.render_target_update_mode = SubViewport.UPDATE_DISABLED
 	fps_label.visible = SettingsManager.show_fps_counter
 	if SettingsManager.show_fps_counter:
 		fps_label.text = "%d FPS" % Engine.get_frames_per_second()
@@ -197,8 +221,15 @@ func _refresh_hud() -> void:
 func _open_modal(target: Control) -> void:
 	_close_all_modals()
 	dim_overlay.visible = true
+	var need_live_3d := (target == character_panel)
+	_modal_pauses_stage = not need_live_3d
 	if lobby_stage != null:
-		lobby_stage.set_mirror_paused(target != character_panel)
+		lobby_stage.set_mirror_paused(not need_live_3d)
+	if lobby_subviewport != null:
+		if need_live_3d:
+			lobby_subviewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+		elif _stage_warmup_frames <= 0:
+			lobby_subviewport.render_target_update_mode = SubViewport.UPDATE_DISABLED
 	if target.has_method("open_panel"):
 		target.call("open_panel")
 	else:
@@ -206,21 +237,25 @@ func _open_modal(target: Control) -> void:
 
 func _close_all_modals() -> void:
 	_pending_exit = false
+	_modal_pauses_stage = false
 	dim_overlay.visible = false
 	login_panel.visible = false
 	character_panel.visible = false
 	server_panel.visible = false
 	settings_panel.visible = false
 	info_modal.visible = false
+	if lobby_subviewport != null:
+		lobby_subviewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS
 	if lobby_stage != null:
 		lobby_stage.set_mirror_paused(false)
 
 func _on_play_world_pressed() -> void:
 	AudioManager.play_ui_click()
 	if not NetworkManager.is_online_ready():
+		account_type_lbl.text = "Status: Menghubungkan ke server online..."
 		NetworkManager.retry_reconnect_now()
 		return
-	if not GameManager.is_logged_in:
+	if not GameManager.is_logged_in or GameManager.current_profile == null:
 		_open_modal(login_panel)
 		return
 

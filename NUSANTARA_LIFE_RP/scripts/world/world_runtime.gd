@@ -75,7 +75,19 @@ func _restore_player_checkpoint() -> void:
 	if bool(cp.get("valid", false)):
 		var dest: Vector3 = cp["pos"]
 		var yaw: float = float(cp.get("yaw", 0.0))
-		_player.teleport_to(dest + Vector3(0.0, 0.25, 0.0), yaw)
+		if is_finite(dest.x) and is_finite(dest.y) and is_finite(dest.z) and dest.length() > 0.05:
+			var safe_pos := dest + Vector3(0.0, 0.25, 0.0)
+			var w3d := _player.get_world_3d()
+			if w3d != null and w3d.direct_space_state != null:
+				var q := PhysicsRayQueryParameters3D.create(dest + Vector3(0.0, 4.0, 0.0), dest - Vector3(0.0, 12.0, 0.0))
+				q.exclude = [_player.get_rid()]
+				var hit := w3d.direct_space_state.intersect_ray(q)
+				if not hit.is_empty():
+					var hit_y: float = (hit["position"] as Vector3).y
+					safe_pos = Vector3(dest.x, maxf(hit_y + 0.15, dest.y + 0.1), dest.z)
+			_player.teleport_to(safe_pos, yaw)
+			if _player.visual_root != null:
+				_player.visual_root.trigger_spawn_fade(1.25)
 		if GameManager.consume_post_update_flag():
 			_player.emit_signal("attack_feedback", "Update selesai! Posisi karakter dipulihkan di koordinat terakhir.")
 
@@ -444,7 +456,8 @@ func _on_peer_removed(pid: int) -> void:
 func _on_peer_transform(pid: int, pos: Vector3, rot_y: float, anim_name: String, in_veh: bool, veh_type: int = -1) -> void:
 	if _remote_nodes.has(pid):
 		var rp := _remote_nodes[pid] as NusantaraRemotePlayer
-		rp.apply_network_state(pos, rot_y, anim_name, in_veh, veh_type)
+		if rp != null and is_instance_valid(rp):
+			rp.apply_network_state(pos, rot_y, anim_name, in_veh, veh_type)
 
 func get_remote_positions() -> Array[Vector3]:
 	var pts: Array[Vector3] = []

@@ -399,18 +399,28 @@ static func _make_plate_map() -> ImageTexture:
 	return _to_tex(img)
 
 static func _make_emblem_map(sz: int) -> ImageTexture:
-	# Logo Perisai Nusantara (desain orisinal proyek berlisensi internal)
+	# Logo resmi NLRP untuk emblem kendaraan (fallback prosedural jika aset belum tersedia)
+	if ResourceLoader.exists("res://assets/branding/app_icon.png"):
+		var tex: Texture2D = load("res://assets/branding/app_icon.png") as Texture2D
+		if tex != null:
+			var src_img: Image = tex.get_image()
+			if src_img != null and not src_img.is_empty():
+				var copy_img: Image = src_img.duplicate() as Image
+				if copy_img.is_compressed():
+					copy_img.decompress()
+				if copy_img.get_width() != sz or copy_img.get_height() != sz:
+					copy_img.resize(sz, sz, Image.INTERPOLATE_LANCZOS)
+				return ImageTexture.create_from_image(copy_img)
 	var img := Image.create(sz, sz, false, Image.FORMAT_RGBA8)
-	img.fill(Color(0.06, 0.07, 0.09, 1.0))
+	img.fill(Color(0.02, 0.04, 0.08, 1.0))
 	var pad := int(float(sz) * 0.10)
-	img.fill_rect(Rect2i(pad, pad, sz - pad * 2, sz - pad * 2), Color(0.84, 0.72, 0.28, 1.0))
+	img.fill_rect(Rect2i(pad, pad, sz - pad * 2, sz - pad * 2), Color(0.10, 0.64, 0.98, 1.0))
 	var pad2 := int(float(sz) * 0.16)
-	img.fill_rect(Rect2i(pad2, pad2, sz - pad2 * 2, sz - pad2 * 2), Color(0.10, 0.12, 0.16, 1.0))
-	# Sayap emas simetris di dalam perisai
+	img.fill_rect(Rect2i(pad2, pad2, sz - pad2 * 2, sz - pad2 * 2), Color(0.06, 0.10, 0.16, 1.0))
 	var cy := int(float(sz) * 0.44)
-	img.fill_rect(Rect2i(int(float(sz) * 0.24), cy - 12, int(float(sz) * 0.52), 18), Color(0.92, 0.80, 0.34, 1.0))
-	img.fill_rect(Rect2i(int(float(sz) * 0.32), cy + 12, int(float(sz) * 0.36), 14), Color(0.92, 0.80, 0.34, 1.0))
-	img.fill_rect(Rect2i(int(float(sz) * 0.45), int(float(sz) * 0.26), int(float(sz) * 0.10), int(float(sz) * 0.46)), Color(0.96, 0.86, 0.44, 1.0))
+	img.fill_rect(Rect2i(int(float(sz) * 0.24), cy - 12, int(float(sz) * 0.52), 18), Color(0.86, 0.93, 1.0, 1.0))
+	img.fill_rect(Rect2i(int(float(sz) * 0.32), cy + 12, int(float(sz) * 0.36), 14), Color(0.12, 0.72, 1.0, 1.0))
+	img.fill_rect(Rect2i(int(float(sz) * 0.45), int(float(sz) * 0.26), int(float(sz) * 0.10), int(float(sz) * 0.46)), Color(0.92, 0.96, 1.0, 1.0))
 	return _to_tex(img)
 
 static func _make_carbon_maps(sz: int) -> Dictionary:

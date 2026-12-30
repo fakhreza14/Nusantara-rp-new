@@ -14,12 +14,12 @@ config/name="Nusantara Life RP"
 config/description="3D Open World 10x10 km Multiplayer Roleplay Game - Android & Windows Native (v2.2)"
 run/main_scene="res://scenes/boot/boot_screen.tscn"
 config/features=PackedStringArray("4.3", "Mobile")
-boot_splash/bg_color=Color(0.0392157, 0.054902, 0.0862745, 1)
+boot_splash/bg_color=Color(0, 0, 0, 1)
 boot_splash/show_image=true
-boot_splash/image="res://icon.svg"
+boot_splash/image="res://assets/branding/nlrp_logo.png"
 boot_splash/fullsize=false
 boot_splash/use_filter=true
-config/icon="res://icon.svg"
+config/icon="res://assets/branding/app_icon.png"
 
 [autoload]
 

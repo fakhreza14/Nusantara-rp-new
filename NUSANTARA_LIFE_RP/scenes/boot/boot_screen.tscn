@@ -1,7 +1,7 @@
 [gd_scene load_steps=5 format=3]
 
 [ext_resource type="Script" path="res://scripts/core/boot_manager.gd" id="1_boot"]
-[ext_resource type="Texture2D" path="res://icon.svg" id="2_icon"]
+[ext_resource type="Texture2D" path="res://assets/branding/nlrp_logo.png" id="2_icon"]
 
 [sub_resource type="StyleBoxFlat" id="StyleBoxFlat_upd_bg"]
 bg_color = Color(0.10, 0.14, 0.22, 0.95)
@@ -11,7 +11,7 @@ corner_radius_bottom_right = 6
 corner_radius_bottom_left = 6
 
 [sub_resource type="StyleBoxFlat" id="StyleBoxFlat_upd_fill"]
-bg_color = Color(0.960784, 0.619608, 0.0431373, 1)
+bg_color = Color(0.08, 0.68, 1, 1)
 corner_radius_top_left = 6
 corner_radius_top_right = 6
 corner_radius_bottom_right = 6
@@ -33,7 +33,7 @@ anchor_right = 1.0
 anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
-color = Color(0.0392157, 0.054902, 0.0862745, 1)
+color = Color(0.008, 0.012, 0.022, 1)
 
 [node name="TopRightMargin" type="MarginContainer" parent="."]
 layout_mode = 1
@@ -67,7 +67,7 @@ theme_override_constants/separation = 16
 alignment = 1
 
 [node name="LogoIcon" type="TextureRect" parent="CenterContainer/LogoBox"]
-custom_minimum_size = Vector2(160, 160)
+custom_minimum_size = Vector2(560, 375)
 layout_mode = 2
 size_flags_horizontal = 4
 texture = ExtResource("2_icon")
@@ -75,8 +75,9 @@ expand_mode = 1
 stretch_mode = 5
 
 [node name="GameTitle" type="Label" parent="CenterContainer/LogoBox"]
+visible = false
 layout_mode = 2
-theme_override_colors/font_color = Color(0.960784, 0.619608, 0.0431373, 1)
+theme_override_colors/font_color = Color(0.28, 0.78, 1, 1)
 theme_override_font_sizes/font_size = 54
 text = "NUSANTARA LIFE RP"
 horizontal_alignment = 1
@@ -124,7 +125,7 @@ show_percentage = false
 [node name="UpdatePercent" type="Label" parent="BottomMargin/VBox/UpdateBarRow"]
 custom_minimum_size = Vector2(58, 0)
 layout_mode = 2
-theme_override_colors/font_color = Color(0.960784, 0.619608, 0.0431373, 1)
+theme_override_colors/font_color = Color(0.28, 0.78, 1, 1)
 theme_override_font_sizes/font_size = 18
 text = "0%"
 horizontal_alignment = 2

@@ -1,6 +1,7 @@
-[gd_scene load_steps=4 format=3]
+[gd_scene load_steps=5 format=3]
 
 [ext_resource type="Script" path="res://scripts/core/loading_manager.gd" id="1_load"]
+[ext_resource type="Texture2D" path="res://assets/branding/nlrp_logo.png" id="2_logo"]
 
 [sub_resource type="StyleBoxFlat" id="StyleBoxFlat_bar_bg"]
 bg_color = Color(0.08, 0.11, 0.18, 1)
@@ -10,7 +11,7 @@ corner_radius_bottom_right = 8
 corner_radius_bottom_left = 8
 
 [sub_resource type="StyleBoxFlat" id="StyleBoxFlat_bar_fill"]
-bg_color = Color(0.960784, 0.619608, 0.0431373, 1)
+bg_color = Color(0.08, 0.68, 1, 1)
 corner_radius_top_left = 8
 corner_radius_top_right = 8
 corner_radius_bottom_right = 8
@@ -32,7 +33,7 @@ anchor_right = 1.0
 anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
-color = Color(0.0392157, 0.054902, 0.0862745, 1)
+color = Color(0.012, 0.02, 0.036, 1)
 
 [node name="CenterBrand" type="VBoxContainer" parent="."]
 layout_mode = 1
@@ -42,17 +43,26 @@ anchor_top = 0.5
 anchor_right = 0.5
 anchor_bottom = 0.5
 offset_left = -420.0
-offset_top = -140.0
+offset_top = -230.0
 offset_right = 420.0
-offset_bottom = -20.0
+offset_bottom = 90.0
 grow_horizontal = 2
 grow_vertical = 2
-theme_override_constants/separation = 10
+theme_override_constants/separation = 12
 alignment = 1
 
-[node name="TitleLabel" type="Label" parent="CenterBrand"]
+[node name="LogoIcon" type="TextureRect" parent="CenterBrand"]
+custom_minimum_size = Vector2(440, 295)
 layout_mode = 2
-theme_override_colors/font_color = Color(0.960784, 0.619608, 0.0431373, 1)
+size_flags_horizontal = 4
+texture = ExtResource("2_logo")
+expand_mode = 1
+stretch_mode = 5
+
+[node name="TitleLabel" type="Label" parent="CenterBrand"]
+visible = false
+layout_mode = 2
+theme_override_colors/font_color = Color(0.28, 0.78, 1, 1)
 theme_override_font_sizes/font_size = 48
 text = "NUSANTARA LIFE RP"
 horizontal_alignment = 1
@@ -93,7 +103,7 @@ text = "Memuat aset..."
 
 [node name="PercentLabel" type="Label" parent="BottomPanel/VBox/HeaderRow"]
 layout_mode = 2
-theme_override_colors/font_color = Color(0.960784, 0.619608, 0.0431373, 1)
+theme_override_colors/font_color = Color(0.28, 0.78, 1, 1)
 theme_override_font_sizes/font_size = 22
 text = "0%"
 

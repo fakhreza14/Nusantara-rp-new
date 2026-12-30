@@ -1,4 +1,4 @@
-[gd_scene load_steps=7 format=3]
+[gd_scene load_steps=8 format=3]
 
 [ext_resource type="Script" path="res://scripts/ui/main_menu_ui.gd" id="1_menu"]
 [ext_resource type="Texture2D" path="res://assets/textures/lobby_city_bg.jpg" id="2_bg"]
@@ -6,6 +6,7 @@
 [ext_resource type="PackedScene" path="res://scenes/ui/character_select_panel.tscn" id="4_char"]
 [ext_resource type="PackedScene" path="res://scenes/ui/server_select_panel.tscn" id="5_srv"]
 [ext_resource type="PackedScene" path="res://scenes/ui/settings_panel.tscn" id="6_set"]
+[ext_resource type="Texture2D" path="res://assets/branding/nlrp_logo.png" id="7_logo"]
 
 [node name="MainMenu" type="Control"]
 layout_mode = 3
@@ -81,15 +82,18 @@ size_flags_vertical = 4
 layout_mode = 2
 theme_override_constants/separation = 12
 
-[node name="BrandDot" type="ColorRect" parent="TopBar/TopHBox/BrandPill/BrandHBox"]
-custom_minimum_size = Vector2(10, 10)
+[node name="BrandLogo" type="TextureRect" parent="TopBar/TopHBox/BrandPill/BrandHBox"]
+custom_minimum_size = Vector2(56, 38)
 layout_mode = 2
 size_flags_vertical = 4
-color = Color(0.09, 0.91, 0.62, 1)
+mouse_filter = 2
+texture = ExtResource("7_logo")
+expand_mode = 1
+stretch_mode = 5
 
 [node name="Title" type="Label" parent="TopBar/TopHBox/BrandPill/BrandHBox"]
 layout_mode = 2
-theme_override_colors/font_color = Color(0.09, 0.91, 0.62, 1)
+theme_override_colors/font_color = Color(0.28, 0.78, 1, 1)
 theme_override_font_sizes/font_size = 18
 text = "NUSANTARA LIFE RP"
 

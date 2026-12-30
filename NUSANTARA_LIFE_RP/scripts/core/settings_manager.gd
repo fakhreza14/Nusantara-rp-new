@@ -171,13 +171,11 @@ func apply_graphics_settings() -> void:
 		root_vp.scaling_3d_scale = get_effective_render_scale()
 		root_vp.msaa_3d = int(preset["msaa_3d"]) as Viewport.MSAA
 		root_vp.use_occlusion_culling = true
-		root_vp.screen_space_aa = Viewport.SCREEN_SPACE_AA_DISABLED
+		root_vp.screen_space_aa = int(preset.get("screen_space_aa", Viewport.SCREEN_SPACE_AA_DISABLED)) as Viewport.ScreenSpaceAA
 
 	RenderingServer.directional_shadow_atlas_set_size(int(preset["shadow_size"]), true)
-	if bool(preset["soft_shadows"]):
-		RenderingServer.directional_soft_shadow_filter_set_quality(RenderingServer.SHADOW_QUALITY_SOFT_LOW)
-	else:
-		RenderingServer.directional_soft_shadow_filter_set_quality(RenderingServer.SHADOW_QUALITY_HARD)
+	var shadow_q := int(preset.get("soft_shadow_quality", RenderingServer.SHADOW_QUALITY_HARD))
+	RenderingServer.directional_soft_shadow_filter_set_quality(shadow_q as RenderingServer.ShadowQuality)
 
 	var new_tex_tier := 0 if quality_preset <= GraphicsPresets.Quality.LOW else (2 if quality_preset >= GraphicsPresets.Quality.ULTRA else 1)
 	if _last_tex_tier != -1 and _last_tex_tier != new_tex_tier:

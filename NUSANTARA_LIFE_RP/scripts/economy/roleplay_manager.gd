@@ -20,11 +20,16 @@ signal bus_job_updated(state: Dictionary)
 signal bus_job_failed(reason: String)
 signal sweeper_job_updated(state: Dictionary)
 signal sweeper_job_failed(reason: String)
+signal vehicle_insurance_changed
+signal vehicle_insurance_claim_spawn_requested(vehicle_type: int, depot_key: String)
+signal garkot_storage_changed
+signal garkot_vehicle_spawn_requested(vehicle_type: int, saved_hp: float, saved_fuel: float)
 
 const SAVE_PATH := "user://roleplay_assets.cfg"
 const SIDE_JOB_COOLDOWN_SEC := 180
 const SIDE_JOB_FAIL_COOLDOWN_SEC := 30
 const KTP_ADMIN_FEE := 25000
+const MAX_INSURANCE_CLAIMS := 3
 
 const MAIN_JOB_IDS: Array[String] = ["police", "medical", "mechanic"]
 const SIDE_JOB_IDS: Array[String] = ["bus", "sweeper", "garbage"]
@@ -157,6 +162,15 @@ const POLICE_ARREST_SPOTS: Array[Dictionary] = [
 var owned_vehicles: Array[int] = []
 var owned_vehicle_locks: Dictionary = {}
 var owned_vehicle_plates: Dictionary = {}
+var vehicle_insured_status: Dictionary = {}
+var vehicle_insurance_claims: Dictionary = {}
+var vehicle_insurance_reason: Dictionary = {}
+var vehicle_insurance_depot: Dictionary = {}
+var vehicle_insurance_expired: Dictionary = {}
+var garkot_stored_status: Dictionary = {}
+var garkot_stored_depot: Dictionary = {}
+var garkot_stored_hp: Dictionary = {}
+var garkot_stored_fuel: Dictionary = {}
 var owned_houses: Array[String] = []
 var side_job_cooldowns: Dictionary = {}
 var active_mission: Dictionary = {}
@@ -1196,7 +1210,15 @@ func buy_wardrobe_item(category: String, idx: int, equip_now: bool = false) -> D
 # ===================== KENDARAAN DEALER & SISTEM KUNCI =====================
 
 func buy_or_spawn_vehicle(v_type: int) -> Dictionary:
+	if is_vehicle_in_insurance(v_type):
+		var depot_lbl := get_insurance_depot_name(get_vehicle_insurance_depot(v_type))
+		var fee_txt := GameManager.format_rupiah(get_insurance_fee(v_type))
+		var left := get_insurance_claims_remaining(v_type)
+		return {"ok": false, "error": "Kendaraan berada di %s (%s)! Datangi kantor asuransi untuk klaim (biaya %s, sisa %d/%d)." % [depot_lbl, get_vehicle_insurance_reason(v_type), fee_txt, left, MAX_INSURANCE_CLAIMS]}
 	if owned_vehicles.has(v_type):
+		if is_vehicle_in_garkot(v_type):
+			var g_name := get_garkot_name(get_vehicle_garkot_depot(v_type))
+			return {"ok": false, "error": "Kendaraan sedang tersimpan di %s! Datangi Garkot lalu tekan Klakson [H] untuk mengambil." % g_name}
 		emit_signal("vehicle_purchase_spawn_requested", v_type)
 		return {"ok": true, "error": "", "spawned": true}
 	if not has_ktp():
@@ -1217,14 +1239,277 @@ func buy_or_spawn_vehicle(v_type: int) -> Dictionary:
 			if not paid:
 				return {"ok": false, "error": "Saldo Tunai/Bank kurang (%s)." % GameManager.format_rupiah(price)}
 			owned_vehicles.append(v_type)
-			owned_vehicle_locks[str(v_type)] = false
-			owned_vehicle_plates[str(v_type)] = _generate_plate()
+			var key := str(v_type)
+			owned_vehicle_locks[key] = false
+			owned_vehicle_plates[key] = _generate_plate()
+			vehicle_insured_status.erase(key)
+			vehicle_insurance_claims[key] = 0
+			vehicle_insurance_reason.erase(key)
+			vehicle_insurance_depot.erase(key)
+			vehicle_insurance_expired.erase(key)
+			garkot_stored_status.erase(key)
+			garkot_stored_depot.erase(key)
+			garkot_stored_hp.erase(key)
+			garkot_stored_fuel.erase(key)
 			save_assets()
 			GameManager.save_profile()
+			emit_signal("vehicle_insurance_changed")
+			emit_signal("garkot_storage_changed")
 			emit_signal("economy_updated")
 			emit_signal("vehicle_purchase_spawn_requested", v_type)
-			return {"ok": true, "error": "", "spawned": true, "plate": str(owned_vehicle_plates[str(v_type)])}
+			return {"ok": true, "error": "", "spawned": true, "plate": str(owned_vehicle_plates[key])}
 	return {"ok": false, "error": "Kendaraan tidak ditemukan."}
+
+# ===================== ASURANSI KENDARAAN (MAKS. 3 KLAIM / KENDARAAN) =====================
+
+func get_insurance_fee(v_type: int) -> int:
+	for v: Dictionary in VEHICLE_CATALOG:
+		if int(v["type"]) == v_type:
+			var raw_fee: int = int(round(float(v["price"]) * 0.10 / 5000.0)) * 5000
+			return maxi(15000, raw_fee)
+	return 25000
+
+func get_insurance_claims_used(v_type: int) -> int:
+	return clampi(int(vehicle_insurance_claims.get(str(v_type), 0)), 0, MAX_INSURANCE_CLAIMS)
+
+func get_insurance_claims_remaining(v_type: int) -> int:
+	return maxi(0, MAX_INSURANCE_CLAIMS - get_insurance_claims_used(v_type))
+
+func is_vehicle_in_insurance(v_type: int) -> bool:
+	return bool(vehicle_insured_status.get(str(v_type), false))
+
+func is_vehicle_insurance_expired(v_type: int) -> bool:
+	return bool(vehicle_insurance_expired.get(str(v_type), false))
+
+func get_vehicle_insurance_reason(v_type: int) -> String:
+	return str(vehicle_insurance_reason.get(str(v_type), "rusak berat"))
+
+func get_vehicle_insurance_depot(v_type: int) -> String:
+	return str(vehicle_insurance_depot.get(str(v_type), "hutan"))
+
+func get_insurance_depot_name(depot_key: String) -> String:
+	return "Asuransi Kota Gurun" if depot_key == "gurun" else "Asuransi Kota Hutan"
+
+func get_nearest_insurance_depot(world_pos: Vector3) -> String:
+	var hutan_pos: Vector3 = NusantaraWorldRegions.INSURANCE_DEPOTS["hutan"]["office_pos"] as Vector3
+	var gurun_pos: Vector3 = NusantaraWorldRegions.INSURANCE_DEPOTS["gurun"]["office_pos"] as Vector3
+	return "gurun" if world_pos.distance_squared_to(gurun_pos) < world_pos.distance_squared_to(hutan_pos) else "hutan"
+
+func send_vehicle_to_insurance(v_type: int, reason: String, world_pos: Vector3) -> Dictionary:
+	var key := str(v_type)
+	var depot := get_nearest_insurance_depot(world_pos)
+	var depot_name := get_insurance_depot_name(depot)
+	var used := get_insurance_claims_used(v_type)
+	var v_name := get_vehicle_name(v_type)
+	var plate := get_owned_vehicle_plate(v_type)
+
+	if used >= MAX_INSURANCE_CLAIMS:
+		vehicle_insured_status[key] = false
+		vehicle_insurance_expired[key] = true
+		vehicle_insurance_reason[key] = reason
+		vehicle_insurance_depot[key] = depot
+		owned_vehicles.erase(v_type)
+		save_assets()
+		emit_signal("vehicle_insurance_changed")
+		emit_signal("economy_updated")
+		return {
+			"ok": false,
+			"expired": true,
+			"depot": depot,
+			"depot_name": depot_name,
+			"used": used,
+			"remaining": 0,
+			"name": v_name,
+			"plate": plate,
+		}
+
+	vehicle_insured_status[key] = true
+	vehicle_insurance_expired.erase(key)
+	vehicle_insurance_reason[key] = reason
+	vehicle_insurance_depot[key] = depot
+	save_assets()
+	emit_signal("vehicle_insurance_changed")
+	emit_signal("economy_updated")
+	return {
+		"ok": true,
+		"expired": false,
+		"depot": depot,
+		"depot_name": depot_name,
+		"used": used,
+		"remaining": MAX_INSURANCE_CLAIMS - used,
+		"fee": get_insurance_fee(v_type),
+		"name": v_name,
+		"plate": plate,
+	}
+
+func claim_insured_vehicle(v_type: int, depot_key: String) -> Dictionary:
+	var key := str(v_type)
+	if is_vehicle_insurance_expired(v_type):
+		return {"ok": false, "error": "Batas klaim asuransi (3/3) kendaraan ini telah habis! Kendaraan hangus permanen."}
+	if not is_vehicle_in_insurance(v_type):
+		return {"ok": false, "error": "Kendaraan ini tidak sedang berada di asuransi."}
+	var used := get_insurance_claims_used(v_type)
+	if used >= MAX_INSURANCE_CLAIMS:
+		vehicle_insured_status[key] = false
+		vehicle_insurance_expired[key] = true
+		owned_vehicles.erase(v_type)
+		save_assets()
+		emit_signal("vehicle_insurance_changed")
+		emit_signal("economy_updated")
+		return {"ok": false, "error": "Kuota klaim asuransi (3/3) sudah habis!"}
+	var p := GameManager.current_profile
+	if p == null:
+		return {"ok": false, "error": "Profil belum aktif."}
+	var fee := get_insurance_fee(v_type)
+	if not GameManager.is_admin_session():
+		if p.cash >= fee:
+			p.cash -= fee
+		elif p.bank_balance >= fee:
+			p.bank_balance -= fee
+		else:
+			return {"ok": false, "error": "Saldo Tunai/Bank kurang (%s) untuk biaya klaim asuransi." % GameManager.format_rupiah(fee)}
+	used += 1
+	vehicle_insurance_claims[key] = used
+	vehicle_insured_status.erase(key)
+	vehicle_insurance_reason.erase(key)
+	vehicle_insurance_depot.erase(key)
+	if not owned_vehicles.has(v_type):
+		owned_vehicles.append(v_type)
+	owned_vehicle_locks[key] = false
+	save_assets()
+	GameManager.save_profile()
+	emit_signal("vehicle_insurance_changed")
+	emit_signal("economy_updated")
+	emit_signal("vehicle_insurance_claim_spawn_requested", v_type, depot_key)
+	return {
+		"ok": true,
+		"error": "",
+		"fee": fee,
+		"used": used,
+		"remaining": MAX_INSURANCE_CLAIMS - used,
+		"depot_name": get_insurance_depot_name(depot_key),
+		"name": get_vehicle_name(v_type),
+	}
+
+func get_insurance_summary_list() -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	var seen: Dictionary = {}
+	for v_type: int in owned_vehicles:
+		seen[v_type] = true
+	for k: Variant in vehicle_insured_status.keys():
+		if bool(vehicle_insured_status[k]):
+			seen[int(k)] = true
+	for k: Variant in vehicle_insurance_expired.keys():
+		if bool(vehicle_insurance_expired[k]):
+			seen[int(k)] = true
+	for v: Dictionary in VEHICLE_CATALOG:
+		var vt := int(v["type"])
+		if not seen.has(vt):
+			continue
+		var used := get_insurance_claims_used(vt)
+		out.append({
+			"type": vt,
+			"name": str(v["name"]),
+			"plate": str(owned_vehicle_plates.get(str(vt), "B 0000 NR")),
+			"in_insurance": is_vehicle_in_insurance(vt),
+			"expired": is_vehicle_insurance_expired(vt),
+			"reason": get_vehicle_insurance_reason(vt),
+			"depot": get_vehicle_insurance_depot(vt),
+			"depot_name": get_insurance_depot_name(get_vehicle_insurance_depot(vt)),
+			"claims_used": used,
+			"claims_remaining": maxi(0, MAX_INSURANCE_CLAIMS - used),
+			"fee": get_insurance_fee(vt),
+		})
+	return out
+
+# ===================== GARKOT (GARASI KOTA) =====================
+
+func get_garkot_name(garkot_key: String) -> String:
+	var info: Dictionary = NusantaraWorldRegions.GARKOT_LOTS.get(garkot_key, NusantaraWorldRegions.GARKOT_LOTS["pusat"])
+	return str(info.get("name", "Garkot Kota Besar"))
+
+func is_vehicle_in_garkot(v_type: int) -> bool:
+	return bool(garkot_stored_status.get(str(v_type), false))
+
+func get_vehicle_garkot_depot(v_type: int) -> String:
+	return str(garkot_stored_depot.get(str(v_type), "pusat"))
+
+func get_vehicle_garkot_hp(v_type: int) -> float:
+	return clampf(float(garkot_stored_hp.get(str(v_type), 100.0)), 1.0, 100.0)
+
+func get_vehicle_garkot_fuel(v_type: int) -> float:
+	return clampf(float(garkot_stored_fuel.get(str(v_type), 100.0)), 0.0, 100.0)
+
+func store_vehicle_in_garkot(v_type: int, garkot_key: String, hp: float, fuel: float) -> Dictionary:
+	var key := str(v_type)
+	if not owned_vehicles.has(v_type) and not GameManager.is_admin_session():
+		return {"ok": false, "error": "Kendaraan ini bukan milik pribadi Anda."}
+	if is_vehicle_in_insurance(v_type):
+		return {"ok": false, "error": "Kendaraan sedang di Asuransi."}
+	var valid_key := garkot_key if NusantaraWorldRegions.GARKOT_LOTS.has(garkot_key) else "pusat"
+	garkot_stored_status[key] = true
+	garkot_stored_depot[key] = valid_key
+	garkot_stored_hp[key] = clampf(hp, 5.0, 100.0)
+	garkot_stored_fuel[key] = clampf(fuel, 0.0, 100.0)
+	save_assets()
+	emit_signal("garkot_storage_changed")
+	emit_signal("economy_updated")
+	return {
+		"ok": true,
+		"name": get_vehicle_name(v_type),
+		"plate": get_owned_vehicle_plate(v_type),
+		"depot_name": get_garkot_name(valid_key),
+		"hp": roundi(float(garkot_stored_hp[key])),
+		"fuel": roundi(float(garkot_stored_fuel[key])),
+	}
+
+func retrieve_vehicle_from_garkot(v_type: int) -> Dictionary:
+	var key := str(v_type)
+	if is_vehicle_in_insurance(v_type):
+		return {"ok": false, "error": "Kendaraan berada di Asuransi! Klaim terlebih dahulu."}
+	if not owned_vehicles.has(v_type) and not GameManager.is_admin_session():
+		return {"ok": false, "error": "Kendaraan tidak ditemukan di garasi Anda."}
+	if not is_vehicle_in_garkot(v_type):
+		return {"ok": false, "error": "Kendaraan ini sedang tidak tersimpan di Garkot."}
+	var saved_hp := get_vehicle_garkot_hp(v_type)
+	var saved_fuel := get_vehicle_garkot_fuel(v_type)
+	garkot_stored_status.erase(key)
+	garkot_stored_depot.erase(key)
+	garkot_stored_hp.erase(key)
+	garkot_stored_fuel.erase(key)
+	owned_vehicle_locks[key] = false
+	save_assets()
+	emit_signal("garkot_storage_changed")
+	emit_signal("economy_updated")
+	emit_signal("garkot_vehicle_spawn_requested", v_type, saved_hp, saved_fuel)
+	return {
+		"ok": true,
+		"name": get_vehicle_name(v_type),
+		"plate": get_owned_vehicle_plate(v_type),
+		"hp": roundi(saved_hp),
+		"fuel": roundi(saved_fuel),
+	}
+
+func get_garkot_summary_list() -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	for v: Dictionary in VEHICLE_CATALOG:
+		var vt := int(v["type"])
+		if not owned_vehicles.has(vt):
+			continue
+		var in_ins := is_vehicle_in_insurance(vt)
+		var in_gk := is_vehicle_in_garkot(vt) and not in_ins
+		var dep_key := get_vehicle_garkot_depot(vt)
+		out.append({
+			"type": vt,
+			"name": str(v["name"]),
+			"plate": str(owned_vehicle_plates.get(str(vt), "B 0000 NR")),
+			"in_garkot": in_gk,
+			"in_insurance": in_ins,
+			"depot_name": get_garkot_name(dep_key) if in_gk else (get_insurance_depot_name(get_vehicle_insurance_depot(vt)) if in_ins else "Di Luar"),
+			"hp": roundi(get_vehicle_garkot_hp(vt)) if in_gk else 100,
+			"fuel": roundi(get_vehicle_garkot_fuel(vt)) if in_gk else 100,
+		})
+	return out
 
 func is_owned_vehicle_locked(v_type: int) -> bool:
 	return bool(owned_vehicle_locks.get(str(v_type), false))
@@ -1307,6 +1592,15 @@ func save_assets() -> void:
 	cfg.set_value(uname, "vehicles", owned_vehicles)
 	cfg.set_value(uname, "vehicle_locks", owned_vehicle_locks)
 	cfg.set_value(uname, "vehicle_plates", owned_vehicle_plates)
+	cfg.set_value(uname, "vehicle_insured_status", vehicle_insured_status)
+	cfg.set_value(uname, "vehicle_insurance_claims", vehicle_insurance_claims)
+	cfg.set_value(uname, "vehicle_insurance_reason", vehicle_insurance_reason)
+	cfg.set_value(uname, "vehicle_insurance_depot", vehicle_insurance_depot)
+	cfg.set_value(uname, "vehicle_insurance_expired", vehicle_insurance_expired)
+	cfg.set_value(uname, "garkot_stored_status", garkot_stored_status)
+	cfg.set_value(uname, "garkot_stored_depot", garkot_stored_depot)
+	cfg.set_value(uname, "garkot_stored_hp", garkot_stored_hp)
+	cfg.set_value(uname, "garkot_stored_fuel", garkot_stored_fuel)
 	cfg.set_value(uname, "houses", owned_houses)
 	cfg.set_value(uname, "side_job_cooldowns", side_job_cooldowns)
 	cfg.save(SAVE_PATH)
@@ -1317,6 +1611,15 @@ func load_assets() -> void:
 	owned_vehicles.clear()
 	owned_vehicle_locks.clear()
 	owned_vehicle_plates.clear()
+	vehicle_insured_status.clear()
+	vehicle_insurance_claims.clear()
+	vehicle_insurance_reason.clear()
+	vehicle_insurance_depot.clear()
+	vehicle_insurance_expired.clear()
+	garkot_stored_status.clear()
+	garkot_stored_depot.clear()
+	garkot_stored_hp.clear()
+	garkot_stored_fuel.clear()
 	owned_houses.clear()
 	side_job_cooldowns.clear()
 	if cfg.load(SAVE_PATH) == OK:
@@ -1330,6 +1633,33 @@ func load_assets() -> void:
 		var vp: Variant = cfg.get_value(uname, "vehicle_plates", {})
 		if vp is Dictionary:
 			owned_vehicle_plates = vp.duplicate()
+		var vi_st: Variant = cfg.get_value(uname, "vehicle_insured_status", {})
+		if vi_st is Dictionary:
+			vehicle_insured_status = vi_st.duplicate()
+		var vi_cl: Variant = cfg.get_value(uname, "vehicle_insurance_claims", {})
+		if vi_cl is Dictionary:
+			vehicle_insurance_claims = vi_cl.duplicate()
+		var vi_rs: Variant = cfg.get_value(uname, "vehicle_insurance_reason", {})
+		if vi_rs is Dictionary:
+			vehicle_insurance_reason = vi_rs.duplicate()
+		var vi_dp: Variant = cfg.get_value(uname, "vehicle_insurance_depot", {})
+		if vi_dp is Dictionary:
+			vehicle_insurance_depot = vi_dp.duplicate()
+		var vi_ex: Variant = cfg.get_value(uname, "vehicle_insurance_expired", {})
+		if vi_ex is Dictionary:
+			vehicle_insurance_expired = vi_ex.duplicate()
+		var gk_st: Variant = cfg.get_value(uname, "garkot_stored_status", {})
+		if gk_st is Dictionary:
+			garkot_stored_status = gk_st.duplicate()
+		var gk_dp: Variant = cfg.get_value(uname, "garkot_stored_depot", {})
+		if gk_dp is Dictionary:
+			garkot_stored_depot = gk_dp.duplicate()
+		var gk_hp: Variant = cfg.get_value(uname, "garkot_stored_hp", {})
+		if gk_hp is Dictionary:
+			garkot_stored_hp = gk_hp.duplicate()
+		var gk_fl: Variant = cfg.get_value(uname, "garkot_stored_fuel", {})
+		if gk_fl is Dictionary:
+			garkot_stored_fuel = gk_fl.duplicate()
 		var h_arr: Variant = cfg.get_value(uname, "houses", [])
 		if h_arr is Array:
 			for h: Variant in h_arr:
@@ -1337,4 +1667,6 @@ func load_assets() -> void:
 		var scd: Variant = cfg.get_value(uname, "side_job_cooldowns", {})
 		if scd is Dictionary:
 			side_job_cooldowns = scd.duplicate()
+	emit_signal("vehicle_insurance_changed")
+	emit_signal("garkot_storage_changed")
 	emit_signal("economy_updated")

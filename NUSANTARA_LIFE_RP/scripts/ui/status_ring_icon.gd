@@ -178,7 +178,7 @@ func _draw() -> void:
 	# Ikon vektor tengah
 	var icon_col := accent_color
 	if icon_kind == "mic":
-		icon_col = Color(0.96, 0.98, 1.0, 0.96) if (active_state or speaking_state) else Color(0.76, 0.82, 0.90, 0.88)
+		icon_col = accent_color if (active_state or speaking_state) else Color(0.94, 0.96, 1.0, 0.90)
 	elif icon_kind == "radio":
 		icon_col = accent_color if active_state else Color(accent_color.r, accent_color.g, accent_color.b, 0.72)
 	elif frac <= 0.01:

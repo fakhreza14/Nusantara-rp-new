@@ -7,6 +7,7 @@ extends Control
 
 signal exit_requested
 signal refuel_requested
+signal horn_pressed
 
 const COL_AMBER := Color(0.96, 0.62, 0.04, 1.0)
 const COL_SKY := Color(0.24, 0.72, 1.0, 1.0)
@@ -42,6 +43,9 @@ var _cam_finger_idx: int = -1
 var _cam_mouse_down: bool = false
 var _fuel_lbl: Label = null
 var _btn_refuel_spbu: Button = null
+var _btn_horn: Button = null
+var _garkot_hint_lbl: Label = null
+var _near_garkot_key: String = ""
 var _last_fuel_pct: int = -1
 var _last_hp_bucket: int = -1
 
@@ -113,6 +117,28 @@ func _ready() -> void:
 
 	var sub_actions: Node = get_node_or_null("SubActions")
 	if sub_actions != null:
+		_btn_horn = Button.new()
+		_btn_horn.name = "BtnHorn"
+		_btn_horn.custom_minimum_size = Vector2(84.0, 84.0)
+		HudIconDrawer.apply_to_button(_btn_horn, "horn", Color(1.0, 0.96, 0.80, 0.98), 0.68, false, COL_AMBER, false)
+		_btn_horn.tooltip_text = "Klakson (H)"
+		_btn_horn.pressed.connect(func() -> void:
+			if _vehicle != null:
+				_vehicle.play_horn()
+				emit_signal("horn_pressed")
+		)
+		sub_actions.add_child(_btn_horn)
+		MultiTouchButtonHelper.attach(_btn_horn)
+
+		_garkot_hint_lbl = Label.new()
+		_garkot_hint_lbl.name = "GarkotHintLabel"
+		_garkot_hint_lbl.visible = false
+		_garkot_hint_lbl.text = "KLAKSON [H] • SIMPAN DI GARKOT"
+		_garkot_hint_lbl.add_theme_font_size_override("font_size", 13)
+		_garkot_hint_lbl.add_theme_color_override("font_color", Color(0.28, 1.0, 0.68, 1.0))
+		if vbox != null:
+			vbox.add_child(_garkot_hint_lbl)
+
 		_btn_refuel_spbu = Button.new()
 		_btn_refuel_spbu.name = "BtnRefuelSPBU"
 		_btn_refuel_spbu.custom_minimum_size = Vector2(84.0, 84.0)
@@ -140,6 +166,20 @@ func _notification(what: int) -> void:
 func set_near_spbu(is_near: bool) -> void:
 	if _btn_refuel_spbu != null:
 		_btn_refuel_spbu.visible = is_near
+
+func set_near_garkot(garkot_key: String, garkot_name: String) -> void:
+	if garkot_key == _near_garkot_key:
+		return
+	_near_garkot_key = garkot_key
+	var in_gk := not garkot_key.is_empty()
+	if _garkot_hint_lbl != null:
+		_garkot_hint_lbl.visible = in_gk
+		if in_gk:
+			_garkot_hint_lbl.text = "KLAKSON [H]: SIMPAN (%s)" % garkot_name.to_upper()
+	if _btn_horn != null:
+		_btn_horn.tooltip_text = ("Klakson [H]: Simpan di %s" % garkot_name) if in_gk else "Klakson (H)"
+		var col := COL_EMERALD if in_gk else COL_AMBER
+		HudIconDrawer.apply_to_button(_btn_horn, "horn", Color(0.92, 1.0, 0.96, 0.98) if in_gk else Color(1.0, 0.96, 0.80, 0.98), 0.68, false, col, in_gk)
 
 func _exit_tree() -> void:
 	if _vehicle != null and is_instance_valid(_vehicle):
@@ -267,6 +307,12 @@ func _input(event: InputEvent) -> void:
 		_cam_finger_idx = -1
 		_cam_mouse_down = false
 		return
+	if event is InputEventKey:
+		var ke := event as InputEventKey
+		if ke.pressed and not ke.echo and ke.keycode == KEY_H:
+			_vehicle.play_horn()
+			emit_signal("horn_pressed")
+			return
 	if _cam_finger_idx != -1:
 		if event is InputEventScreenTouch:
 			var st := event as InputEventScreenTouch

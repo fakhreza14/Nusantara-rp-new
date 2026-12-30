@@ -41,7 +41,7 @@ static func _build_downtown_fillers_and_signs(world: Node3D, streamer: Nusantara
 		Vector3(-22.0, 0.0, -130.0),
 		Vector3(-8.0, 0.0, -148.0),
 	]
-	NusantaraDistrictHelper.add_curved_road_chain(dt, "DowntownNorthBend_W", dt_nw_curve, 9.0, mats, false, 0.044)
+	NusantaraDistrictHelper.add_curved_road_chain(dt, "DowntownNorthBend_W", dt_nw_curve, 9.0, mats, false, 0.028)
 
 	var dt_ne_curve: Array = [
 		Vector3(8.0, 0.0, -148.0),
@@ -50,7 +50,7 @@ static func _build_downtown_fillers_and_signs(world: Node3D, streamer: Nusantara
 		Vector3(78.0, 0.0, -128.0),
 		Vector3(94.0, 0.0, -118.0),
 	]
-	NusantaraDistrictHelper.add_curved_road_chain(dt, "DowntownNorthBend_E", dt_ne_curve, 9.0, mats, false, 0.044)
+	NusantaraDistrictHelper.add_curved_road_chain(dt, "DowntownNorthBend_E", dt_ne_curve, 9.0, mats, false, 0.028)
 
 	# --- Rambu Lalu Lintas Lengkap Downtown ---
 	NusantaraDistrictHelper.add_traffic_sign(dt, "Sign_Stop_NW", Vector3(-11.5, 0.18, -32.0), 0.0, "stop", mats)
@@ -89,7 +89,7 @@ static func _build_west_y_loop_and_housing(world: Node3D, streamer: NusantaraWor
 		Vector3(-284.0, 0.0, -126.0),
 		Vector3(-275.0, 0.0, -70.0),
 	]
-	NusantaraDistrictHelper.add_curved_road_chain(west, "WestLuxuryULoop", y_nw_loop, 10.5, mats, true, 0.043)
+	NusantaraDistrictHelper.add_curved_road_chain(west, "WestLuxuryULoop", y_nw_loop, 10.5, mats, true, 0.028)
 
 	var y_sw_bend: Array = [
 		Vector3(-275.0, 0.0, -20.0),
@@ -101,7 +101,7 @@ static func _build_west_y_loop_and_housing(world: Node3D, streamer: NusantaraWor
 		Vector3(-220.0, 0.0, 98.0),
 		Vector3(-164.0, 0.0, 98.0),
 	]
-	NusantaraDistrictHelper.add_curved_road_chain(west, "WestSubsidiLBend", y_sw_bend, 10.0, mats, true, 0.044)
+	NusantaraDistrictHelper.add_curved_road_chain(west, "WestSubsidiLBend", y_sw_bend, 10.0, mats, true, 0.028)
 
 	# Penghubung Lengkung dari Residensi Utara mengitari ujung utara WestCanal (z=-172) menuju Tol Utara
 	var nw_country_link: Array = [
@@ -112,7 +112,7 @@ static func _build_west_y_loop_and_housing(world: Node3D, streamer: NusantaraWor
 		Vector3(-54.0, 0.0, -162.0),
 		Vector3(-8.0, 0.0, -152.0),
 	]
-	NusantaraDistrictHelper.add_curved_road_chain(west, "NorthWestScenicConnector", nw_country_link, 9.5, mats, false, 0.042)
+	NusantaraDistrictHelper.add_curved_road_chain(west, "NorthWestScenicConnector", nw_country_link, 9.5, mats, false, 0.024)
 
 	# --- Perumahan Kelas MEWAH (NW U-Loop — "Bukit Mewah Residence") ---
 	var luxury_plots: Array = [
@@ -197,7 +197,7 @@ static func _build_east_l_u_loop_and_housing(world: Node3D, streamer: NusantaraW
 		Vector3(48.0, 0.0, -162.0),
 		Vector3(8.0, 0.0, -152.0),
 	]
-	NusantaraDistrictHelper.add_curved_road_chain(east, "EastIndustrialULoop", ne_u_loop, 10.5, mats, true, 0.043)
+	NusantaraDistrictHelper.add_curved_road_chain(east, "EastIndustrialULoop", ne_u_loop, 10.5, mats, true, 0.028)
 
 	var se_l_bend: Array = [
 		Vector3(275.0, 0.0, -20.0),
@@ -208,7 +208,7 @@ static func _build_east_l_u_loop_and_housing(world: Node3D, streamer: NusantaraW
 		Vector3(212.0, 0.0, 102.0),
 		Vector3(156.0, 0.0, 98.0),
 	]
-	NusantaraDistrictHelper.add_curved_road_chain(east, "EastResidentialLBend", se_l_bend, 10.0, mats, true, 0.044)
+	NusantaraDistrictHelper.add_curved_road_chain(east, "EastResidentialLBend", se_l_bend, 10.0, mats, true, 0.028)
 
 	# --- Pengisi Lahan Kosong Industri & Perkantoran Timur ---
 	NusantaraDistrictHelper.add_urban_building(east, "East_LogisticsHub", Vector3(316.0, 0.0, -88.0), Vector3(26.0, 11.0, 18.0), Color(0.42, 0.44, 0.46), mats, Color(0.92, 0.52, 0.12))
@@ -254,7 +254,7 @@ static func _build_coastal_u_loops_and_villas(world: Node3D, streamer: Nusantara
 		Vector3(-130.0, 0.0, 118.0),
 		Vector3(-128.0, 0.0, 146.0),
 	]
-	NusantaraDistrictHelper.add_curved_road_chain(coast, "CoastalScenicULoop_W", coast_u_west, 9.0, mats, true, 0.044)
+	NusantaraDistrictHelper.add_curved_road_chain(coast, "CoastalScenicULoop_W", coast_u_west, 9.0, mats, true, 0.038)
 
 	var coast_u_east: Array = [
 		Vector3(128.0, 0.0, 146.0),
@@ -264,7 +264,7 @@ static func _build_coastal_u_loops_and_villas(world: Node3D, streamer: Nusantara
 		Vector3(210.0, 0.0, 124.0),
 		Vector3(214.0, 0.0, 146.0),
 	]
-	NusantaraDistrictHelper.add_curved_road_chain(coast, "CoastalScenicULoop_E", coast_u_east, 9.0, mats, true, 0.044)
+	NusantaraDistrictHelper.add_curved_road_chain(coast, "CoastalScenicULoop_E", coast_u_east, 9.0, mats, true, 0.038)
 
 	# Pengisi Lahan Kosong Pesisir + 2 Villa Mewah Menghadap Laut
 	NusantaraDistrictHelper.add_house_tiered(coast, "VillaPesisir_W", Vector3(-168.0, 0.0, 122.0), 2, 0.0, mats, 21)

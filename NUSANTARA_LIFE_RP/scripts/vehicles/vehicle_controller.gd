@@ -8,6 +8,7 @@ extends VehicleBody3D
 signal telemetry_updated(speed_kmh: int, gear_label: String, rpm_norm: float)
 signal vehicle_status_updated(veh_hp: float, signal_mode: int, signal_blink_on: bool, doors_open: bool, trunk_open: bool)
 signal driver_exited(player: Node3D)
+signal vehicle_destroyed(vehicle: NusantaraVehicle, reason: String)
 
 enum TurnSignal {
 	OFF = 0,
@@ -63,6 +64,7 @@ var _env_ctrl_ref: NusantaraEnvironmentController = null
 var _dust_particles: GPUParticles3D = null
 var _splash_particles: GPUParticles3D = null
 var _smoke_particles: GPUParticles3D = null
+var _vehicle_audio: NusantaraVehicleAudio = null
 
 var _driver: Node3D = null
 var _rider_visual: CharacterAnimator = null
@@ -98,6 +100,8 @@ var _status_emit_timer: float = 0.0
 var _lod_timer: float = 0.0
 var _is_distant_lod: bool = false
 var _upside_down_timer: float = 0.0
+var _water_submerge_timer: float = 0.0
+var _is_destroyed: bool = false
 var _parked_freeze_timer: float = 0.0
 var _telemetry_timer: float = 0.0
 var _last_tel_speed: int = -1
@@ -150,10 +154,22 @@ func _ready() -> void:
 
 	_setup_enter_trigger()
 	_setup_fx_particles()
+	_setup_vehicle_audio()
 	_apply_headlights(false)
 	_update_turn_signal_visuals()
 	# Rem parkir awal saat belum ada pengemudi
 	brake = float(_spec["max_brake_force"]) * 0.45
+
+func _setup_vehicle_audio() -> void:
+	_vehicle_audio = NusantaraVehicleAudio.new()
+	_vehicle_audio.name = "VehicleAudio3D"
+	_vehicle_audio.position = Vector3(0.0, 0.85, 0.45)
+	add_child(_vehicle_audio)
+	_vehicle_audio.setup(vehicle_type)
+
+func play_horn() -> void:
+	if _vehicle_audio != null:
+		_vehicle_audio.play_horn()
 
 func _setup_enter_trigger() -> void:
 	_interact_trigger = InteractableObject.new()
@@ -449,6 +465,19 @@ func refuel_amount(delta_fuel: float) -> float:
 	_emit_status()
 	return fuel - prev
 
+func set_health_and_fuel(hp: float, f: float) -> void:
+	vehicle_health = clampf(hp, 5.0, 100.0)
+	fuel = clampf(f, 0.0, 100.0)
+	_is_destroyed = false
+	_water_submerge_timer = 0.0
+	if _front_bumper != null:
+		_front_bumper.rotation_degrees.z = clampf((55.0 - vehicle_health) * 0.12, 0.0, 6.5) if vehicle_health < 55.0 else 0.0
+	if _smoke_particles != null:
+		var smoke_on := (vehicle_health < 45.0)
+		_smoke_particles.emitting = smoke_on
+		_smoke_particles.visible = smoke_on
+	_emit_status()
+
 func _sample_ground_y(world_pt: Vector3, fallback_y: float) -> float:
 	var w3d := get_world_3d()
 	if w3d == null:
@@ -468,12 +497,105 @@ func _sample_ground_y(world_pt: Vector3, fallback_y: float) -> float:
 
 func repair_vehicle() -> void:
 	vehicle_health = 100.0
+	_is_destroyed = false
+	_water_submerge_timer = 0.0
 	if _front_bumper != null:
 		_front_bumper.rotation = Vector3.ZERO
 	if _smoke_particles != null:
 		_smoke_particles.emitting = false
 		_smoke_particles.visible = false
 	_emit_status()
+
+func take_damage(dmg: float) -> void:
+	if _is_destroyed or dmg <= 0.0:
+		return
+	vehicle_health = maxf(0.0, vehicle_health - dmg)
+	if _front_bumper != null and vehicle_health < 55.0:
+		_front_bumper.rotation_degrees.z = clampf((55.0 - vehicle_health) * 0.12, 0.0, 6.5)
+	if _smoke_particles != null:
+		var smoke_on := (vehicle_health < 45.0)
+		_smoke_particles.emitting = smoke_on
+		_smoke_particles.visible = smoke_on
+	if vehicle_health <= 0.0:
+		_trigger_destroyed("meledak")
+	else:
+		_emit_status()
+
+func _is_in_deep_water() -> bool:
+	var p := global_position
+	# Laut selatan
+	if p.z > 159.66 and absf(p.x) < 420.0 and p.y < -0.05:
+		return true
+	# Danau Rimba (Kota Hutan)
+	if Vector2(p.x + 2945.0, p.z + 265.0).length() < 67.0 and p.y < 0.45:
+		return true
+	# Oasis Lagoon (Kota Gurun)
+	if Vector2(p.x - 2945.0, p.z + 255.0).length() < 63.0 and p.y < 0.45:
+		return true
+	# Oasis Mini Pool (Kota Gurun)
+	if Vector2(p.x - 2750.0, p.z - 46.0).length() < 11.2 and p.y < 0.45:
+		return true
+	# Alpine Pool (Pegunungan)
+	if Vector2(p.x + 148.0, p.z + 1840.0).length() < 37.0 and p.y < 0.45:
+		return true
+	return false
+
+func _spawn_explosion_vfx(world_pos: Vector3) -> void:
+	var host := get_parent()
+	if host == null:
+		return
+	var fx := Node3D.new()
+	fx.name = "VehicleExplosionFX"
+	fx.position = world_pos + Vector3(0.0, 0.85, 0.0)
+	host.add_child(fx)
+
+	var ball := MeshInstance3D.new()
+	var sph := SphereMesh.new()
+	sph.radius = 1.6
+	sph.height = 3.2
+	sph.radial_segments = 14
+	sph.rings = 8
+	ball.mesh = sph
+	var fmat := StandardMaterial3D.new()
+	fmat.albedo_color = Color(1.0, 0.48, 0.10, 0.92)
+	fmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	fmat.emission_enabled = true
+	fmat.emission = Color(1.0, 0.36, 0.05)
+	fmat.emission_energy_multiplier = 4.2
+	fmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	ball.material_override = fmat
+	fx.add_child(ball)
+
+	var flash := OmniLight3D.new()
+	flash.light_color = Color(1.0, 0.55, 0.18)
+	flash.light_energy = 8.0
+	flash.omni_range = 24.0
+	fx.add_child(flash)
+
+	var tw := host.create_tween()
+	tw.set_parallel(true)
+	tw.tween_property(ball, "scale", Vector3(3.1, 2.7, 3.1), 0.55).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	tw.tween_property(fmat, "albedo_color:a", 0.0, 0.65)
+	tw.tween_property(flash, "light_energy", 0.0, 0.65)
+	tw.chain().tween_callback(fx.queue_free)
+
+func _trigger_destroyed(reason: String) -> void:
+	if _is_destroyed:
+		return
+	_is_destroyed = true
+	vehicle_health = 0.0
+	engine_force = 0.0
+	_throttle_input = 0.0
+	_brake_input = 0.0
+	if _vehicle_audio != null:
+		_vehicle_audio.stop_engine(true)
+		if reason == "meledak":
+			_vehicle_audio.play_crash(30.0)
+	if reason == "meledak":
+		_spawn_explosion_vfx(global_position)
+		if _driver != null and is_instance_valid(_driver) and _driver.has_method("apply_damage"):
+			_driver.call("apply_damage", 18.0, false)
+	emit_signal("vehicle_destroyed", self, reason)
 
 func repair_damage_fraction(fraction: float) -> Dictionary:
 	var old_hp := vehicle_health
@@ -502,6 +624,8 @@ func toggle_doors() -> bool:
 	if not has_doors():
 		return false
 	_doors_open = not _doors_open
+	if not _doors_open and _vehicle_audio != null:
+		_vehicle_audio.play_door_close(is_bus() or vehicle_type == NusantaraVehicleSpecs.VehicleType.SUV)
 	_emit_status()
 	return _doors_open
 
@@ -568,6 +692,8 @@ func enter_vehicle(player: Node3D, skip_door_bounce: bool = false) -> bool:
 	_spawn_rider_visual()
 	_prev_speed = 0.0
 	_prev_fwd_speed = 0.0
+	if _vehicle_audio != null:
+		_vehicle_audio.start_engine(true)
 	_emit_status()
 	return true
 
@@ -619,6 +745,10 @@ func finish_animated_exit(expected_driver: Node3D = null) -> void:
 	_interact_trigger.monitoring = true
 	_interact_trigger.monitorable = true
 	_apply_headlights(false)
+	if _vehicle_audio != null:
+		_vehicle_audio.stop_engine(false)
+		if has_doors():
+			_vehicle_audio.play_door_close(is_bus() or vehicle_type == NusantaraVehicleSpecs.VehicleType.SUV)
 	_emit_status()
 	if p != null:
 		emit_signal("driver_exited", p)
@@ -640,6 +770,8 @@ func force_release_driver() -> void:
 		_interact_trigger.monitoring = true
 		_interact_trigger.monitorable = true
 	_apply_headlights(false)
+	if _vehicle_audio != null:
+		_vehicle_audio.stop_engine(true)
 	_emit_status()
 	if p != null:
 		emit_signal("driver_exited", p)
@@ -668,6 +800,10 @@ func exit_vehicle() -> Node3D:
 	_interact_trigger.monitoring = true
 	_interact_trigger.monitorable = true
 	_apply_headlights(false)
+	if _vehicle_audio != null:
+		_vehicle_audio.stop_engine(false)
+		if has_doors():
+			_vehicle_audio.play_door_close(is_bus() or vehicle_type == NusantaraVehicleSpecs.VehicleType.SUV)
 	_emit_status()
 	emit_signal("driver_exited", p)
 	return p
@@ -778,6 +914,8 @@ func _process(delta: float) -> void:
 			_emit_status()
 
 func _physics_process(delta: float) -> void:
+	if _is_destroyed:
+		return
 	if _driver == null and freeze:
 		return
 	var is_moto := bool(_spec.get("is_motorcycle", false))
@@ -797,6 +935,8 @@ func _physics_process(delta: float) -> void:
 			if _splash_particles != null and (_splash_particles.emitting or _splash_particles.visible):
 				_splash_particles.emitting = false
 				_splash_particles.visible = false
+			if _vehicle_audio != null:
+				_vehicle_audio.stop_engine(false)
 			return
 	else:
 		_parked_freeze_timer = 0.0
@@ -828,12 +968,22 @@ func _physics_process(delta: float) -> void:
 	if _driver == null:
 		engine_force = 0.0
 		_prev_fwd_speed = linear_velocity.dot(global_transform.basis.z)
+		if _is_in_deep_water():
+			_water_submerge_timer += delta
+			if _splash_particles != null:
+				_splash_particles.emitting = true
+				_splash_particles.visible = true
+			if _water_submerge_timer >= 1.2:
+				_trigger_destroyed("masuk air")
+				return
+		else:
+			_water_submerge_timer = move_toward(_water_submerge_timer, 0.0, delta * 1.5)
 		if not _is_distant_lod and (not is_idle_parked or absf(_body_pitch_anim) > 0.002 or absf(_body_roll_anim) > 0.002):
 			_animate_chassis_and_cabin(delta, is_moto, 0.0, 0.0, false)
 		if _dust_particles != null and (_dust_particles.emitting or _dust_particles.visible):
 			_dust_particles.emitting = false
 			_dust_particles.visible = false
-		if _splash_particles != null and (_splash_particles.emitting or _splash_particles.visible):
+		if not _is_in_deep_water() and _splash_particles != null and (_splash_particles.emitting or _splash_particles.visible):
 			_splash_particles.emitting = false
 			_splash_particles.visible = false
 		return
@@ -843,11 +993,27 @@ func _physics_process(delta: float) -> void:
 	if impact_dv > 11.5:
 		var dmg := clampf((impact_dv - 10.0) * 3.1, 5.0, 32.0)
 		vehicle_health = maxf(0.0, vehicle_health - dmg)
+		if _vehicle_audio != null:
+			_vehicle_audio.play_crash(impact_dv)
 		if _driver.has_method("apply_damage"):
 			_driver.call("apply_damage", dmg * (0.85 if is_moto else 0.45), false)
 		if _front_bumper != null and vehicle_health < 55.0:
 			_front_bumper.rotation_degrees.z = clampf((55.0 - vehicle_health) * 0.12, 0.0, 6.5)
+		if vehicle_health <= 0.0:
+			_trigger_destroyed("meledak")
+			return
 	_prev_speed = cur_speed
+
+	if _is_in_deep_water():
+		_water_submerge_timer += delta
+		if _splash_particles != null:
+			_splash_particles.emitting = true
+			_splash_particles.visible = true
+		if _water_submerge_timer >= 1.2:
+			_trigger_destroyed("masuk air")
+			return
+	else:
+		_water_submerge_timer = move_toward(_water_submerge_timer, 0.0, delta * 1.5)
 
 	if _smoke_particles != null:
 		var smoke_on := (vehicle_health < 45.0)
@@ -946,10 +1112,10 @@ func _physics_process(delta: float) -> void:
 	if _reverse_light_mat != null:
 		_reverse_light_mat.emission_energy_multiplier = 2.6 if (reversing or fwd_speed < -0.35) else 0.0
 
-	# Efek Partikel Debu & Percikan Air (hanya di perairan teluk selatan, bukan daratan utara)
-	var in_shallow_water := (global_position.y < 0.25 and global_position.z > 154.0 and absf(global_position.x) < 420.0)
+	# Efek Partikel Debu & Percikan Air (laut selatan & danau/kolam oasis/rimba/alpine)
+	var in_shallow_water := _is_in_deep_water() or (global_position.y < 0.25 and global_position.z > 154.0 and absf(global_position.x) < 420.0)
 	if _splash_particles != null:
-		var splash_on := in_shallow_water and cur_speed > 3.5
+		var splash_on := in_shallow_water and (cur_speed > 3.5 or _is_in_deep_water())
 		_splash_particles.emitting = splash_on
 		_splash_particles.visible = splash_on
 	if _dust_particles != null:
@@ -959,6 +1125,9 @@ func _physics_process(delta: float) -> void:
 		_dust_particles.visible = dust_on
 
 	_update_gearbox(fwd_speed, speed_kmh, max_kmh)
+	if _vehicle_audio != null:
+		var in_cabin := (vehicle_camera != null and vehicle_camera.mode == NusantaraVehicleCamera.CamMode.INTERIOR)
+		_vehicle_audio.update_engine(delta, _rpm_norm, _throttle_input, _brake_input, speed_kmh, max_kmh, _gear_label, fuel, vehicle_health, in_cabin)
 	_animate_chassis_and_cabin(delta, is_moto, fwd_speed, lat_speed, braking_lights)
 	if _rider_visual != null and is_instance_valid(_rider_visual):
 		_rider_visual.set_driving_context(_steer_input, _throttle_input, _brake_input)

@@ -555,30 +555,60 @@ func _build_assets_tab() -> void:
 		if owned:
 			var plate := RoleplayManager.get_owned_vehicle_plate(v_type)
 			var is_locked := RoleplayManager.is_owned_vehicle_locked(v_type)
-			var status_txt := "TERKUNCI — hanya bisa dibuka dari menu ini / Smartphone." if is_locked else "TERBUKA — siap dikendarai."
-			_add_dual_card_row(
-				"%s [%s] [MILIK ANDA]" % [str(v["name"]), plate],
-				"Status: " + status_txt,
-				"BUKA KUNCI" if is_locked else "KUNCI MOBIL",
-				is_locked,
-				func() -> void:
-					RoleplayManager.toggle_owned_vehicle_lock(v_type)
-					_set_feedback("%s sekarang %s." % [str(v["name"]), "TERBUKA" if is_locked else "TERKUNCI"], true)
-					_rebuild_content(),
-				"PANGGIL",
-				true,
-				func() -> void:
-					var res := RoleplayManager.buy_or_spawn_vehicle(v_type)
-					var ok := bool(res["ok"])
-					_set_feedback("Kendaraan dikirim ke dekat Anda!" if ok else str(res["error"]), ok)
-					if ok:
-						visible = false
-						emit_signal("closed")
-			)
+			var in_ins := RoleplayManager.is_vehicle_in_insurance(v_type)
+			var claims_used := RoleplayManager.get_insurance_claims_used(v_type)
+			if in_ins:
+				var dep_name := RoleplayManager.get_insurance_depot_name(RoleplayManager.get_vehicle_insurance_depot(v_type))
+				var rsn := RoleplayManager.get_vehicle_insurance_reason(v_type)
+				var fee_txt := GameManager.format_rupiah(RoleplayManager.get_insurance_fee(v_type))
+				_add_card_row(
+					"%s [%s] [DI ASURANSI %d/%d]" % [str(v["name"]), plate, claims_used, RoleplayManager.MAX_INSURANCE_CLAIMS],
+					"Penyebab: %s • Datangi %s untuk klaim (Biaya %s)." % [rsn.capitalize(), dep_name, fee_txt],
+					"DI ASURANSI",
+					false,
+					func() -> void:
+						_set_feedback("Kendaraan sedang di %s! Datangi kantor asuransi di Kota Hutan / Kota Gurun." % dep_name, false),
+					true
+				)
+			elif RoleplayManager.is_vehicle_in_garkot(v_type):
+				var gk_name := RoleplayManager.get_garkot_name(RoleplayManager.get_vehicle_garkot_depot(v_type))
+				var gk_hp := roundi(RoleplayManager.get_vehicle_garkot_hp(v_type))
+				var gk_fuel := roundi(RoleplayManager.get_vehicle_garkot_fuel(v_type))
+				_add_card_row(
+					"%s [%s] [DI GARKOT]" % [str(v["name"]), plate],
+					"Tersimpan di %s • HP %d%% • BBM %d%% • Klaim Asuransi: %d/%d" % [gk_name, gk_hp, gk_fuel, claims_used, RoleplayManager.MAX_INSURANCE_CLAIMS],
+					"DI GARKOT",
+					false,
+					func() -> void:
+						_set_feedback("Kendaraan tersimpan di %s! Datangi Garkot lalu tekan Klakson [H] untuk mengambil." % gk_name, false),
+					true
+				)
+			else:
+				var status_txt := "TERKUNCI — hanya bisa dibuka dari menu ini / Smartphone." if is_locked else "TERBUKA — siap dikendarai."
+				_add_dual_card_row(
+					"%s [%s] [MILIK ANDA]" % [str(v["name"]), plate],
+					"Status: %s  •  Klaim Asuransi: %d/%d" % [status_txt, claims_used, RoleplayManager.MAX_INSURANCE_CLAIMS],
+					"BUKA KUNCI" if is_locked else "KUNCI MOBIL",
+					is_locked,
+					func() -> void:
+						RoleplayManager.toggle_owned_vehicle_lock(v_type)
+						_set_feedback("%s sekarang %s." % [str(v["name"]), "TERBUKA" if is_locked else "TERKUNCI"], true)
+						_rebuild_content(),
+					"PANGGIL",
+					true,
+					func() -> void:
+						var res := RoleplayManager.buy_or_spawn_vehicle(v_type)
+						var ok := bool(res["ok"])
+						_set_feedback("Kendaraan dikirim ke dekat Anda!" if ok else str(res["error"]), ok)
+						if ok:
+							visible = false
+							emit_signal("closed")
+				)
 		else:
+			var exp_note := "  [Asuransi Lama 3/3 Hangus — Beli Ulang]" if RoleplayManager.is_vehicle_insurance_expired(v_type) else ""
 			_add_card_row(
-				"%s — %s" % [str(v["name"]), GameManager.format_rupiah(int(v["price"]))],
-				"Beli kendaraan permanen ke garasi pribadi (otomatis mendapat plat & sistem kunci).",
+				"%s — %s%s" % [str(v["name"]), GameManager.format_rupiah(int(v["price"])), exp_note],
+				"Beli kendaraan permanen ke garasi pribadi (otomatis mendapat plat, kunci, & asuransi 3x klaim).",
 				"BELI & NAIK",
 				false,
 				func() -> void:

@@ -211,10 +211,10 @@ func _build_base_terrain_and_highways() -> void:
 	# Tanah daratan utama Utara-Tengah (tanpa cast shadow untuk hemat GPU Android)
 	NusantaraDistrictHelper.add_solid_box(infra, "MainLandMass", Vector3(0, -0.5, -132.5), Vector3(840, 1.0, 575), grass_mat, 0.0, Vector3.ZERO, false)
 
-	# Jalan Raya Utama Utara-Selatan & Timur-Barat + Boulevard Pesisir
-	NusantaraDistrictHelper.add_solid_box(infra, "HighwayNS", Vector3(0, 0.03, -45), Vector3(16, 0.06, 405), asphalt_mat, 0.0, Vector3.ZERO, false)
-	NusantaraDistrictHelper.add_solid_box(infra, "HighwayEW", Vector3(0, 0.035, -20), Vector3(540, 0.06, 16), asphalt_mat, 0.0, Vector3.ZERO, false)
-	NusantaraDistrictHelper.add_solid_box(infra, "CoastalBoulevard", Vector3(0, 0.04, 146), Vector3(440, 0.06, 14), asphalt_mat, 0.0, Vector3.ZERO, false)
+	# Jalan Raya Utama Utara-Selatan & Timur-Barat + Boulevard Pesisir (bertingkat rapi >=12mm bebas Z-fighting)
+	NusantaraDistrictHelper.add_solid_box(infra, "HighwayNS", Vector3(0, 0.026, -45), Vector3(16, 0.06, 405), asphalt_mat, 0.0, Vector3.ZERO, false)
+	NusantaraDistrictHelper.add_solid_box(infra, "HighwayEW", Vector3(0, 0.038, -20), Vector3(540, 0.06, 16), asphalt_mat, 0.0, Vector3.ZERO, false)
+	NusantaraDistrictHelper.add_solid_box(infra, "CoastalBoulevard", Vector3(0, 0.050, 146), Vector3(440, 0.06, 14), asphalt_mat, 0.0, Vector3.ZERO, false)
 
 	# Trotoar beton + lis trotoar (curb) dipecah rapi di tiap persimpangan jalan, jembatan kanal, & jalan desa
 	var curb_mat := materials.get_curb_concrete()
@@ -232,10 +232,11 @@ func _build_base_terrain_and_highways() -> void:
 		NusantaraDistrictHelper.add_mesh_only_box(infra, "CurbNS_L_" + st, Vector3(-8.08, 0.11, sz), Vector3(0.24, 0.22, sl), curb_mat, 180.0, Vector3.ZERO, false)
 		NusantaraDistrictHelper.add_mesh_only_box(infra, "CurbNS_R_" + st, Vector3(8.08, 0.11, sz), Vector3(0.24, 0.22, sl), curb_mat, 180.0, Vector3.ZERO, false)
 
+	# Trotoar EW berakhir tepat di x=±11.2 agar tidak Z-fighting dengan sudut trotoar NS
 	var ew_segs := [
 		{"tag": "W1", "x": -209.5, "len": 121.0},
-		{"tag": "W2", "x": -49.3, "len": 82.6},
-		{"tag": "E1", "x": 49.3, "len": 82.6},
+		{"tag": "W2", "x": -50.9, "len": 79.4},
+		{"tag": "E1", "x": 50.9, "len": 79.4},
 		{"tag": "E2", "x": 201.7, "len": 136.6},
 	]
 	for eseg: Dictionary in ew_segs:
@@ -244,33 +245,35 @@ func _build_base_terrain_and_highways() -> void:
 		var el := float(eseg["len"])
 		NusantaraDistrictHelper.add_solid_box(infra, "SidewalkEW_N_" + et, Vector3(ex, 0.09, -29.6), Vector3(el, 0.18, 3.2), sidewalk_mat, 220.0, Vector3.ZERO, false)
 		NusantaraDistrictHelper.add_solid_box(infra, "SidewalkEW_S_" + et, Vector3(ex, 0.09, -10.4), Vector3(el, 0.18, 3.2), sidewalk_mat, 220.0, Vector3.ZERO, false)
+		NusantaraDistrictHelper.add_mesh_only_box(infra, "CurbEW_N_" + et, Vector3(ex, 0.11, -28.08), Vector3(el, 0.22, 0.24), curb_mat, 180.0, Vector3.ZERO, false)
+		NusantaraDistrictHelper.add_mesh_only_box(infra, "CurbEW_S_" + et, Vector3(ex, 0.11, -11.92), Vector3(el, 0.22, 0.24), curb_mat, 180.0, Vector3.ZERO, false)
 
 	# Batching MultiMesh untuk seluruh marka jalan lengkap (garis tengah ganda, garis tepi putih, pembagi lajur, stop bar)
 	var mark_batch := NusantaraDistrictHelper.PropBatcher.new()
 	NusantaraDistrictHelper.add_straight_road_markings(
 		mark_batch, Vector3(0, 0, -45), 405.0, 16.0, false, materials,
-		0.068, true, true, true, true, 4.5, 10.0,
+		0.065, true, true, true, true, 4.5, 10.0,
 		[Vector2(-218.0, -210.0), Vector2(-31.5, -8.5), Vector2(138.0, 155.0)], 0.0
 	)
 	NusantaraDistrictHelper.add_straight_road_markings(
 		mark_batch, Vector3(0, 0, -20), 540.0, 16.0, true, materials,
-		0.072, false, true, true, true, 4.5, 10.0,
+		0.077, false, true, true, true, 4.5, 10.0,
 		[Vector2(-276.0, -269.0), Vector2(-150.0, -138.0), Vector2(-10.5, 10.5)], 0.0
 	)
 	NusantaraDistrictHelper.add_straight_road_markings(
 		mark_batch, Vector3(0, 0, 146), 440.0, 14.0, true, materials,
-		0.076, true, true, true, false, 4.5, 10.0,
+		0.089, true, true, true, false, 4.5, 10.0,
 		[Vector2(-10.5, 10.5)], 0.0
 	)
 	# Stop bar putih tebal di depan zebra cross & persimpangan utama
-	NusantaraDistrictHelper.add_stop_bar(mark_batch, "MarkWhite", Vector3(-4.0, 0.0, -32.8), 6.4, true, materials, 0.074, 0.0)
-	NusantaraDistrictHelper.add_stop_bar(mark_batch, "MarkWhite", Vector3(4.0, 0.0, -7.2), 6.4, true, materials, 0.074, 0.0)
-	NusantaraDistrictHelper.add_stop_bar(mark_batch, "MarkWhite", Vector3(-13.8, 0.0, -16.0), 6.4, false, materials, 0.076, 0.0)
-	NusantaraDistrictHelper.add_stop_bar(mark_batch, "MarkWhite", Vector3(13.8, 0.0, -24.0), 6.4, false, materials, 0.076, 0.0)
-	NusantaraDistrictHelper.add_stop_bar(mark_batch, "MarkWhite", Vector3(4.0, 0.0, 27.4), 6.4, true, materials, 0.074, 0.0)
-	NusantaraDistrictHelper.add_stop_bar(mark_batch, "MarkWhite", Vector3(-4.0, 0.0, 132.6), 6.4, true, materials, 0.074, 0.0)
-	NusantaraDistrictHelper.add_stop_bar(mark_batch, "MarkWhite", Vector3(-13.8, 0.0, 149.2), 5.6, false, materials, 0.079, 0.0)
-	NusantaraDistrictHelper.add_stop_bar(mark_batch, "MarkWhite", Vector3(13.8, 0.0, 142.8), 5.6, false, materials, 0.079, 0.0)
+	NusantaraDistrictHelper.add_stop_bar(mark_batch, "MarkWhite", Vector3(-4.0, 0.0, -32.8), 6.4, true, materials, 0.068, 0.0)
+	NusantaraDistrictHelper.add_stop_bar(mark_batch, "MarkWhite", Vector3(4.0, 0.0, -7.2), 6.4, true, materials, 0.068, 0.0)
+	NusantaraDistrictHelper.add_stop_bar(mark_batch, "MarkWhite", Vector3(-13.8, 0.0, -16.0), 6.4, false, materials, 0.080, 0.0)
+	NusantaraDistrictHelper.add_stop_bar(mark_batch, "MarkWhite", Vector3(13.8, 0.0, -24.0), 6.4, false, materials, 0.080, 0.0)
+	NusantaraDistrictHelper.add_stop_bar(mark_batch, "MarkWhite", Vector3(4.0, 0.0, 27.4), 6.4, true, materials, 0.068, 0.0)
+	NusantaraDistrictHelper.add_stop_bar(mark_batch, "MarkWhite", Vector3(-4.0, 0.0, 132.6), 6.4, true, materials, 0.068, 0.0)
+	NusantaraDistrictHelper.add_stop_bar(mark_batch, "MarkWhite", Vector3(-13.8, 0.0, 149.2), 5.6, false, materials, 0.092, 0.0)
+	NusantaraDistrictHelper.add_stop_bar(mark_batch, "MarkWhite", Vector3(13.8, 0.0, 142.8), 5.6, false, materials, 0.092, 0.0)
 	mark_batch.flush(infra, "BatchedRoadMarkings")
 
 	for z_d: int in [-40, -4, 34, 72, 112]:
@@ -282,15 +285,15 @@ func _build_base_terrain_and_highways() -> void:
 	NusantaraDistrictHelper.add_canal_and_arch_bridge(infra, "EastCanalBridge", 112.0, -20.0, materials)
 
 	# Zebra cross lengkap (Downtown, Boulevard Pantai, & Kawasan Industri), gantry tol, & lampu lalu lintas
-	NusantaraDistrictHelper.add_crosswalk(infra, "CrosswalkN", Vector3(0, 0, -29.5), true, materials, 15.0, 0.075)
-	NusantaraDistrictHelper.add_crosswalk(infra, "CrosswalkS", Vector3(0, 0, -10.5), true, materials, 15.0, 0.075)
-	NusantaraDistrictHelper.add_crosswalk(infra, "CrosswalkEW_W", Vector3(-10.5, 0, -20.0), false, materials, 15.0, 0.078)
-	NusantaraDistrictHelper.add_crosswalk(infra, "CrosswalkEW_E", Vector3(10.5, 0, -20.0), false, materials, 15.0, 0.078)
-	NusantaraDistrictHelper.add_crosswalk(infra, "CrosswalkPlaza", Vector3(0, 0, 24.0), true, materials, 15.0, 0.075)
-	NusantaraDistrictHelper.add_crosswalk(infra, "CrosswalkCoast", Vector3(0, 0, 136.0), true, materials, 15.0, 0.075)
-	NusantaraDistrictHelper.add_crosswalk(infra, "CrosswalkCoast_W", Vector3(-10.5, 0, 146.0), false, materials, 13.0, 0.080)
-	NusantaraDistrictHelper.add_crosswalk(infra, "CrosswalkCoast_E", Vector3(10.5, 0, 146.0), false, materials, 13.0, 0.080)
-	NusantaraDistrictHelper.add_crosswalk(infra, "CrosswalkInd", Vector3(185.0, 0, -20.0), false, materials, 15.0, 0.078)
+	NusantaraDistrictHelper.add_crosswalk(infra, "CrosswalkN", Vector3(0, 0, -29.5), true, materials, 15.0, 0.068)
+	NusantaraDistrictHelper.add_crosswalk(infra, "CrosswalkS", Vector3(0, 0, -10.5), true, materials, 15.0, 0.068)
+	NusantaraDistrictHelper.add_crosswalk(infra, "CrosswalkEW_W", Vector3(-10.5, 0, -20.0), false, materials, 15.0, 0.080)
+	NusantaraDistrictHelper.add_crosswalk(infra, "CrosswalkEW_E", Vector3(10.5, 0, -20.0), false, materials, 15.0, 0.080)
+	NusantaraDistrictHelper.add_crosswalk(infra, "CrosswalkPlaza", Vector3(0, 0, 24.0), true, materials, 15.0, 0.068)
+	NusantaraDistrictHelper.add_crosswalk(infra, "CrosswalkCoast", Vector3(0, 0, 136.0), true, materials, 15.0, 0.068)
+	NusantaraDistrictHelper.add_crosswalk(infra, "CrosswalkCoast_W", Vector3(-10.5, 0, 146.0), false, materials, 13.0, 0.092)
+	NusantaraDistrictHelper.add_crosswalk(infra, "CrosswalkCoast_E", Vector3(10.5, 0, 146.0), false, materials, 13.0, 0.092)
+	NusantaraDistrictHelper.add_crosswalk(infra, "CrosswalkInd", Vector3(185.0, 0, -20.0), false, materials, 15.0, 0.080)
 	NusantaraDistrictHelper.add_highway_gantry(infra, "HighwayGantryN", Vector3(0, 0, -35.0), 17.5, materials)
 	NusantaraDistrictHelper.add_traffic_light(infra, "TrafficLight_SE", Vector3(10.2, 0, -10.2), materials, 180.0)
 	NusantaraDistrictHelper.add_traffic_light(infra, "TrafficLight_NW", Vector3(-10.2, 0, -29.8), materials, 0.0)
@@ -336,7 +339,7 @@ func _build_batched_street_props(infra: Node3D) -> void:
 	bollard_m.bottom_radius = 0.12
 	bollard_m.height = 0.88
 	bollard_m.radial_segments = 8
-	for bz in range(-12, 26, 4):
+	for bz in range(-8, 26, 4):
 		batcher.add_instance("PlazaBollards", bollard_m, bollard_mat, Transform3D(Basis.IDENTITY, Vector3(-8.4, 0.56, float(bz))), 105.0, false)
 		batcher.add_instance("PlazaBollards", bollard_m, bollard_mat, Transform3D(Basis.IDENTITY, Vector3(8.4, 0.56, float(bz))), 105.0, false)
 
@@ -347,7 +350,7 @@ func _build_batched_street_props(infra: Node3D) -> void:
 	hyd_m.radial_segments = 8
 	var bin_m := BoxMesh.new()
 	bin_m.size = Vector3(0.48, 0.78, 0.48)
-	for pz: int in [-48, -14, 16, 46, 94, 128]:
+	for pz: int in [-48, -34, 16, 46, 94, 128]:
 		batcher.add_instance("FireHydrants", hyd_m, hydrant_mat, Transform3D(Basis.IDENTITY, Vector3(-10.5, 0.54, float(pz))), 100.0, false)
 		batcher.add_instance("TrashBins", bin_m, bin_mat, Transform3D(Basis.IDENTITY, Vector3(10.5, 0.57, float(pz) + 2.0)), 100.0, false)
 
@@ -370,14 +373,14 @@ func _build_downtown_district() -> void:
 	add_child(d)
 
 	var plaza_mat := materials.get_sidewalk()
-	# Alun-alun Downtown dibelah rapi di sisi Barat & Timur agar HighwayNS & trotoar tetap bersih terbuka
-	NusantaraDistrictHelper.add_solid_box(d, "DowntownPlazaWest", Vector3(-25.0, 0.09, 10.0), Vector3(27.6, 0.18, 36.0), plaza_mat, 0.0, Vector3.ZERO, false)
-	NusantaraDistrictHelper.add_solid_box(d, "DowntownPlazaEast", Vector3(25.0, 0.09, 10.0), Vector3(27.6, 0.18, 36.0), plaza_mat, 0.0, Vector3.ZERO, false)
+	# Alun-alun Downtown berhenti tepat di pintu depan Polres & RS (x=±27.0) serta rata lantai interior (top y=0.10)
+	NusantaraDistrictHelper.add_solid_box(d, "DowntownPlazaWest", Vector3(-19.1, 0.05, 10.0), Vector3(15.8, 0.10, 36.0), plaza_mat, 0.0, Vector3.ZERO, false)
+	NusantaraDistrictHelper.add_solid_box(d, "DowntownPlazaEast", Vector3(19.1, 0.05, 10.0), Vector3(15.8, 0.10, 36.0), plaza_mat, 0.0, Vector3.ZERO, false)
 
 	# Gedung Pencakar Langit, Mall & Perkantoran dengan jarak blok lebih renggang & rapi
 	NusantaraDistrictHelper.add_skyscraper(d, "NusantaraTower", Vector3(-76, 0, -56), Vector2(22, 22), 72.0, materials, Color(0.16, 0.28, 0.42), Color(0.76, 0.74, 0.70))
 	NusantaraDistrictHelper.add_skyscraper(d, "MenaraGaruda", Vector3(44, 0, -56), Vector2(24, 20), 62.0, materials, Color(0.14, 0.22, 0.30), Color(0.28, 0.30, 0.34))
-	NusantaraDistrictHelper.add_skyscraper(d, "PlazaIndonesiaMall", Vector3(-72, 0, 48), Vector2(32, 26), 28.0, materials, Color(0.20, 0.32, 0.42), Color(0.72, 0.58, 0.42))
+	NusantaraDistrictHelper.add_skyscraper(d, "PlazaIndonesiaMall", Vector3(-72, 0, 44.5), Vector2(32, 26), 28.0, materials, Color(0.20, 0.32, 0.42), Color(0.72, 0.58, 0.42))
 	NusantaraDistrictHelper.add_skyscraper(d, "GrandCityHotel", Vector3(72, 0, 46), Vector2(24, 24), 48.0, materials, Color(0.18, 0.30, 0.36), Color(0.70, 0.67, 0.62))
 	NusantaraDistrictHelper.add_skyscraper(d, "SudirmanFinancial", Vector3(-50, 0, 96), Vector2(22, 20), 52.0, materials, Color(0.12, 0.24, 0.34), Color(0.60, 0.62, 0.66))
 	NusantaraDistrictHelper.add_skyscraper(d, "MenaraMerdeka", Vector3(50, 0, 96), Vector2(22, 20), 42.0, materials, Color(0.22, 0.26, 0.32), Color(0.78, 0.72, 0.62))
@@ -432,12 +435,12 @@ func _build_downtown_district() -> void:
 	# Bangku Taman di atas Plaza Barat & Timur + Pohon Rindang di luar jalur jalan/trotoar
 	var wood_mat := materials.get_simple(Color(0.48, 0.28, 0.14), 0.78)
 	for bx: float in [-15.0, 15.0]:
-		NusantaraDistrictHelper.add_solid_box(d, "BenchSeat_%s" % str(bx), Vector3(bx, 0.55, -2.0), Vector3(1.8, 0.10, 0.55), wood_mat, 120.0)
+		NusantaraDistrictHelper.add_solid_box(d, "BenchSeat_%s" % str(bx), Vector3(bx, 0.47, -2.0), Vector3(1.8, 0.10, 0.55), wood_mat, 120.0)
 		var sit := InteractableObject.new()
 		sit.name = "BenchSit_%s" % str(bx)
 		sit.interact_type = InteractableObject.InteractType.SIT_BENCH
 		sit.prompt_label = "Duduk di Bangku"
-		sit.position = Vector3(bx, 0.18, -2.0)
+		sit.position = Vector3(bx, 0.10, -2.0)
 		var ss := CollisionShape3D.new()
 		var sp := SphereShape3D.new()
 		sp.radius = 1.4
@@ -469,9 +472,9 @@ func _build_downtown_district() -> void:
 
 	# Penanda Roleplay luar gedung di pelataran pintu masuk (titik tugas utama ada di dalam ruangan!)
 	NusantaraDistrictHelper.add_roleplay_marker(d, "RP_BankATM", Vector3(-36.0, 0.18, -36.5), "Info Bank / Masuk Gedung", "BANK NUSANTARA PUSAT", "Silakan masuk ke dalam lobi Bank Nusantara untuk bertransaksi di Teller, ATM, atau melihat Brankas!", Color(0.96, 0.62, 0.04), "OPEN_RP_BANK")
-	NusantaraDistrictHelper.add_roleplay_marker(d, "RP_PoliceHQ", Vector3(-22.5, 0.18, 12.0), "Masuk Polres / Tugas Polisi", "POLRES NUSANTARA", "Masuk ke dalam gedung Polres untuk ganti seragam On Duty (Loker) dan ambil tugas Patroli, Tilang, atau Tangkap Kriminal!", Color(0.24, 0.58, 0.96), "DUTY_POLICE_TOGGLE")
-	NusantaraDistrictHelper.add_roleplay_marker(d, "RP_Hospital", Vector3(21.5, 0.18, 12.0), "Info RS / Pulih HP", "RUMAH SAKIT NUSANTARA", "Masuk ke dalam RS Nusantara untuk Rawat IGD atau berganti seragam dinas Perawat!", Color(0.92, 0.24, 0.28), "HOSPITAL_HEAL")
-	NusantaraDistrictHelper.add_roleplay_marker(d, "RP_TaxiStand", Vector3(-13.8, 0.18, -5.5), "Pangkalan Taksi & Toko", "PUSAT KOTA NUSANTARA", "Gunakan menu Roleplay untuk bekerja, belanja Toko/Armor, atau beli Kendaraan!", Color(0.06, 0.73, 0.51), "OPEN_RP_JOBS")
+	NusantaraDistrictHelper.add_roleplay_marker(d, "RP_PoliceHQ", Vector3(-22.5, 0.10, 12.0), "Masuk Polres / Tugas Polisi", "POLRES NUSANTARA", "Masuk ke dalam gedung Polres untuk ganti seragam On Duty (Loker) dan ambil tugas Patroli, Tilang, atau Tangkap Kriminal!", Color(0.24, 0.58, 0.96), "DUTY_POLICE_TOGGLE")
+	NusantaraDistrictHelper.add_roleplay_marker(d, "RP_Hospital", Vector3(21.5, 0.10, 12.0), "Info RS / Pulih HP", "RUMAH SAKIT NUSANTARA", "Masuk ke dalam RS Nusantara untuk Rawat IGD atau berganti seragam dinas Perawat!", Color(0.92, 0.24, 0.28), "HOSPITAL_HEAL")
+	NusantaraDistrictHelper.add_roleplay_marker(d, "RP_TaxiStand", Vector3(-13.8, 0.10, -5.5), "Pangkalan Taksi & Toko", "PUSAT KOTA NUSANTARA", "Gunakan menu Roleplay untuk bekerja, belanja Toko/Armor, atau beli Kendaraan!", Color(0.06, 0.73, 0.51), "OPEN_RP_JOBS")
 
 	streamer.register_chunk("DOWNTOWN", d, Vector3(0, 0, 0))
 
@@ -480,37 +483,37 @@ func _build_residential_district() -> void:
 	r.name = "District_RESIDENTIAL"
 	add_child(r)
 
-	NusantaraDistrictHelper.add_solid_box(r, "ResRoadN", Vector3(-210, 0.03, -65), Vector3(140, 0.06, 11), materials.get_asphalt_road(), 0.0, Vector3.ZERO, false)
-	NusantaraDistrictHelper.add_solid_box(r, "ResRoadS", Vector3(-210, 0.03, 25), Vector3(140, 0.06, 11), materials.get_asphalt_road(), 0.0, Vector3.ZERO, false)
-	NusantaraDistrictHelper.add_solid_box(r, "ResRoadConnE", Vector3(-144, 0.032, -20), Vector3(10, 0.06, 101), materials.get_asphalt_road(), 0.0, Vector3.ZERO, false)
-	NusantaraDistrictHelper.add_solid_box(r, "ResRoadConnW", Vector3(-275, 0.032, -20), Vector3(10, 0.06, 101), materials.get_asphalt_road(), 0.0, Vector3.ZERO, false)
+	NusantaraDistrictHelper.add_solid_box(r, "ResRoadN", Vector3(-210, 0.038, -65), Vector3(140, 0.06, 11), materials.get_asphalt_road(), 0.0, Vector3.ZERO, false)
+	NusantaraDistrictHelper.add_solid_box(r, "ResRoadS", Vector3(-210, 0.038, 25), Vector3(140, 0.06, 11), materials.get_asphalt_road(), 0.0, Vector3.ZERO, false)
+	NusantaraDistrictHelper.add_solid_box(r, "ResRoadConnE", Vector3(-144, 0.026, -20), Vector3(10, 0.06, 101), materials.get_asphalt_road(), 0.0, Vector3.ZERO, false)
+	NusantaraDistrictHelper.add_solid_box(r, "ResRoadConnW", Vector3(-275, 0.026, -20), Vector3(10, 0.06, 101), materials.get_asphalt_road(), 0.0, Vector3.ZERO, false)
 
 	# Marka jalan lengkap & zebra cross untuk seluruh jalan perumahan
 	var res_mark := NusantaraDistrictHelper.PropBatcher.new()
 	NusantaraDistrictHelper.add_straight_road_markings(
 		res_mark, Vector3(-210, 0, -65), 140.0, 11.0, true, materials,
-		0.065, false, true, true, false, 3.6, 8.5,
+		0.077, false, true, true, false, 3.6, 8.5,
 		[Vector2(-280.0, -269.5), Vector2(-149.5, -138.5)], 0.0
 	)
 	NusantaraDistrictHelper.add_straight_road_markings(
 		res_mark, Vector3(-210, 0, 25), 140.0, 11.0, true, materials,
-		0.065, false, true, true, false, 3.6, 8.5,
+		0.077, false, true, true, false, 3.6, 8.5,
 		[Vector2(-280.0, -269.5), Vector2(-149.5, -138.5)], 0.0
 	)
 	NusantaraDistrictHelper.add_straight_road_markings(
 		res_mark, Vector3(-144, 0, -20), 101.0, 10.0, false, materials,
-		0.067, false, true, true, false, 3.6, 8.5,
+		0.065, false, true, true, false, 3.6, 8.5,
 		[Vector2(-70.5, -59.5), Vector2(-28.5, -11.5), Vector2(19.5, 30.5)], 0.0
 	)
 	NusantaraDistrictHelper.add_straight_road_markings(
 		res_mark, Vector3(-275, 0, -20), 101.0, 10.0, false, materials,
-		0.067, false, true, true, false, 3.6, 8.5,
+		0.065, false, true, true, false, 3.6, 8.5,
 		[Vector2(-70.5, -59.5), Vector2(-28.5, -11.5), Vector2(19.5, 30.5)], 0.0
 	)
 	res_mark.flush(r, "BatchedResRoadMarkings")
-	NusantaraDistrictHelper.add_crosswalk(r, "ResCrosswalk_NE", Vector3(-152.5, 0, -65.0), false, materials, 9.5, 0.068)
-	NusantaraDistrictHelper.add_crosswalk(r, "ResCrosswalk_SE", Vector3(-152.5, 0, 25.0), false, materials, 9.5, 0.068)
-	NusantaraDistrictHelper.add_crosswalk(r, "ResCrosswalk_EW", Vector3(-135.5, 0, -20.0), false, materials, 14.5, 0.076)
+	NusantaraDistrictHelper.add_crosswalk(r, "ResCrosswalk_NE", Vector3(-152.5, 0, -65.0), false, materials, 9.5, 0.080)
+	NusantaraDistrictHelper.add_crosswalk(r, "ResCrosswalk_SE", Vector3(-152.5, 0, 25.0), false, materials, 9.5, 0.080)
+	NusantaraDistrictHelper.add_crosswalk(r, "ResCrosswalk_EW", Vector3(-135.5, 0, -20.0), false, materials, 14.5, 0.080)
 
 	var house_cols: Array = [Color(0.88, 0.85, 0.78), Color(0.82, 0.74, 0.62), Color(0.76, 0.82, 0.84), Color(0.90, 0.80, 0.72)]
 	var roof_cols: Array = [Color(0.58, 0.24, 0.16), Color(0.28, 0.22, 0.18), Color(0.46, 0.22, 0.14)]
@@ -584,7 +587,7 @@ func _build_industrial_district() -> void:
 
 	NusantaraDistrictHelper.add_roleplay_marker(ind, "RP_Mechanic", Vector3(172, 0.04, 24.5), "Tugas Mekanik", "BENGKEL INDUSTRI", "Ambil pekerjaan Mekanik (butuh persetujuan Admin) atau perbaiki kendaraan.", Color(0.95, 0.55, 0.12), "JOB_MECHANIC")
 	NusantaraDistrictHelper.add_roleplay_marker(ind, "RP_Delivery", Vector3(235, 0.04, -36.5), "Side Job Pengangkut Sampah", "TPS PENGOLAHAN INDUSTRI", "Ambil side job Pengangkut Sampah (Upah Rp 70.000, jeda 3 menit setelah selesai).", Color(0.06, 0.73, 0.51), "JOB_GARBAGE")
-	NusantaraDistrictHelper.add_item_shop(ind, "TokoIndustri", Vector3(162.0, 0.0, -34.0), 0.0, "TOKO INDUSTRI", materials)
+	NusantaraDistrictHelper.add_item_shop(ind, "TokoIndustri", Vector3(162.0, 0.0, -39.5), 0.0, "TOKO INDUSTRI", materials)
 	# Bangunan pengisi lahan kosong Kawasan Industri
 	NusantaraDistrictHelper.add_urban_building(ind, "Ind_WarehouseB", Vector3(264.0, 0.0, -54.0), Vector3(20.0, 10.0, 20.0), Color(0.42, 0.40, 0.36), materials, Color(0.18, 0.56, 0.78))
 	NusantaraDistrictHelper.add_urban_building(ind, "Ind_KantorLogistik", Vector3(265.0, 0.0, 32.0), Vector3(18.0, 11.0, 16.0), Color(0.58, 0.62, 0.66), materials, Color(0.92, 0.56, 0.14))
@@ -737,9 +740,9 @@ func _build_countryside_district() -> void:
 
 	# Jalur Tanah & Kerikil Pedesaan bercabang dari HighwayNS
 	var dirt_mat := materials.get_dirt_trail_material()
-	NusantaraDistrictHelper.add_solid_box(cs, "VillageDirtRoadEW", Vector3(0, 0.03, -214), Vector3(136, 0.05, 7.2), dirt_mat, 0.0, Vector3.ZERO, false)
-	NusantaraDistrictHelper.add_solid_box(cs, "FoothillTrailW", Vector3(-68, 0.03, -238), Vector3(6.2, 0.05, 48), dirt_mat, 220.0, Vector3(0, 14, 0), false)
-	NusantaraDistrictHelper.add_solid_box(cs, "FoothillTrailE", Vector3(68, 0.03, -238), Vector3(6.2, 0.05, 48), dirt_mat, 220.0, Vector3(0, -14, 0), false)
+	NusantaraDistrictHelper.add_solid_box(cs, "VillageDirtRoadEW", Vector3(0, 0.021, -214), Vector3(136, 0.05, 7.2), dirt_mat, 0.0, Vector3.ZERO, false)
+	NusantaraDistrictHelper.add_solid_box(cs, "FoothillTrailW", Vector3(-68, 0.021, -238), Vector3(6.2, 0.05, 48), dirt_mat, 220.0, Vector3(0, 14, 0), false)
+	NusantaraDistrictHelper.add_solid_box(cs, "FoothillTrailE", Vector3(68, 0.021, -238), Vector3(6.2, 0.05, 48), dirt_mat, 220.0, Vector3(0, -14, 0), false)
 
 	# Rumah Pedesaan Nusantara & Hutan Tropis Rindang Multiskala
 	var house_xs: Array[float] = []

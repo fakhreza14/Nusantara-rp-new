@@ -426,8 +426,14 @@ static func add_flyover_bridge(
 	var deck_w := 12.0
 	var flat_len := total_len * 0.44
 	var ramp_len := total_len * 0.28
-	var ramp_hyp := sqrt(ramp_len * ramp_len + deck_h * deck_h)
-	var ramp_deg := rad_to_deg(atan2(deck_h, ramp_len))
+	var deck_top := deck_h + 0.275
+	var ground_top := 0.02
+	var ramp_rise := deck_top - ground_top
+	var ramp_hyp := sqrt(ramp_len * ramp_len + ramp_rise * ramp_rise)
+	var ramp_rad := atan2(ramp_rise, ramp_len)
+	var ramp_deg := rad_to_deg(ramp_rad)
+	var ramp_center_y := (deck_top + ground_top) * 0.5 - cos(ramp_rad) * 0.25
+	var barrier_center_y := (deck_top + ground_top) * 0.5 + cos(ramp_rad) * 0.375
 
 	# Dek datar tengah melintang sumbu X (melintasi HighwayNS di x=0)
 	add_solid_box(root, "BridgeDeck", Vector3(0, deck_h, 0), Vector3(flat_len, 0.55, deck_w), asphalt_mat)
@@ -435,15 +441,15 @@ static func add_flyover_bridge(
 	add_solid_box(root, "BridgeBarrierN", Vector3(0, deck_h + 0.65, -deck_w * 0.5 + 0.25), Vector3(flat_len, 0.85, 0.40), concrete_mat)
 	add_solid_box(root, "BridgeBarrierS", Vector3(0, deck_h + 0.65, deck_w * 0.5 - 0.25), Vector3(flat_len, 0.85, 0.40), concrete_mat)
 
-	# Tanjakan Barat (-X) & Timur (+X) mulus agar bisa dilewati mobil
+	# Tanjakan Barat (-X) & Timur (+X) mulus menyentuh aspal tanah di y=0.02 tanpa undakan
 	var ramp_x := flat_len * 0.5 + ramp_len * 0.5
-	add_solid_box(root, "RampWest", Vector3(-ramp_x, deck_h * 0.5, 0), Vector3(ramp_hyp, 0.50, deck_w), asphalt_mat, 0.0, Vector3(0, 0, ramp_deg))
-	add_solid_box(root, "RampEast", Vector3(ramp_x, deck_h * 0.5, 0), Vector3(ramp_hyp, 0.50, deck_w), asphalt_mat, 0.0, Vector3(0, 0, -ramp_deg))
+	add_solid_box(root, "RampWest", Vector3(-ramp_x, ramp_center_y, 0), Vector3(ramp_hyp, 0.50, deck_w), asphalt_mat, 0.0, Vector3(0, 0, ramp_deg))
+	add_solid_box(root, "RampEast", Vector3(ramp_x, ramp_center_y, 0), Vector3(ramp_hyp, 0.50, deck_w), asphalt_mat, 0.0, Vector3(0, 0, -ramp_deg))
 
-	add_solid_box(root, "RampBarrierWN", Vector3(-ramp_x, deck_h * 0.5 + 0.60, -deck_w * 0.5 + 0.25), Vector3(ramp_hyp, 0.75, 0.36), rail_mat, 0.0, Vector3(0, 0, ramp_deg))
-	add_solid_box(root, "RampBarrierWS", Vector3(-ramp_x, deck_h * 0.5 + 0.60, deck_w * 0.5 - 0.25), Vector3(ramp_hyp, 0.75, 0.36), rail_mat, 0.0, Vector3(0, 0, ramp_deg))
-	add_solid_box(root, "RampBarrierEN", Vector3(ramp_x, deck_h * 0.5 + 0.60, -deck_w * 0.5 + 0.25), Vector3(ramp_hyp, 0.75, 0.36), rail_mat, 0.0, Vector3(0, 0, -ramp_deg))
-	add_solid_box(root, "RampBarrierES", Vector3(ramp_x, deck_h * 0.5 + 0.60, deck_w * 0.5 - 0.25), Vector3(ramp_hyp, 0.75, 0.36), rail_mat, 0.0, Vector3(0, 0, -ramp_deg))
+	add_solid_box(root, "RampBarrierWN", Vector3(-ramp_x, barrier_center_y, -deck_w * 0.5 + 0.25), Vector3(ramp_hyp, 0.75, 0.36), rail_mat, 0.0, Vector3(0, 0, ramp_deg))
+	add_solid_box(root, "RampBarrierWS", Vector3(-ramp_x, barrier_center_y, deck_w * 0.5 - 0.25), Vector3(ramp_hyp, 0.75, 0.36), rail_mat, 0.0, Vector3(0, 0, ramp_deg))
+	add_solid_box(root, "RampBarrierEN", Vector3(ramp_x, barrier_center_y, -deck_w * 0.5 + 0.25), Vector3(ramp_hyp, 0.75, 0.36), rail_mat, 0.0, Vector3(0, 0, -ramp_deg))
+	add_solid_box(root, "RampBarrierES", Vector3(ramp_x, barrier_center_y, deck_w * 0.5 - 0.25), Vector3(ramp_hyp, 0.75, 0.36), rail_mat, 0.0, Vector3(0, 0, -ramp_deg))
 
 	# Tiang pancang beton di kiri-kanan HighwayNS (aman dari jalur jalan x=±14 dan ±28)
 	for px: float in [-28.0, -14.0, 14.0, 28.0]:
@@ -987,7 +993,7 @@ static func add_curved_road_chain(
 	road_w: float,
 	mats: NusantaraPBRMaterials,
 	add_guardrail: bool = false,
-	y_base: float = 0.042
+	y_base: float = 0.028
 ) -> void:
 	## Bangun jaringan jalan melengkung / liter L / liter U / persimpangan Y tanpa z-fighting & tanpa celah.
 	if points.size() < 2:
@@ -1008,8 +1014,9 @@ static func add_curved_road_chain(
 	cap_cyl.top_radius = road_w * 0.50
 	cap_cyl.bottom_radius = road_w * 0.50
 	cap_cyl.height = 0.08
-	cap_cyl.radial_segments = 12
+	cap_cyl.radial_segments = 18
 
+	var last_idx := points.size() - 2
 	for i in range(points.size() - 1):
 		var a: Vector3 = points[i]
 		var b: Vector3 = points[i + 1]
@@ -1019,12 +1026,13 @@ static func add_curved_road_chain(
 		if seg_len < 1.0:
 			continue
 		var mid := (a + b) * 0.5
+		var dir_n := delta / seg_len
 		var yaw_rad := atan2(delta.x, delta.z)
 		var yaw_deg := rad_to_deg(yaw_rad)
 		var basis_rot := Basis(Vector3.UP, yaw_rad)
 		# Sedikit overlap di ujung tikungan agar mulus tanpa celah segitiga
 		var overlap_len := seg_len + minf(road_w * 0.44, 3.6)
-		var seg_y := y_base + float(i % 2) * 0.004
+		var seg_y := y_base + float(i % 2) * 0.006
 
 		add_solid_box(
 			root,
@@ -1042,23 +1050,30 @@ static func add_curved_road_chain(
 		for di in range(dash_count):
 			var t := (float(di) + 0.5) / float(dash_count)
 			var dp := a.lerp(b, t)
-			mark_batch.add_box("CenterDash", Vector3(0.24, 0.02, 2.8), dash_mat, Vector3(dp.x, seg_y + 0.048, dp.z), basis_rot, 0.0, false)
+			mark_batch.add_box("CenterDash", Vector3(0.24, 0.02, 2.8), dash_mat, Vector3(dp.x, seg_y + 0.049, dp.z), basis_rot, 0.0, false)
+
+		# Pangkas curb & guardrail di ujung awal/akhir agar mulut persimpangan terbuka lega untuk kendaraan
+		var trim_start := 2.6 if i == 0 else 0.0
+		var trim_end := 2.6 if i == last_idx else 0.0
+		var side_len := seg_len - trim_start - trim_end
+		var side_mid := a + dir_n * (trim_start + side_len * 0.5)
 
 		# Garis tepi putih + trotoar/pembatas kiri-kanan
 		for side: float in [-1.0, 1.0]:
 			var lat: Vector3 = basis_rot.x * (side * (road_w * 0.45))
-			mark_batch.add_box("EdgeLine", Vector3(0.16, 0.02, seg_len), edge_mat, Vector3(mid.x + lat.x, seg_y + 0.046, mid.z + lat.z), basis_rot, 0.0, false)
+			mark_batch.add_box("EdgeLine", Vector3(0.16, 0.02, seg_len), edge_mat, Vector3(mid.x + lat.x, seg_y + 0.047, mid.z + lat.z), basis_rot, 0.0, false)
 
-			var curb_lat: Vector3 = basis_rot.x * (side * (road_w * 0.5 + 0.24))
-			curb_batch.add_box("Curb", Vector3(0.45, 0.16, seg_len), curb_mat, Vector3(mid.x + curb_lat.x, seg_y + 0.08, mid.z + curb_lat.z), basis_rot, 0.0, false)
+			if side_len >= 1.0:
+				var curb_lat: Vector3 = basis_rot.x * (side * (road_w * 0.5 + 0.24))
+				curb_batch.add_box("Curb", Vector3(0.45, 0.16, side_len), curb_mat, Vector3(side_mid.x + curb_lat.x, seg_y + 0.08, side_mid.z + curb_lat.z), basis_rot, 0.0, false)
 
-			if add_guardrail:
-				var rail_lat: Vector3 = basis_rot.x * (side * (road_w * 0.5 + 0.52))
-				curb_batch.add_box("Guardrail", Vector3(0.18, 0.56, seg_len * 0.96), rail_mat, Vector3(mid.x + rail_lat.x, seg_y + 0.46, mid.z + rail_lat.z), basis_rot, 0.0, false)
+				if add_guardrail:
+					var rail_lat: Vector3 = basis_rot.x * (side * (road_w * 0.5 + 0.52))
+					curb_batch.add_box("Guardrail", Vector3(0.18, 0.56, side_len * 0.96), rail_mat, Vector3(side_mid.x + rail_lat.x, seg_y + 0.46, side_mid.z + rail_lat.z), basis_rot, 0.0, false)
 
 		# Tutup sambungan bulat di vertex tikungan tajam (di-batch ke MultiMesh agar hemat draw call)
 		if i < points.size() - 2:
-			curb_batch.add_instance("BendCaps", cap_cyl, asphalt_mat, Transform3D(Basis.IDENTITY, Vector3(b.x, seg_y - 0.002, b.z)), 0.0, false)
+			curb_batch.add_instance("BendCaps", cap_cyl, asphalt_mat, Transform3D(Basis.IDENTITY, Vector3(b.x, seg_y - 0.001, b.z)), 0.0, false)
 
 	mark_batch.flush(root, "Markings")
 	curb_batch.flush(root, "Curbs")
@@ -1700,10 +1715,10 @@ static func add_bus_terminal(parent: Node3D, mats: NusantaraPBRMaterials) -> voi
 	var navy_mat := mats.get_simple(Color(0.08, 0.16, 0.30), 0.36, 0.24)
 	var glass_mat := mats.get_skyscraper_glass(Color(0.20, 0.36, 0.48))
 
-	# 1. Pelataran aspal rata terminal (x: 18..118, z: -340..-252) & 1 Jalan Keluar-Masuk (x: 7..19, z: -305..-287)
+	# 1. Pelataran aspal rata terminal (x: 18..118, z: -340..-252) & 1 Jalan Keluar-Masuk rapat ke tepi HighwayNS (x: 8..18.25)
 	add_solid_box(root, "TerminalApron", Vector3(68.0, 0.025, -296.0), Vector3(100.0, 0.05, 88.0), asphalt_mat, 0.0, Vector3.ZERO, false)
-	add_solid_box(root, "SingleEntryExitRoad", Vector3(13.0, 0.032, -296.0), Vector3(12.5, 0.06, 18.0), asphalt_mat, 0.0, Vector3.ZERO, false)
-	add_mesh_only_box(root, "GateCenterDivider", Vector3(13.0, 0.072, -296.0), Vector3(11.0, 0.015, 0.24), yellow_mat, 220.0, Vector3.ZERO, false)
+	add_solid_box(root, "SingleEntryExitRoad", Vector3(13.125, 0.028, -296.0), Vector3(10.25, 0.06, 18.0), asphalt_mat, 0.0, Vector3.ZERO, false)
+	add_mesh_only_box(root, "GateCenterDivider", Vector3(13.125, 0.068, -296.0), Vector3(9.0, 0.015, 0.24), yellow_mat, 220.0, Vector3.ZERO, false)
 
 	# 2. Pagar keliling terminal — HANYA 1 bukaan di sisi Barat (x=18, z=-305..-287)
 	add_solid_box(root, "WallNorth", Vector3(68.0, 1.15, -340.0), Vector3(100.8, 2.3, 0.5), fence_mat, 280.0, Vector3.ZERO, false)
@@ -1799,10 +1814,10 @@ static func add_sweeper_depot(parent: Node3D, mats: NusantaraPBRMaterials) -> vo
 	var dark_teal_mat := mats.get_simple(Color(0.06, 0.22, 0.18), 0.36, 0.24)
 	var glass_mat := mats.get_skyscraper_glass(Color(0.18, 0.40, 0.38))
 
-	# 1. Pelataran aspal rata depo (x: -98..-18, z: -336..-260) & 1 Jalan Keluar-Masuk (x: -18.5..-7, z: -306..-290)
+	# 1. Pelataran aspal rata depo (x: -98..-18, z: -336..-260) & 1 Jalan Keluar-Masuk rapat ke tepi HighwayNS (x: -18.25..-8)
 	add_solid_box(root, "SweeperApron", Vector3(-58.0, 0.025, -298.0), Vector3(80.0, 0.05, 76.0), asphalt_mat, 0.0, Vector3.ZERO, false)
-	add_solid_box(root, "SingleEntryExitRoad", Vector3(-12.75, 0.032, -298.0), Vector3(11.5, 0.06, 16.0), asphalt_mat, 0.0, Vector3.ZERO, false)
-	add_mesh_only_box(root, "GateCenterDivider", Vector3(-12.75, 0.072, -298.0), Vector3(10.0, 0.015, 0.24), emerald_mat, 220.0, Vector3.ZERO, false)
+	add_solid_box(root, "SingleEntryExitRoad", Vector3(-13.125, 0.028, -298.0), Vector3(10.25, 0.06, 16.0), asphalt_mat, 0.0, Vector3.ZERO, false)
+	add_mesh_only_box(root, "GateCenterDivider", Vector3(-13.125, 0.068, -298.0), Vector3(9.0, 0.015, 0.24), emerald_mat, 220.0, Vector3.ZERO, false)
 
 	# 2. Pagar keliling depo — HANYA 1 bukaan di sisi Timur (x=-18, z=-306..-290)
 	add_solid_box(root, "WallNorth", Vector3(-58.0, 1.15, -336.0), Vector3(80.8, 2.3, 0.5), fence_mat, 280.0, Vector3.ZERO, false)

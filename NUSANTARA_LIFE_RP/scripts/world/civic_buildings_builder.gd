@@ -69,9 +69,9 @@ static func _build_shell(
 	door_w: float = 4.0,
 	door_h: float = 3.2
 ) -> void:
-	# Lantai interior rata tanah/aspal (permukaan atas pada y = 0.10, dasar tertanam di y = -0.20) + Ramp landai dari aspal/plaza
+	# Lantai interior rata tanah/aspal (permukaan atas pada y = 0.10, dasar tertanam di y = -0.20) + Ramp rata menyambung ke plaza
 	NusantaraDistrictHelper.add_solid_box(root, "InteriorFloor", Vector3(0, -0.05, 0), Vector3(w, 0.30, d), floor_mat, 220.0, Vector3.ZERO, false)
-	NusantaraDistrictHelper.add_solid_box(root, "EntryRamp", Vector3(0, -0.04, d * 0.5 + 1.05), Vector3(door_w + 1.8, 0.24, 2.2), ramp_mat, 140.0, Vector3(1.2, 0, 0), false)
+	NusantaraDistrictHelper.add_solid_box(root, "EntryRamp", Vector3(0, -0.02, d * 0.5 + 1.05), Vector3(door_w + 1.8, 0.24, 2.2), ramp_mat, 140.0, Vector3.ZERO, false)
 
 	# Atap + Plafon + Parapet Atap
 	NusantaraDistrictHelper.add_solid_box(root, "CeilingRoof", Vector3(0, h + 0.18, 0), Vector3(w + 0.4, 0.36, d + 0.4), trim_mat, 280.0, Vector3.ZERO, true)

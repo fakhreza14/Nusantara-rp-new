@@ -290,8 +290,8 @@ func get_asphalt_road() -> StandardMaterial3D:
 		m.roughness_texture = texs["roughness"]
 		m.roughness = 1.0
 		m.normal_enabled = true
-		m.normal_texture = _make_normal_noise(0.38, 4.2, 256, 4)
-		m.normal_scale = 0.85
+		m.normal_texture = _make_normal_noise(0.38, 4.4, 256, 4)
+		m.normal_scale = 0.95
 		m.uv1_triplanar = true
 		m.uv1_scale = Vector3(0.16, 0.16, 0.16)
 		_asphalt_main_mat = m
@@ -537,7 +537,7 @@ func get_skyscraper_glass(tint: Color, repeat_uv: Vector3 = Vector3(3, 7, 1)) ->
 		m.albedo_texture = texs["albedo"]
 		m.roughness_texture = texs["roughness"]
 		m.roughness = 1.0
-		m.metallic = 0.55
+		m.metallic = 0.62
 		m.normal_enabled = true
 		m.normal_texture = _make_normal_noise(0.18, 1.5, 128)
 		m.emission_enabled = true
@@ -751,7 +751,7 @@ func set_storm_wind(wind_mult: float) -> void:
 
 func apply_quality_tier(quality: int) -> void:
 	var allow_normals := (quality >= GraphicsPresets.Quality.MEDIUM)
-	var filt := BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC if quality >= GraphicsPresets.Quality.HIGH else BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	var filt := BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC if quality >= GraphicsPresets.Quality.MEDIUM else BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	for m: StandardMaterial3D in _cache.values():
 		if m == null:
 			continue

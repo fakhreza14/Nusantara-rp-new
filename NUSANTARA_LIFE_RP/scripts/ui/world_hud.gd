@@ -106,6 +106,19 @@ var _smartphone_ui: NusantaraSmartphoneUI = null
 var _wardrobe_panel: NusantaraCharacterSelectPanel = null
 var _btn_wardrobe: Button = null
 var _gun_shop_modal: PanelContainer = null
+var _insurance_modal: PanelContainer = null
+var _insurance_title_lbl: Label = null
+var _insurance_feedback_lbl: Label = null
+var _insurance_list_box: VBoxContainer = null
+var _active_insurance_depot: String = "hutan"
+var _garkot_modal: PanelContainer = null
+var _garkot_title_lbl: Label = null
+var _garkot_feedback_lbl: Label = null
+var _garkot_list_box: VBoxContainer = null
+var _btn_horn_foot: Button = null
+var _garkot_foot_audio: AudioStreamPlayer = null
+var _active_garkot_key: String = "pusat"
+var _current_foot_garkot_key: String = ""
 var _btn_punch: Button = null
 var _btn_shoot: Button = null
 var _btn_reload: Button = null
@@ -247,6 +260,10 @@ func _exit_tree() -> void:
 		RoleplayManager.sweeper_job_updated.disconnect(_on_sweeper_job_updated)
 	if RoleplayManager.sweeper_job_failed.is_connected(_on_sweeper_job_failed):
 		RoleplayManager.sweeper_job_failed.disconnect(_on_sweeper_job_failed)
+	if RoleplayManager.vehicle_insurance_changed.is_connected(_on_vehicle_insurance_changed):
+		RoleplayManager.vehicle_insurance_changed.disconnect(_on_vehicle_insurance_changed)
+	if RoleplayManager.garkot_storage_changed.is_connected(_on_garkot_storage_changed):
+		RoleplayManager.garkot_storage_changed.disconnect(_on_garkot_storage_changed)
 
 	if InventoryManager.inventory_changed.is_connected(_refresh_quick_inv_badge):
 		InventoryManager.inventory_changed.disconnect(_refresh_quick_inv_badge)
@@ -444,6 +461,7 @@ func _connect_controls() -> void:
 	world_map_overlay.gps_waypoint_changed.connect(_on_gps_waypoint_changed)
 	world_map_overlay.fast_travel_requested.connect(_on_fast_travel_requested)
 	driving_hud.refuel_requested.connect(_on_spbu_refuel_requested)
+	driving_hud.horn_pressed.connect(_on_driving_horn_pressed)
 
 	btn_roleplay.pressed.connect(func() -> void:
 		AudioManager.play_ui_click()
@@ -472,6 +490,8 @@ func _connect_controls() -> void:
 	RoleplayManager.bus_job_failed.connect(_on_bus_job_failed)
 	RoleplayManager.sweeper_job_updated.connect(_on_sweeper_job_updated)
 	RoleplayManager.sweeper_job_failed.connect(_on_sweeper_job_failed)
+	RoleplayManager.vehicle_insurance_changed.connect(_on_vehicle_insurance_changed)
+	RoleplayManager.garkot_storage_changed.connect(_on_garkot_storage_changed)
 
 	btn_pause.pressed.connect(func() -> void:
 		AudioManager.play_ui_click()
@@ -620,13 +640,20 @@ func _on_voice_mic_level_changed(level: float) -> void:
 	var pct := clampf(level * 100.0, 0.0, 100.0)
 	if _voice_level_bar != null:
 		_voice_level_bar.value = pct
-	if ring_mic != null and VoiceChatManager.mic_enabled:
-		ring_mic.value = maxf(28.0, pct)
 	if ring_radio != null and VoiceChatManager.active_channel == VoiceChatManager.TalkChannel.RADIO and VoiceChatManager.mic_enabled:
 		ring_radio.value = maxf(35.0, pct)
 
 func _on_voice_range_changed(_range_mode: int, _label: String) -> void:
 	_refresh_voice_range_ui()
+
+func _get_mic_phase_value() -> float:
+	match VoiceChatManager.range_mode:
+		VoiceChatManager.RangeMode.WHISPER:
+			return 33.33
+		VoiceChatManager.RangeMode.SHOUT:
+			return 100.0
+		_:
+			return 66.67
 
 func _refresh_radio_ui() -> void:
 	var owned := InventoryManager.get_item_qty("radio") > 0
@@ -657,6 +684,8 @@ func _refresh_voice_range_ui() -> void:
 		elif mode == VoiceChatManager.RangeMode.SHOUT:
 			dots = 3
 		btn_mic.set_range_dots(dots)
+	if ring_mic != null:
+		ring_mic.value = _get_mic_phase_value()
 	_refresh_radio_ui()
 	if _voice_range_btn == null:
 		return
@@ -669,19 +698,16 @@ func _refresh_mic_button(is_enabled: bool, is_speaking: bool) -> void:
 	var mic_btn_on := is_enabled and (VoiceChatManager.active_channel == VoiceChatManager.TalkChannel.MIC)
 	if btn_mic != null:
 		btn_mic.set_icon_active(mic_btn_on, mic_btn_on and is_speaking)
-	# Indikator HUD kiri bawah: hanya menyala saat berbicara (mati kembali saat dilepas)
+	# Indikator HUD mic melingkar: panjang busur mengikuti 3 fase (Bisik 1/3, Normal 2/3, Teriak 3/3)
+	# dan berubah hijau penuh saat tombol bicara ditekan.
 	if ring_mic != null:
 		ring_mic.active_state = mic_on
 		ring_mic.speaking_state = mic_on and is_speaking
-		if not mic_on:
-			ring_mic.accent_color = Color(0.96, 0.98, 1.0, 1.0)
-			ring_mic.value = 0.0
-		elif is_speaking:
-			ring_mic.accent_color = Color(0.14, 0.92, 0.58, 1.0)
-			ring_mic.value = maxf(ring_mic.value, 70.0)
+		ring_mic.value = _get_mic_phase_value()
+		if mic_on:
+			ring_mic.accent_color = Color(0.14, 0.92, 0.54, 1.0)
 		else:
-			ring_mic.accent_color = Color(0.96, 0.98, 1.0, 1.0)
-			ring_mic.value = 100.0
+			ring_mic.accent_color = Color(0.96, 0.98, 1.0, 0.92)
 	_refresh_radio_ui()
 	if not is_enabled:
 		if _voice_status_lbl != null:
@@ -738,6 +764,10 @@ func _unhandled_input(event: InputEvent) -> void:
 				get_viewport().set_input_as_handled()
 			elif ke.keycode == KEY_F and _player != null:
 				_player.trigger_punch()
+				get_viewport().set_input_as_handled()
+			elif ke.keycode == KEY_H and _active_vehicle == null and not _is_any_overlay_open() and not _current_foot_garkot_key.is_empty():
+				_play_foot_garkot_horn()
+				_open_garkot_modal(_current_foot_garkot_key)
 				get_viewport().set_input_as_handled()
 			elif ke.keycode == KEY_G and _player != null:
 				_player.trigger_shoot()
@@ -974,6 +1004,10 @@ func _is_any_overlay_open() -> bool:
 		return true
 	if _gun_shop_modal != null and _gun_shop_modal.visible:
 		return true
+	if _insurance_modal != null and _insurance_modal.visible:
+		return true
+	if _garkot_modal != null and _garkot_modal.visible:
+		return true
 	if _ktp_modal != null and _ktp_modal.visible:
 		return true
 	if _item_shop_modal != null and _item_shop_modal.visible:
@@ -1113,8 +1147,13 @@ func _process(delta: float) -> void:
 			_current_district = _open_world.get_active_biome_label(pos)
 			if _env_ctrl != null:
 				_env_ctrl.set_biome_fog_tint(_open_world.get_active_biome_id(pos))
+		var gk_key: String = NusantaraWorldRegions.find_garkot_at(pos)
+		_current_foot_garkot_key = "" if driving_hud.visible else gk_key
 		if driving_hud.visible:
 			driving_hud.set_near_spbu(_is_near_spbu(pos))
+			driving_hud.set_near_garkot(gk_key, RoleplayManager.get_garkot_name(gk_key) if not gk_key.is_empty() else "")
+		if _btn_horn_foot != null:
+			_btn_horn_foot.visible = (not driving_hud.visible) and (not _fainted_ui_active) and (not _current_foot_garkot_key.is_empty()) and (not _is_any_overlay_open())
 
 	if _env_ctrl != null:
 		_refresh_clock_ui(_env_ctrl.current_hour, _env_ctrl.get_weather_label())
@@ -1286,6 +1325,21 @@ func _on_info_interact_triggered(title: String, message: String) -> void:
 		"OPEN_GUN_SHOP":
 			_open_gun_shop_modal()
 			return
+		"OPEN_INSURANCE_HUTAN":
+			_open_insurance_modal("hutan")
+			return
+		"OPEN_INSURANCE_GURUN":
+			_open_insurance_modal("gurun")
+			return
+		"OPEN_GARKOT_PUSAT":
+			_open_garkot_modal("pusat")
+			return
+		"OPEN_GARKOT_HUTAN":
+			_open_garkot_modal("hutan")
+			return
+		"OPEN_GARKOT_GURUN":
+			_open_garkot_modal("gurun")
+			return
 		"DUTY_POLICE_TOGGLE":
 			var pol_res: Dictionary = RoleplayManager.toggle_duty("police")
 			if not bool(pol_res.get("ok", false)):
@@ -1437,6 +1491,10 @@ func _close_overlays() -> void:
 		_wardrobe_panel.visible = false
 	if _gun_shop_modal != null:
 		_gun_shop_modal.visible = false
+	if _insurance_modal != null:
+		_insurance_modal.visible = false
+	if _garkot_modal != null:
+		_garkot_modal.visible = false
 	if _ktp_modal != null:
 		_ktp_modal.visible = false
 	if _item_shop_modal != null:
@@ -1475,7 +1533,7 @@ func _on_android_back() -> void:
 		_smartphone_ui.close_phone()
 	elif _clothing_shop_modal != null and _clothing_shop_modal.visible:
 		_clothing_shop_modal.close_shop(true)
-	elif (_identity_card_hud != null and _identity_card_hud.visible) or (_sim_polisi_modal != null and _sim_polisi_modal.visible) or (_gun_shop_modal != null and _gun_shop_modal.visible) or (_ktp_modal != null and _ktp_modal.visible) or (_item_shop_modal != null and _item_shop_modal.visible) or (_bus_terminal_modal != null and _bus_terminal_modal.visible) or (_sweeper_depot_modal != null and _sweeper_depot_modal.visible):
+	elif (_identity_card_hud != null and _identity_card_hud.visible) or (_sim_polisi_modal != null and _sim_polisi_modal.visible) or (_gun_shop_modal != null and _gun_shop_modal.visible) or (_insurance_modal != null and _insurance_modal.visible) or (_garkot_modal != null and _garkot_modal.visible) or (_ktp_modal != null and _ktp_modal.visible) or (_item_shop_modal != null and _item_shop_modal.visible) or (_bus_terminal_modal != null and _bus_terminal_modal.visible) or (_sweeper_depot_modal != null and _sweeper_depot_modal.visible):
 		_close_overlays()
 	elif world_map_overlay.visible:
 		world_map_overlay.close_map()
@@ -1676,6 +1734,181 @@ func _build_combat_and_phone_ui() -> void:
 	)
 	mv.add_child(close_btn)
 	add_child(_gun_shop_modal)
+
+	# 3b. Kantor Asuransi Kendaraan Modal (Kota Hutan & Kota Gurun)
+	_insurance_modal = PanelContainer.new()
+	_insurance_modal.name = "InsuranceModal"
+	_insurance_modal.visible = false
+	_insurance_modal.custom_minimum_size = Vector2(540, 420)
+	_insurance_modal.anchors_preset = Control.PRESET_CENTER
+	_insurance_modal.anchor_left = 0.5
+	_insurance_modal.anchor_top = 0.5
+	_insurance_modal.anchor_right = 0.5
+	_insurance_modal.anchor_bottom = 0.5
+	_insurance_modal.offset_left = -270.0
+	_insurance_modal.offset_top = -215.0
+	_insurance_modal.offset_right = 270.0
+	_insurance_modal.offset_bottom = 215.0
+	_insurance_modal.add_theme_stylebox_override("panel", UIThemeHelper.make_panel_style(UIThemeHelper.COL_PANEL, Color(0.18, 0.72, 0.96), 18, 2))
+
+	var ins_v := VBoxContainer.new()
+	ins_v.add_theme_constant_override("separation", 10)
+	_insurance_modal.add_child(ins_v)
+
+	_insurance_title_lbl = Label.new()
+	_insurance_title_lbl.text = "ASURANSI KENDARAAN NUSANTARA"
+	_insurance_title_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_insurance_title_lbl.add_theme_font_size_override("font_size", 19)
+	_insurance_title_lbl.add_theme_color_override("font_color", Color(0.36, 0.84, 1.0))
+	ins_v.add_child(_insurance_title_lbl)
+
+	var ins_sub := Label.new()
+	ins_sub.text = "Kendaraan meledak atau masuk air masuk ke sini. Klaim berbayar dibatasi maks. 3x per kendaraan."
+	ins_sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	ins_sub.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	ins_sub.add_theme_font_size_override("font_size", 12)
+	ins_sub.add_theme_color_override("font_color", Color(0.80, 0.86, 0.94))
+	ins_v.add_child(ins_sub)
+
+	var ins_scroll := ScrollContainer.new()
+	ins_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	ins_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	TouchScrollHelper.attach(ins_scroll, false)
+	ins_v.add_child(ins_scroll)
+
+	_insurance_list_box = VBoxContainer.new()
+	_insurance_list_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_insurance_list_box.add_theme_constant_override("separation", 8)
+	ins_scroll.add_child(_insurance_list_box)
+
+	_insurance_feedback_lbl = Label.new()
+	_insurance_feedback_lbl.text = ""
+	_insurance_feedback_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_insurance_feedback_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_insurance_feedback_lbl.add_theme_font_size_override("font_size", 13)
+	_insurance_feedback_lbl.add_theme_color_override("font_color", Color(1.0, 0.86, 0.42))
+	ins_v.add_child(_insurance_feedback_lbl)
+
+	var ins_close := Button.new()
+	ins_close.text = "TUTUP ASURANSI"
+	UIThemeHelper.style_button(ins_close, false, true)
+	ins_close.pressed.connect(func() -> void:
+		AudioManager.play_ui_click()
+		_close_overlays()
+	)
+	ins_v.add_child(ins_close)
+	add_child(_insurance_modal)
+
+	# 3c. Tombol Klakson / Garkot saat jalan kaki di area Garasi Kota + Tabel Kendaraan Tersimpan
+	_garkot_foot_audio = AudioStreamPlayer.new()
+	_garkot_foot_audio.name = "GarkotHornSFX"
+	_garkot_foot_audio.volume_db = -8.0
+	var horn_res := ResourceLoader.load("res://assets/audio/vehicles/horn_car.wav")
+	if horn_res is AudioStream:
+		_garkot_foot_audio.stream = horn_res
+	add_child(_garkot_foot_audio)
+
+	_btn_horn_foot = Button.new()
+	_btn_horn_foot.name = "BtnHornFoot"
+	_btn_horn_foot.visible = false
+	_btn_horn_foot.custom_minimum_size = Vector2(82.0, 82.0)
+	_btn_horn_foot.anchor_left = 0.5
+	_btn_horn_foot.anchor_right = 0.5
+	_btn_horn_foot.anchor_top = 1.0
+	_btn_horn_foot.anchor_bottom = 1.0
+	_btn_horn_foot.offset_left = 166.0
+	_btn_horn_foot.offset_right = 248.0
+	_btn_horn_foot.offset_top = -182.0
+	_btn_horn_foot.offset_bottom = -100.0
+	_btn_horn_foot.tooltip_text = "Klakson [H] — Ambil Kendaraan di Garkot"
+	HudIconDrawer.apply_to_button(_btn_horn_foot, "horn", Color(0.92, 1.0, 0.96, 0.98), 0.68, false, Color(0.08, 0.80, 0.50, 1.0), true)
+	_btn_horn_foot.pressed.connect(func() -> void:
+		if not _current_foot_garkot_key.is_empty():
+			_play_foot_garkot_horn()
+			_open_garkot_modal(_current_foot_garkot_key)
+	)
+	$TouchLayer.add_child(_btn_horn_foot)
+	MultiTouchButtonHelper.attach(_btn_horn_foot)
+
+	_garkot_modal = PanelContainer.new()
+	_garkot_modal.name = "GarkotModal"
+	_garkot_modal.visible = false
+	_garkot_modal.custom_minimum_size = Vector2(620, 440)
+	_garkot_modal.anchors_preset = Control.PRESET_CENTER
+	_garkot_modal.anchor_left = 0.5
+	_garkot_modal.anchor_top = 0.5
+	_garkot_modal.anchor_right = 0.5
+	_garkot_modal.anchor_bottom = 0.5
+	_garkot_modal.offset_left = -310.0
+	_garkot_modal.offset_top = -225.0
+	_garkot_modal.offset_right = 310.0
+	_garkot_modal.offset_bottom = 225.0
+	_garkot_modal.add_theme_stylebox_override("panel", UIThemeHelper.make_panel_style(UIThemeHelper.COL_PANEL, Color(0.08, 0.80, 0.50), 18, 2))
+
+	var gk_v := VBoxContainer.new()
+	gk_v.add_theme_constant_override("separation", 8)
+	_garkot_modal.add_child(gk_v)
+
+	_garkot_title_lbl = Label.new()
+	_garkot_title_lbl.text = "GARKOT — TABEL KENDARAAN TERSIMPAN"
+	_garkot_title_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_garkot_title_lbl.add_theme_font_size_override("font_size", 19)
+	_garkot_title_lbl.add_theme_color_override("font_color", Color(0.32, 0.98, 0.68))
+	gk_v.add_child(_garkot_title_lbl)
+
+	var gk_sub := Label.new()
+	gk_sub.text = "Pilih kendaraan tersimpan untuk langsung muncul tepat di depan karakter Anda."
+	gk_sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	gk_sub.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	gk_sub.add_theme_font_size_override("font_size", 12)
+	gk_sub.add_theme_color_override("font_color", Color(0.80, 0.88, 0.86))
+	gk_v.add_child(gk_sub)
+
+	# Header kolom tabel Garkot
+	var hdr_panel := PanelContainer.new()
+	hdr_panel.add_theme_stylebox_override("panel", UIThemeHelper.make_panel_style(Color(0.05, 0.14, 0.12, 0.96), Color(0.14, 0.68, 0.46), 8, 1))
+	var hdr_row := HBoxContainer.new()
+	hdr_row.add_theme_constant_override("separation", 8)
+	hdr_panel.add_child(hdr_row)
+	for col_def: Array in [["KENDARAAN / PLAT", 200.0], ["LOKASI / STATUS", 160.0], ["HP / BBM", 88.0], ["AKSI", 110.0]]:
+		var cl := Label.new()
+		cl.text = str(col_def[0])
+		cl.custom_minimum_size = Vector2(float(col_def[1]), 0.0)
+		if str(col_def[0]) == "AKSI" or str(col_def[0]) == "HP / BBM":
+			cl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		cl.add_theme_font_size_override("font_size", 11)
+		cl.add_theme_color_override("font_color", Color(0.56, 0.96, 0.78))
+		hdr_row.add_child(cl)
+	gk_v.add_child(hdr_panel)
+
+	var gk_scroll := ScrollContainer.new()
+	gk_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	gk_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	TouchScrollHelper.attach(gk_scroll, false)
+	gk_v.add_child(gk_scroll)
+
+	_garkot_list_box = VBoxContainer.new()
+	_garkot_list_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_garkot_list_box.add_theme_constant_override("separation", 6)
+	gk_scroll.add_child(_garkot_list_box)
+
+	_garkot_feedback_lbl = Label.new()
+	_garkot_feedback_lbl.text = ""
+	_garkot_feedback_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_garkot_feedback_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_garkot_feedback_lbl.add_theme_font_size_override("font_size", 13)
+	_garkot_feedback_lbl.add_theme_color_override("font_color", Color(1.0, 0.86, 0.42))
+	gk_v.add_child(_garkot_feedback_lbl)
+
+	var gk_close := Button.new()
+	gk_close.text = "TUTUP GARKOT"
+	UIThemeHelper.style_button(gk_close, false, true)
+	gk_close.pressed.connect(func() -> void:
+		AudioManager.play_ui_click()
+		_close_overlays()
+	)
+	gk_v.add_child(gk_close)
+	add_child(_garkot_modal)
 
 	# 4. Kartu Identitas Resmi HUD (e-KTP & SIM) + Tombol Akses Cepat KTP/SIM di HUD kiri
 	_identity_card_hud = NusantaraIdentityCardHUD.new()
@@ -2056,6 +2289,259 @@ func _buy_gun_shop_item(item_def: Dictionary) -> void:
 		if _player != null:
 			_player.reload_pistol()
 	_show_toast("Berhasil membeli: %s!" % str(item_def["name"]))
+
+# ===================== MODAL GARKOT (GARASI KOTA) =====================
+
+func _play_foot_garkot_horn() -> void:
+	if _garkot_foot_audio != null and _garkot_foot_audio.stream != null:
+		_garkot_foot_audio.play()
+	else:
+		AudioManager.play_ui_click()
+
+func _on_driving_horn_pressed() -> void:
+	if _active_vehicle == null or not is_instance_valid(_active_vehicle) or _runtime == null:
+		return
+	var gk_key: String = NusantaraWorldRegions.find_garkot_at(_active_vehicle.global_position)
+	if gk_key.is_empty():
+		return
+	var res: Dictionary = _runtime.try_store_vehicle_in_garkot(_active_vehicle, gk_key)
+	if bool(res.get("ok", false)):
+		_show_toast("%s [%s] tersimpan di %s!" % [str(res.get("name", "Kendaraan")), str(res.get("plate", "")), str(res.get("depot_name", "Garkot"))])
+	else:
+		_show_toast(str(res.get("error", "Kendaraan tidak dapat disimpan di Garkot.")))
+
+func _open_garkot_modal(garkot_key: String) -> void:
+	_active_garkot_key = garkot_key if NusantaraWorldRegions.GARKOT_LOTS.has(garkot_key) else "pusat"
+	_close_overlays()
+	dim_overlay.visible = true
+	if _garkot_title_lbl != null:
+		_garkot_title_lbl.text = "%s — TABEL KENDARAAN TERSIMPAN" % RoleplayManager.get_garkot_name(_active_garkot_key).to_upper()
+	if _garkot_feedback_lbl != null:
+		_garkot_feedback_lbl.text = ""
+	_rebuild_garkot_table()
+	if _garkot_modal != null:
+		_garkot_modal.visible = true
+
+func _on_garkot_storage_changed() -> void:
+	if _garkot_modal != null and _garkot_modal.visible:
+		_rebuild_garkot_table()
+
+func _rebuild_garkot_table() -> void:
+	if _garkot_list_box == null:
+		return
+	for ch: Node in _garkot_list_box.get_children():
+		ch.queue_free()
+	var items := RoleplayManager.get_garkot_summary_list()
+	if items.is_empty():
+		var empty_l := Label.new()
+		empty_l.text = "Belum ada kendaraan pribadi tersimpan. Beli kendaraan di Dealer lalu tekan Klakson [H] di lahan Garkot."
+		empty_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		empty_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		empty_l.add_theme_font_size_override("font_size", 13)
+		empty_l.add_theme_color_override("font_color", Color(0.75, 0.82, 0.80))
+		_garkot_list_box.add_child(empty_l)
+		return
+	for entry: Dictionary in items:
+		var vt := int(entry["type"])
+		var v_name := str(entry["name"])
+		var v_plate := str(entry["plate"])
+		var in_gk := bool(entry["in_garkot"])
+		var in_ins := bool(entry["in_insurance"])
+		var loc_txt := str(entry["depot_name"])
+		var hp_val := int(entry["hp"])
+		var fuel_val := int(entry["fuel"])
+
+		var row_card := PanelContainer.new()
+		var border_col := Color(0.24, 0.34, 0.42)
+		if in_gk:
+			border_col = Color(0.12, 0.82, 0.52)
+		elif in_ins:
+			border_col = Color(0.22, 0.72, 0.96)
+		row_card.add_theme_stylebox_override("panel", UIThemeHelper.make_panel_style(Color(0.07, 0.11, 0.14, 0.94), border_col, 8, 1))
+
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 8)
+		row_card.add_child(row)
+
+		# Kolom 1: Nama / Plat
+		var col_name := Label.new()
+		col_name.text = "%s\n[%s]" % [v_name, v_plate]
+		col_name.custom_minimum_size = Vector2(200.0, 0.0)
+		col_name.add_theme_font_size_override("font_size", 13)
+		col_name.add_theme_color_override("font_color", Color(0.96, 0.98, 0.98))
+		row.add_child(col_name)
+
+		# Kolom 2: Lokasi / Status
+		var col_loc := Label.new()
+		col_loc.custom_minimum_size = Vector2(160.0, 0.0)
+		col_loc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		col_loc.add_theme_font_size_override("font_size", 12)
+		if in_gk:
+			col_loc.text = "TERSIMPAN\n%s" % loc_txt
+			col_loc.add_theme_color_override("font_color", Color(0.36, 0.98, 0.70))
+		elif in_ins:
+			col_loc.text = "DI ASURANSI\n%s" % loc_txt
+			col_loc.add_theme_color_override("font_color", Color(0.42, 0.84, 1.0))
+		else:
+			col_loc.text = "AKTIF\nDi Luar Garkot"
+			col_loc.add_theme_color_override("font_color", Color(0.96, 0.82, 0.42))
+		row.add_child(col_loc)
+
+		# Kolom 3: HP / BBM
+		var col_stat := Label.new()
+		col_stat.custom_minimum_size = Vector2(88.0, 0.0)
+		col_stat.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		col_stat.add_theme_font_size_override("font_size", 12)
+		col_stat.text = ("HP %d%%\nBBM %d%%" % [hp_val, fuel_val]) if in_gk else "—"
+		col_stat.add_theme_color_override("font_color", Color(0.84, 0.92, 0.90))
+		row.add_child(col_stat)
+
+		# Kolom 4: Aksi
+		var act_btn := Button.new()
+		act_btn.custom_minimum_size = Vector2(110.0, 42.0)
+		if in_gk:
+			act_btn.text = "AMBIL"
+			UIThemeHelper.style_button(act_btn, true)
+			act_btn.pressed.connect(func() -> void:
+				AudioManager.play_ui_click()
+				_handle_garkot_retrieve(vt)
+			)
+		elif in_ins:
+			act_btn.text = "ASURANSI"
+			act_btn.disabled = true
+			UIThemeHelper.style_button(act_btn, false)
+		else:
+			act_btn.text = "DI LUAR"
+			act_btn.disabled = true
+			UIThemeHelper.style_button(act_btn, false)
+		row.add_child(act_btn)
+		_garkot_list_box.add_child(row_card)
+
+func _handle_garkot_retrieve(v_type: int) -> void:
+	var res := RoleplayManager.retrieve_vehicle_from_garkot(v_type)
+	if not bool(res.get("ok", false)):
+		if _garkot_feedback_lbl != null:
+			_garkot_feedback_lbl.text = str(res.get("error", "Gagal mengeluarkan kendaraan."))
+		return
+	_close_overlays()
+	_show_toast("%s [%s] dikeluarkan tepat di depan Anda!" % [str(res.get("name", "Kendaraan")), str(res.get("plate", ""))])
+
+# ===================== MODAL ASURANSI KENDARAAN =====================
+
+func _open_insurance_modal(depot_key: String) -> void:
+	_active_insurance_depot = depot_key if (depot_key == "hutan" or depot_key == "gurun") else "hutan"
+	_close_overlays()
+	dim_overlay.visible = true
+	if _insurance_title_lbl != null:
+		_insurance_title_lbl.text = RoleplayManager.get_insurance_depot_name(_active_insurance_depot).to_upper()
+	if _insurance_feedback_lbl != null:
+		_insurance_feedback_lbl.text = ""
+	_rebuild_insurance_list()
+	if _insurance_modal != null:
+		_insurance_modal.visible = true
+
+func _on_vehicle_insurance_changed() -> void:
+	if _insurance_modal != null and _insurance_modal.visible:
+		_rebuild_insurance_list()
+
+func _rebuild_insurance_list() -> void:
+	if _insurance_list_box == null:
+		return
+	for ch: Node in _insurance_list_box.get_children():
+		ch.queue_free()
+	var items := RoleplayManager.get_insurance_summary_list()
+	if items.is_empty():
+		var empty_l := Label.new()
+		empty_l.text = "Belum ada kendaraan pribadi terdaftar. Beli kendaraan di Dealer terlebih dahulu."
+		empty_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		empty_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		empty_l.add_theme_font_size_override("font_size", 13)
+		empty_l.add_theme_color_override("font_color", Color(0.75, 0.80, 0.88))
+		_insurance_list_box.add_child(empty_l)
+		return
+	for entry: Dictionary in items:
+		var vt := int(entry["type"])
+		var v_name := str(entry["name"])
+		var v_plate := str(entry["plate"])
+		var in_ins := bool(entry["in_insurance"])
+		var expired := bool(entry["expired"])
+		var used := int(entry["claims_used"])
+		var rem := int(entry["claims_remaining"])
+		var fee := int(entry["fee"])
+		var reason := str(entry["reason"])
+		var depot_name := str(entry["depot_name"])
+
+		var card := PanelContainer.new()
+		var border_col := Color(0.24, 0.34, 0.46)
+		if expired:
+			border_col = Color(0.92, 0.28, 0.24)
+		elif in_ins:
+			border_col = Color(0.22, 0.78, 0.98)
+		card.add_theme_stylebox_override("panel", UIThemeHelper.make_panel_style(Color(0.08, 0.12, 0.18, 0.92), border_col, 10, 1))
+
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 10)
+		card.add_child(row)
+
+		var info_v := VBoxContainer.new()
+		info_v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		var title_l := Label.new()
+		title_l.text = "%s  [%s]" % [v_name, v_plate]
+		title_l.add_theme_font_size_override("font_size", 15)
+		title_l.add_theme_color_override("font_color", Color(0.96, 0.98, 1.0))
+		info_v.add_child(title_l)
+
+		var status_l := Label.new()
+		status_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		status_l.add_theme_font_size_override("font_size", 12)
+		if expired:
+			status_l.text = "HANGUS (%s) • Kuota klaim %d/%d habis — Beli ulang di Dealer" % [reason.capitalize(), used, RoleplayManager.MAX_INSURANCE_CLAIMS]
+			status_l.add_theme_color_override("font_color", Color(1.0, 0.42, 0.36))
+		elif in_ins:
+			status_l.text = "%s di %s • Klaim: %d/%d • Biaya: %s" % [reason.capitalize(), depot_name, used, RoleplayManager.MAX_INSURANCE_CLAIMS, GameManager.format_rupiah(fee)]
+			status_l.add_theme_color_override("font_color", Color(0.46, 0.88, 1.0))
+		else:
+			status_l.text = "Aman • Sisa Kuota Klaim: %d/%d (Biaya klaim: %s)" % [rem, RoleplayManager.MAX_INSURANCE_CLAIMS, GameManager.format_rupiah(fee)]
+			status_l.add_theme_color_override("font_color", Color(0.56, 0.90, 0.68))
+		info_v.add_child(status_l)
+		row.add_child(info_v)
+
+		var act_btn := Button.new()
+		act_btn.custom_minimum_size = Vector2(138, 42)
+		if expired:
+			act_btn.text = "HANGUS (3/3)"
+			act_btn.disabled = true
+			UIThemeHelper.style_button(act_btn, false, true)
+		elif in_ins:
+			act_btn.text = "KLAIM & AMBIL"
+			UIThemeHelper.style_button(act_btn, true)
+			act_btn.pressed.connect(func() -> void:
+				AudioManager.play_ui_click()
+				_handle_claim_vehicle(vt)
+			)
+		else:
+			act_btn.text = "AMAN"
+			act_btn.disabled = true
+			UIThemeHelper.style_button(act_btn, false)
+		row.add_child(act_btn)
+		_insurance_list_box.add_child(card)
+
+func _handle_claim_vehicle(v_type: int) -> void:
+	var res := RoleplayManager.claim_insured_vehicle(v_type, _active_insurance_depot)
+	if not bool(res.get("ok", false)):
+		if _insurance_feedback_lbl != null:
+			_insurance_feedback_lbl.text = str(res.get("error", "Klaim gagal."))
+		return
+	var v_name := str(res.get("name", "Kendaraan"))
+	var depot_name := str(res.get("depot_name", "Kantor Asuransi"))
+	var fee_txt := GameManager.format_rupiah(int(res.get("fee", 0)))
+	var used := int(res.get("used", 0))
+	var rem := int(res.get("remaining", 0))
+	_close_overlays()
+	dim_overlay.visible = true
+	info_title_lbl.text = "KLAIM ASURANSI BERHASIL"
+	info_body_lbl.text = "%s berhasil diklaim di %s!\n\nBiaya Klaim: %s\nKlaim Terpakai: %d / %d (Sisa %d)\n\nKendaraan telah diperbaiki 100% (HP & BBM penuh) dan menunggu di AREA KLAIM depan kantor asuransi." % [v_name, depot_name, fee_txt, used, RoleplayManager.MAX_INSURANCE_CLAIMS, rem]
+	info_popup.visible = true
 
 # ===================== MODAL KTP BALAIKOTA & TOKO ITEM =====================
 

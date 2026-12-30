@@ -17,6 +17,58 @@ const SPBU_SPOTS: Array[Vector3] = [
 	Vector3(2852.0, 0.0, 46.0),     # SPBU Kota Oasis
 ]
 
+const INSURANCE_DEPOTS: Dictionary = {
+	"hutan": {
+		"name": "Asuransi Kota Hutan",
+		"office_pos": Vector3(-2854.0, 0.0, 76.0),
+		"spawn_pos": Vector3(-2828.0, 0.65, 76.0),
+		"spawn_yaw_deg": 90.0,
+	},
+	"gurun": {
+		"name": "Asuransi Kota Gurun",
+		"office_pos": Vector3(2854.0, 0.0, 76.0),
+		"spawn_pos": Vector3(2828.0, 0.65, 76.0),
+		"spawn_yaw_deg": -90.0,
+	},
+}
+
+const GARKOT_LOTS: Dictionary = {
+	"pusat": {
+		"name": "Garkot Kota Besar",
+		"center": Vector3(-28.0, 0.0, -132.0),
+		"min_x": -45.5,
+		"max_x": -7.5,
+		"min_z": -146.0,
+		"max_z": -118.0,
+		"spawn_yaw_deg": 90.0,
+	},
+	"hutan": {
+		"name": "Garkot Kota Hutan",
+		"center": Vector3(-2768.0, 0.0, 76.0),
+		"min_x": -2793.5,
+		"max_x": -2754.5,
+		"min_z": 65.0,
+		"max_z": 87.0,
+		"spawn_yaw_deg": -90.0,
+	},
+	"gurun": {
+		"name": "Garkot Kota Gurun",
+		"center": Vector3(2768.0, 0.0, 76.0),
+		"min_x": 2754.5,
+		"max_x": 2793.5,
+		"min_z": 65.0,
+		"max_z": 87.0,
+		"spawn_yaw_deg": 90.0,
+	},
+}
+
+static func find_garkot_at(world_pos: Vector3) -> String:
+	for k: Variant in GARKOT_LOTS.keys():
+		var info: Dictionary = GARKOT_LOTS[k]
+		if world_pos.x >= float(info["min_x"]) and world_pos.x <= float(info["max_x"]) and world_pos.z >= float(info["min_z"]) and world_pos.z <= float(info["max_z"]) and absf(world_pos.y) < 4.5:
+			return str(k)
+	return ""
+
 static func build_all(world: Node3D, streamer: NusantaraWorldStreamer, mats: NusantaraPBRMaterials) -> Array[Vector3]:
 	_build_base_terrain_and_highways(world, mats)
 	_build_kota_besar_extras(world, streamer, mats)
@@ -282,70 +334,70 @@ static func _build_base_terrain_and_highways(world: Node3D, mats: NusantaraPBRMa
 	NusantaraDistrictHelper.add_mesh_only_box(infra, "TransitionForestCity", Vector3(-1600.0, 0.008, 0.0), Vector3(120.0, 0.016, 10000.0), blend_wf, 0.0, Vector3.ZERO, false)
 	NusantaraDistrictHelper.add_mesh_only_box(infra, "TransitionCityDesert", Vector3(1600.0, 0.008, 0.0), Vector3(120.0, 0.016, 10000.0), blend_ed, 0.0, Vector3.ZERO, false)
 
-	# Jalan Raya Ekspansi 9,8 km
+	# Jalan Raya Ekspansi 9,8 km (EW top=0.068, NS top=0.056 -> bebas Z-fighting di seluruh persimpangan)
 	# 1. Perpanjangan HighwayEW (existing x:-270..+270, z:-20)
-	NusantaraDistrictHelper.add_solid_box(infra, "HighwayEW_WestExt", Vector3(-2585.0, 0.033, -20.0), Vector3(4630.0, 0.06, 16.0), asphalt_mat, 0.0, Vector3.ZERO, false)
-	NusantaraDistrictHelper.add_solid_box(infra, "HighwayEW_EastExt", Vector3(2585.0, 0.033, -20.0), Vector3(4630.0, 0.06, 16.0), asphalt_mat, 0.0, Vector3.ZERO, false)
+	NusantaraDistrictHelper.add_solid_box(infra, "HighwayEW_WestExt", Vector3(-2585.0, 0.038, -20.0), Vector3(4630.0, 0.06, 16.0), asphalt_mat, 0.0, Vector3.ZERO, false)
+	NusantaraDistrictHelper.add_solid_box(infra, "HighwayEW_EastExt", Vector3(2585.0, 0.038, -20.0), Vector3(4630.0, 0.06, 16.0), asphalt_mat, 0.0, Vector3.ZERO, false)
 	# 2. Perpanjangan HighwayNS ke Utara (existing z:-247.5..+157.5, x:0)
-	NusantaraDistrictHelper.add_solid_box(infra, "HighwayNS_NorthExt", Vector3(0.0, 0.032, -2573.75), Vector3(16.0, 0.06, 4652.5), asphalt_mat, 0.0, Vector3.ZERO, false)
+	NusantaraDistrictHelper.add_solid_box(infra, "HighwayNS_NorthExt", Vector3(0.0, 0.026, -2573.75), Vector3(16.0, 0.06, 4652.5), asphalt_mat, 0.0, Vector3.ZERO, false)
 	# 3. Jalan Raya Regional Hutan & Gurun + Jalan Pegunungan Utara
-	NusantaraDistrictHelper.add_solid_box(infra, "RoadForestNS", Vector3(-2800.0, 0.032, 0.0), Vector3(14.0, 0.06, 2800.0), asphalt_mat, 0.0, Vector3.ZERO, false)
-	NusantaraDistrictHelper.add_solid_box(infra, "RoadDesertNS", Vector3(2800.0, 0.032, 0.0), Vector3(14.0, 0.06, 2800.0), asphalt_mat, 0.0, Vector3.ZERO, false)
-	NusantaraDistrictHelper.add_solid_box(infra, "RoadNorthAlpineEW", Vector3(0.0, 0.035, -1400.0), Vector3(8400.0, 0.06, 14.0), asphalt_mat, 0.0, Vector3.ZERO, false)
-	NusantaraDistrictHelper.add_solid_box(infra, "RoadFarNorthEW", Vector3(0.0, 0.035, -4200.0), Vector3(7200.0, 0.06, 14.0), asphalt_mat, 0.0, Vector3.ZERO, false)
+	NusantaraDistrictHelper.add_solid_box(infra, "RoadForestNS", Vector3(-2800.0, 0.026, 0.0), Vector3(14.0, 0.06, 2800.0), asphalt_mat, 0.0, Vector3.ZERO, false)
+	NusantaraDistrictHelper.add_solid_box(infra, "RoadDesertNS", Vector3(2800.0, 0.026, 0.0), Vector3(14.0, 0.06, 2800.0), asphalt_mat, 0.0, Vector3.ZERO, false)
+	NusantaraDistrictHelper.add_solid_box(infra, "RoadNorthAlpineEW", Vector3(0.0, 0.038, -1400.0), Vector3(8400.0, 0.06, 14.0), asphalt_mat, 0.0, Vector3.ZERO, false)
+	NusantaraDistrictHelper.add_solid_box(infra, "RoadFarNorthEW", Vector3(0.0, 0.038, -4200.0), Vector3(7200.0, 0.06, 14.0), asphalt_mat, 0.0, Vector3.ZERO, false)
 	# 4. Outer Ring Road Kota Besar (menghindari teluk laut x:-420..+420, z:154..445)
-	NusantaraDistrictHelper.add_solid_box(infra, "RingRoadNorth", Vector3(0.0, 0.031, -680.0), Vector3(2240.0, 0.06, 14.0), asphalt_mat, 0.0, Vector3.ZERO, false)
-	NusantaraDistrictHelper.add_solid_box(infra, "RingRoadOuterN", Vector3(0.0, 0.031, -1120.0), Vector3(2240.0, 0.06, 14.0), asphalt_mat, 0.0, Vector3.ZERO, false)
-	NusantaraDistrictHelper.add_solid_box(infra, "RingRoadSouth", Vector3(0.0, 0.031, 680.0), Vector3(2240.0, 0.06, 14.0), asphalt_mat, 0.0, Vector3.ZERO, false)
-	NusantaraDistrictHelper.add_solid_box(infra, "RingRoadW1", Vector3(-680.0, 0.034, -220.0), Vector3(14.0, 0.06, 1800.0), asphalt_mat, 0.0, Vector3.ZERO, false)
-	NusantaraDistrictHelper.add_solid_box(infra, "RingRoadE1", Vector3(680.0, 0.034, -220.0), Vector3(14.0, 0.06, 1800.0), asphalt_mat, 0.0, Vector3.ZERO, false)
-	NusantaraDistrictHelper.add_solid_box(infra, "RingRoadW2", Vector3(-1120.0, 0.034, -220.0), Vector3(14.0, 0.06, 1800.0), asphalt_mat, 0.0, Vector3.ZERO, false)
-	NusantaraDistrictHelper.add_solid_box(infra, "RingRoadE2", Vector3(1120.0, 0.034, -220.0), Vector3(14.0, 0.06, 1800.0), asphalt_mat, 0.0, Vector3.ZERO, false)
+	NusantaraDistrictHelper.add_solid_box(infra, "RingRoadNorth", Vector3(0.0, 0.038, -680.0), Vector3(2240.0, 0.06, 14.0), asphalt_mat, 0.0, Vector3.ZERO, false)
+	NusantaraDistrictHelper.add_solid_box(infra, "RingRoadOuterN", Vector3(0.0, 0.038, -1120.0), Vector3(2240.0, 0.06, 14.0), asphalt_mat, 0.0, Vector3.ZERO, false)
+	NusantaraDistrictHelper.add_solid_box(infra, "RingRoadSouth", Vector3(0.0, 0.038, 680.0), Vector3(2240.0, 0.06, 14.0), asphalt_mat, 0.0, Vector3.ZERO, false)
+	NusantaraDistrictHelper.add_solid_box(infra, "RingRoadW1", Vector3(-680.0, 0.026, -220.0), Vector3(14.0, 0.06, 1800.0), asphalt_mat, 0.0, Vector3.ZERO, false)
+	NusantaraDistrictHelper.add_solid_box(infra, "RingRoadE1", Vector3(680.0, 0.026, -220.0), Vector3(14.0, 0.06, 1800.0), asphalt_mat, 0.0, Vector3.ZERO, false)
+	NusantaraDistrictHelper.add_solid_box(infra, "RingRoadW2", Vector3(-1120.0, 0.026, -220.0), Vector3(14.0, 0.06, 1800.0), asphalt_mat, 0.0, Vector3.ZERO, false)
+	NusantaraDistrictHelper.add_solid_box(infra, "RingRoadE2", Vector3(1120.0, 0.026, -220.0), Vector3(14.0, 0.06, 1800.0), asphalt_mat, 0.0, Vector3.ZERO, false)
 
 	# Marka jalan lengkap (garis tengah putus + garis tepi putih + pembagi lajur) untuk seluruh jalan tol, regional, & ring road
 	var batch := NusantaraDistrictHelper.PropBatcher.new()
 	NusantaraDistrictHelper.add_straight_road_markings(
 		batch, Vector3(-2585.0, 0.0, -20.0), 4630.0, 16.0, true, mats,
-		0.068, false, true, true, true, 7.0, 32.0,
+		0.077, false, true, true, true, 7.0, 32.0,
 		[Vector2(-2810.0, -2790.0), Vector2(-1130.0, -1110.0), Vector2(-690.0, -670.0)], 0.0
 	)
 	NusantaraDistrictHelper.add_straight_road_markings(
 		batch, Vector3(2585.0, 0.0, -20.0), 4630.0, 16.0, true, mats,
-		0.068, false, true, true, true, 7.0, 32.0,
+		0.077, false, true, true, true, 7.0, 32.0,
 		[Vector2(670.0, 690.0), Vector2(1110.0, 1130.0), Vector2(2790.0, 2810.0)], 0.0
 	)
 	NusantaraDistrictHelper.add_straight_road_markings(
 		batch, Vector3(0.0, 0.0, -2573.75), 4652.5, 16.0, false, mats,
-		0.068, false, true, true, true, 7.0, 32.0,
+		0.065, false, true, true, true, 7.0, 32.0,
 		[Vector2(-4210.0, -4190.0), Vector2(-1410.0, -1390.0), Vector2(-1130.0, -1110.0), Vector2(-690.0, -670.0)], 0.0
 	)
 	NusantaraDistrictHelper.add_straight_road_markings(
 		batch, Vector3(-2800.0, 0.0, 0.0), 2800.0, 14.0, false, mats,
-		0.068, false, false, true, false, 7.0, 36.0,
+		0.065, false, false, true, false, 7.0, 36.0,
 		[Vector2(-1410.0, -1390.0), Vector2(-30.0, -10.0)], 0.0
 	)
 	NusantaraDistrictHelper.add_straight_road_markings(
 		batch, Vector3(2800.0, 0.0, 0.0), 2800.0, 14.0, false, mats,
-		0.068, false, false, true, false, 7.0, 36.0,
+		0.065, false, false, true, false, 7.0, 36.0,
 		[Vector2(-1410.0, -1390.0), Vector2(-30.0, -10.0)], 0.0
 	)
 	NusantaraDistrictHelper.add_straight_road_markings(
 		batch, Vector3(0.0, 0.0, -1400.0), 8400.0, 14.0, true, mats,
-		0.069, false, true, true, false, 7.0, 38.0,
+		0.077, false, true, true, false, 7.0, 38.0,
 		[Vector2(-2810.0, -2790.0), Vector2(-10.0, 10.0), Vector2(2790.0, 2810.0)], 0.0
 	)
 	NusantaraDistrictHelper.add_straight_road_markings(
 		batch, Vector3(0.0, 0.0, -4200.0), 7200.0, 14.0, true, mats,
-		0.069, false, true, true, false, 7.0, 40.0,
+		0.077, false, true, true, false, 7.0, 40.0,
 		[Vector2(-10.0, 10.0)], 0.0
 	)
 	# Ring Roads Kota Besar (garis tengah kuning putus + garis tepi putih)
 	for rz: float in [-680.0, -1120.0, 680.0]:
 		var skip_x: Array = [Vector2(-1130.0, -1110.0), Vector2(-690.0, -670.0), Vector2(-10.0, 10.0), Vector2(670.0, 690.0), Vector2(1110.0, 1130.0)]
-		NusantaraDistrictHelper.add_straight_road_markings(batch, Vector3(0.0, 0.0, rz), 2240.0, 14.0, true, mats, 0.067, false, true, true, false, 6.5, 34.0, skip_x, 0.0)
+		NusantaraDistrictHelper.add_straight_road_markings(batch, Vector3(0.0, 0.0, rz), 2240.0, 14.0, true, mats, 0.077, false, true, true, false, 6.5, 34.0, skip_x, 0.0)
 	for rx: float in [-680.0, 680.0, -1120.0, 1120.0]:
 		var skip_z: Array = [Vector2(-1130.0, -1110.0), Vector2(-690.0, -670.0), Vector2(-30.0, -10.0), Vector2(670.0, 690.0)]
-		NusantaraDistrictHelper.add_straight_road_markings(batch, Vector3(rx, 0.0, -220.0), 1800.0, 14.0, false, mats, 0.069, false, true, true, false, 6.5, 34.0, skip_z, 0.0)
+		NusantaraDistrictHelper.add_straight_road_markings(batch, Vector3(rx, 0.0, -220.0), 1800.0, 14.0, false, mats, 0.065, false, true, true, false, 6.5, 34.0, skip_z, 0.0)
 	batch.flush(infra, "BatchedRegionalMarkings")
 
 	# Gantry Penunjuk Arah Wilayah
@@ -374,9 +426,10 @@ static func _build_kota_besar_extras(world: Node3D, streamer: NusantaraWorldStre
 	kb.name = "District_CITY_OUTER"
 	world.add_child(kb)
 
-	# Resto & SPBU di Kota Besar (titik lapang Utara Downtown, aman dari gedung & kanal)
+	# Resto, SPBU, & Garkot (Garasi Kota) di Kota Besar (titik lapang Utara Downtown, aman dari gedung & kanal)
 	_build_restaurant(kb, "RestoNusantara", Vector3(-62.0, 0.0, -98.0), 90.0, "RESTO NUSANTARA", mats, Color(0.90, 0.42, 0.14))
 	_build_spbu(kb, "SPBU_KotaBesar", Vector3(52.0, 0.0, -112.0), -90.0, "SPBU NUSANTARA", mats)
+	_build_garkot_lot(kb, "Garkot_KotaBesar", Vector3(-28.0, 0.0, -132.0), 90.0, "pusat", "GARKOT KOTA BESAR", "GARASI KOTA • KLAKSON [H]", 26.0, 32.0, 4.2, 3, mats)
 
 	# Skyline pencakar langit luar sepanjang outer ring road (MultiMesh super ringan)
 	var batch := NusantaraDistrictHelper.PropBatcher.new()
@@ -432,6 +485,8 @@ static func _build_desa_rimba(world: Node3D, streamer: NusantaraWorldStreamer, m
 	_make_label_3d(rf, "RSRimbaSign", Vector3(-2840.0, 7.2, -46.0), "RS DESA RIMBA", Color(1.0, 0.52, 0.54), 0.038, 90.0)
 	_build_restaurant(rf, "RestoRimba", Vector3(-2750.0, 0.0, -46.0), -90.0, "RESTO RIMBA", mats, Color(0.24, 0.72, 0.34))
 	_build_spbu(rf, "SPBU_Rimba", Vector3(-2852.0, 0.0, 46.0), 90.0, "SPBU RIMBA", mats)
+	_build_insurance_office(rf, "Asuransi_KotaHutan", Vector3(-2854.0, 0.0, 76.0), 90.0, "hutan", "ASURANSI KENDARAAN", "CABANG KOTA HUTAN", mats, Color(0.14, 0.68, 0.92))
+	_build_garkot_lot(rf, "Garkot_KotaHutan", Vector3(-2768.0, 0.0, 76.0), -90.0, "hutan", "GARKOT KOTA HUTAN", "GARASI KOTA • KLAKSON [H]", 20.0, 24.0, 13.2, 2, mats)
 	NusantaraDistrictHelper.add_item_shop(rf, "TokoRimba", Vector3(-2782.0, 0.0, -76.0), 0.0, "TOKO DESA RIMBA", mats)
 	NusantaraDistrictHelper.add_urban_building(rf, "Rimba_BalaiDesa", Vector3(-2862.0, 0.0, -82.0), Vector3(16.0, 6.0, 12.0), Color(0.76, 0.68, 0.54), mats, Color(0.22, 0.66, 0.34))
 	NusantaraDistrictHelper.add_landmark_filler(rf, "Rimba_KafeRimba", Vector3(-2752.0, 0.0, 20.0), 0.0, "warung", mats)
@@ -534,6 +589,8 @@ static func _build_kota_oasis(world: Node3D, streamer: NusantaraWorldStreamer, m
 	_make_label_3d(ds, "RSOasisSign", Vector3(2762.0, 7.2, -46.0), "RS KOTA OASIS", Color(1.0, 0.62, 0.42), 0.038, 90.0)
 	_build_restaurant(ds, "RestoOasis", Vector3(2852.0, 0.0, -46.0), -90.0, "RESTO OASIS", mats, Color(0.86, 0.54, 0.16))
 	_build_spbu(ds, "SPBU_Oasis", Vector3(2852.0, 0.0, 46.0), -90.0, "SPBU OASIS", mats)
+	_build_insurance_office(ds, "Asuransi_KotaGurun", Vector3(2854.0, 0.0, 76.0), -90.0, "gurun", "ASURANSI KENDARAAN", "CABANG KOTA GURUN", mats, Color(0.14, 0.68, 0.92))
+	_build_garkot_lot(ds, "Garkot_KotaGurun", Vector3(2768.0, 0.0, 76.0), 90.0, "gurun", "GARKOT KOTA GURUN", "GARASI KOTA • KLAKSON [H]", 20.0, 24.0, 13.2, 2, mats)
 	_build_illegal_gun_shop(ds, Vector3(2908.0, 0.0, 32.0), mats)
 	NusantaraDistrictHelper.add_item_shop(ds, "TokoOasis", Vector3(2822.0, 0.0, -78.0), -90.0, "TOKO KOTA OASIS", mats)
 	NusantaraDistrictHelper.add_urban_building(ds, "Oasis_BalaiKota", Vector3(2852.0, 0.0, 20.0), Vector3(16.0, 6.0, 12.0), Color(0.86, 0.74, 0.56), mats, Color(0.92, 0.58, 0.14))
@@ -858,4 +915,273 @@ static func _build_illegal_gun_shop(parent: Node3D, base_pos: Vector3, mats: Nus
 	cs.shape = sph
 	shop_area.add_child(cs)
 	root.add_child(shop_area)
+
+static func _build_insurance_office(
+	parent: Node3D,
+	o_name: String,
+	base_pos: Vector3,
+	rot_y_deg: float,
+	depot_key: String,
+	label_title: String,
+	label_sub: String,
+	mats: NusantaraPBRMaterials,
+	accent_col: Color = Color(0.14, 0.68, 0.92)
+) -> void:
+	var root := Node3D.new()
+	root.name = o_name
+	root.position = base_pos
+	root.rotation_degrees = Vector3(0.0, rot_y_deg, 0.0)
+	parent.add_child(root)
+
+	var w: float = 14.0
+	var h: float = 4.9
+	var d: float = 11.5
+	var floor_mat := mats.get_simple(Color(0.84, 0.88, 0.92), 0.38, 0.08)
+	var wall_mat := mats.get_building_concrete(Color(0.92, 0.95, 0.98))
+	var trim_mat := mats.get_simple(Color(0.12, 0.22, 0.34), 0.44, 0.42)
+	var accent_mat := mats.get_simple(accent_col, 0.32, 0.22)
+	var apron_mat := mats.get_simple(Color(0.20, 0.22, 0.25), 0.82, 0.06)
+	var bay_line_mat := mats.get_simple(Color(0.96, 0.82, 0.18), 0.60, 0.05)
+
+	var glass_mat := StandardMaterial3D.new()
+	glass_mat.albedo_color = Color(0.56, 0.84, 0.98, 0.28)
+	glass_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	glass_mat.roughness = 0.06
+	glass_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+
+	var sign_glow := StandardMaterial3D.new()
+	sign_glow.albedo_color = accent_col
+	sign_glow.emission_enabled = true
+	sign_glow.emission = accent_col
+	sign_glow.emission_energy_multiplier = 1.75
+
+	# Pelataran parkir klaim asuransi (rata menghubungkan bangunan tepat ke tepi jalan raya)
+	NusantaraDistrictHelper.add_solid_box(root, "ClaimApron", Vector3(0.0, 0.03, d * 0.5 + 20.6), Vector3(17.5, 0.05, 41.2), apron_mat, 420.0, Vector3.ZERO, false)
+	# Garis marka kotak bay pengambilan kendaraan (sekitar local z = 26 -> world x = +-2828)
+	NusantaraDistrictHelper.add_mesh_only_box(root, "BayLineL", Vector3(-3.8, 0.062, d * 0.5 + 20.0), Vector3(0.18, 0.012, 8.6), bay_line_mat, 220.0, Vector3.ZERO, false)
+	NusantaraDistrictHelper.add_mesh_only_box(root, "BayLineR", Vector3(3.8, 0.062, d * 0.5 + 20.0), Vector3(0.18, 0.012, 8.6), bay_line_mat, 220.0, Vector3.ZERO, false)
+	NusantaraDistrictHelper.add_mesh_only_box(root, "BayLineBack", Vector3(0.0, 0.062, d * 0.5 + 15.8), Vector3(7.7, 0.012, 0.18), bay_line_mat, 220.0, Vector3.ZERO, false)
+	_make_label_3d(root, "BaySign", Vector3(0.0, 0.10, d * 0.5 + 20.0), "AREA KLAIM", Color(0.98, 0.88, 0.24), 0.032, 0.0)
+
+	# Lantai + Ramp Masuk + Atap + Kanopi Depan
+	NusantaraDistrictHelper.add_solid_box(root, "Floor", Vector3(0.0, 0.10, 0.0), Vector3(w, 0.20, d), floor_mat, 320.0, Vector3.ZERO, false)
+	NusantaraDistrictHelper.add_solid_box(root, "EntryRamp", Vector3(0.0, 0.06, d * 0.5 + 0.85), Vector3(5.2, 0.12, 1.7), floor_mat, 200.0, Vector3(2.5, 0.0, 0.0), false)
+	NusantaraDistrictHelper.add_solid_box(root, "Roof", Vector3(0.0, h + 0.22, 0.0), Vector3(w + 0.9, 0.44, d + 0.9), trim_mat, 420.0)
+	NusantaraDistrictHelper.add_mesh_only_box(root, "RoofBand", Vector3(0.0, h + 0.12, d * 0.5 + 0.48), Vector3(w + 0.92, 0.34, 0.18), accent_mat, 360.0, Vector3.ZERO, false)
+	NusantaraDistrictHelper.add_solid_box(root, "FrontAwning", Vector3(0.0, 3.65, d * 0.5 + 1.55), Vector3(w - 1.4, 0.22, 3.1), trim_mat, 300.0, Vector3(6.0, 0.0, 0.0))
+	NusantaraDistrictHelper.add_mesh_only_box(root, "SignBar", Vector3(0.0, 4.45, d * 0.5 + 0.30), Vector3(10.6, 0.88, 0.24), sign_glow, 380.0, Vector3.ZERO, false)
+	_make_label_3d(root, "SignTitle", Vector3(0.0, 4.55, d * 0.5 + 0.52), label_title, Color(1.0, 1.0, 1.0), 0.026, 0.0)
+	_make_label_3d(root, "SignSub", Vector3(0.0, 4.08, d * 0.5 + 0.52), label_sub, Color(0.86, 0.96, 1.0), 0.017, 0.0)
+
+	# Dinding belakang, samping berkaca, dan depan terbuka 3.6m
+	NusantaraDistrictHelper.add_solid_box(root, "BackWall", Vector3(0.0, h * 0.5, -d * 0.5 + 0.2), Vector3(w, h, 0.4), wall_mat, 320.0)
+	for sx: float in [-1.0, 1.0]:
+		var px: float = sx * (w * 0.5 - 0.2)
+		NusantaraDistrictHelper.add_solid_box(root, "SideLow_%d" % int(sx), Vector3(px, 0.72, 0.0), Vector3(0.36, 1.44, d), wall_mat, 280.0)
+		NusantaraDistrictHelper.add_solid_box(root, "SideHigh_%d" % int(sx), Vector3(px, h - 0.58, 0.0), Vector3(0.36, 1.16, d), wall_mat, 280.0)
+		NusantaraDistrictHelper.add_mesh_only_box(root, "SideGlass_%d" % int(sx), Vector3(px, 2.38, 0.0), Vector3(0.08, 2.25, d - 1.2), glass_mat, 220.0, Vector3.ZERO, false)
+		NusantaraDistrictHelper.add_solid_box(root, "FrontLow_%d" % int(sx), Vector3(sx * 4.4, 0.72, d * 0.5 - 0.2), Vector3(5.2, 1.44, 0.36), wall_mat, 280.0)
+		NusantaraDistrictHelper.add_mesh_only_box(root, "FrontGlass_%d" % int(sx), Vector3(sx * 4.4, 2.38, d * 0.5 - 0.2), Vector3(4.8, 2.25, 0.08), glass_mat, 220.0, Vector3.ZERO, false)
+		NusantaraDistrictHelper.add_solid_box(root, "Pillar_%d" % int(sx), Vector3(sx * (w * 0.5 - 0.30), h * 0.5, d * 0.5 - 0.30), Vector3(0.62, h, 0.62), trim_mat, 320.0)
+
+	# Loket Pelayanan Asuransi + NPC Petugas
+	NusantaraDistrictHelper.add_solid_box(root, "ServiceCounter", Vector3(0.0, 0.64, -2.0), Vector3(7.0, 1.08, 1.15), trim_mat, 200.0)
+	NusantaraDistrictHelper.add_mesh_only_box(root, "CounterTop", Vector3(0.0, 1.20, -2.0), Vector3(7.2, 0.09, 1.3), accent_mat, 180.0, Vector3.ZERO, false)
+	NusantaraDistrictHelper.add_solid_box(root, "WaitBench", Vector3(-4.2, 0.42, 2.2), Vector3(2.4, 0.48, 0.75), accent_mat, 140.0)
+	NusantaraDistrictHelper.add_solid_box(root, "InfoBoard", Vector3(4.4, 1.9, -d * 0.5 + 0.52), Vector3(3.2, 1.8, 0.12), trim_mat, 160.0, Vector3.ZERO, false)
+	_make_label_3d(root, "InfoText", Vector3(4.4, 2.0, -d * 0.5 + 0.62), "KLAIM ASURANSI\nMAKS. 3x / MOBIL", Color(0.86, 0.96, 1.0), 0.015, 0.0)
+
+	var officer := CharacterAnimator.new()
+	officer.name = "InsuranceOfficerNPC"
+	officer.follow_global_profile = false
+	officer.position = Vector3(0.0, 0.20, -3.35)
+	officer.rotation.y = PI
+	root.add_child(officer)
+	officer.set_npc_appearance(0, Color(0.10, 0.36, 0.62), Color(0.12, 0.14, 0.18), 0, Color(0.10, 0.08, 0.06), false)
+
+	var light := OmniLight3D.new()
+	light.position = Vector3(0.0, 3.85, 0.6)
+	light.light_color = Color(0.86, 0.95, 1.0)
+	light.light_energy = 1.6
+	light.omni_range = 14.5
+	light.shadow_enabled = false
+	root.add_child(light)
+
+	var rp_act := "OPEN_INSURANCE_HUTAN" if depot_key == "hutan" else "OPEN_INSURANCE_GURUN"
+	NusantaraDistrictHelper.add_roleplay_marker(
+		root,
+		o_name + "_Marker",
+		Vector3(0.0, 0.20, -0.35),
+		"Klaim Asuransi Kendaraan",
+		"%s (%s)" % [label_title, label_sub],
+		"Tebus kendaraan yang meledak atau masuk air. Dibatasi maksimal 3 kali klaim per kendaraan.",
+		accent_col,
+		rp_act
+	)
+
+static func _build_garkot_lot(
+	parent: Node3D,
+	g_name: String,
+	center_pos: Vector3,
+	rot_y_deg: float,
+	garkot_key: String,
+	label_title: String,
+	label_sub: String,
+	lot_w: float,
+	lot_d: float,
+	driveway_len: float,
+	bays_per_side: int,
+	mats: NusantaraPBRMaterials
+) -> void:
+	var root := Node3D.new()
+	root.name = g_name
+	root.position = center_pos
+	root.rotation_degrees = Vector3(0.0, rot_y_deg, 0.0)
+	parent.add_child(root)
+
+	var accent_col := Color(0.08, 0.80, 0.50)
+	var asphalt_mat := mats.get_simple(Color(0.17, 0.19, 0.22), 0.84, 0.05)
+	var curb_mat := mats.get_building_concrete(Color(0.68, 0.70, 0.72))
+	var white_line_mat := mats.get_simple(Color(0.95, 0.96, 0.98), 0.55, 0.04)
+	var yellow_line_mat := mats.get_simple(Color(0.98, 0.82, 0.16), 0.55, 0.04)
+	var frame_mat := mats.get_simple(Color(0.11, 0.16, 0.20), 0.44, 0.58)
+	var booth_wall_mat := mats.get_building_concrete(Color(0.88, 0.92, 0.90))
+	var accent_mat := mats.get_simple(accent_col, 0.34, 0.18)
+
+	var sign_glow := StandardMaterial3D.new()
+	sign_glow.albedo_color = accent_col
+	sign_glow.emission_enabled = true
+	sign_glow.emission = accent_col
+	sign_glow.emission_energy_multiplier = 1.65
+
+	# Lahan parkir aspal + akses driveway rata menyambung ke tepi jalan raya
+	NusantaraDistrictHelper.add_solid_box(root, "GarkotAsphalt", Vector3(0.0, 0.030, 0.0), Vector3(lot_w, 0.050, lot_d), asphalt_mat, 600.0, Vector3.ZERO, false)
+	if driveway_len > 0.2:
+		var drive_w: float = minf(lot_w - 4.0, 12.0)
+		var drive_z: float = lot_d * 0.5 + driveway_len * 0.5
+		NusantaraDistrictHelper.add_solid_box(root, "GarkotDriveway", Vector3(0.0, 0.028, drive_z), Vector3(drive_w, 0.048, driveway_len), asphalt_mat, 520.0, Vector3.ZERO, false)
+		# Marka garis tepi & tengah driveway (kuning putus-putus + putih tepi)
+		for sx: float in [-1.0, 1.0]:
+			NusantaraDistrictHelper.add_mesh_only_box(root, "DriveEdge_%d" % int(sx), Vector3(sx * (drive_w * 0.5 - 0.25), 0.064, drive_z), Vector3(0.18, 0.010, driveway_len), white_line_mat, 280.0, Vector3.ZERO, false)
+		var dash_step: float = 2.6
+		var d_z: float = lot_d * 0.5 + 1.1
+		var d_idx: int = 0
+		while d_z < lot_d * 0.5 + driveway_len - 0.6:
+			var seg_len: float = minf(1.3, lot_d * 0.5 + driveway_len - d_z)
+			NusantaraDistrictHelper.add_mesh_only_box(root, "DriveDash_%d" % d_idx, Vector3(0.0, 0.064, d_z + seg_len * 0.5), Vector3(0.16, 0.010, seg_len), yellow_line_mat, 260.0, Vector3.ZERO, false)
+			d_z += dash_step
+			d_idx += 1
+
+	# Pembatas beton (curb) keliling belakang & samping (sisi depan terbuka lebar)
+	var hw: float = lot_w * 0.5
+	var hd: float = lot_d * 0.5
+	NusantaraDistrictHelper.add_solid_box(root, "CurbBack", Vector3(0.0, 0.24, -hd + 0.22), Vector3(lot_w, 0.44, 0.44), curb_mat, 380.0)
+	NusantaraDistrictHelper.add_solid_box(root, "CurbLeft", Vector3(-hw + 0.22, 0.24, 0.0), Vector3(0.44, 0.44, lot_d), curb_mat, 380.0)
+	NusantaraDistrictHelper.add_solid_box(root, "CurbRight", Vector3(hw - 0.22, 0.24, 0.0), Vector3(0.44, 0.44, lot_d), curb_mat, 380.0)
+	var wing_w: float = maxf(2.0, (lot_w - minf(lot_w - 4.0, 12.0)) * 0.5)
+	for sx: float in [-1.0, 1.0]:
+		NusantaraDistrictHelper.add_solid_box(root, "CurbFront_%d" % int(sx), Vector3(sx * (hw - wing_w * 0.5), 0.24, hd - 0.22), Vector3(wing_w, 0.44, 0.44), curb_mat, 360.0)
+
+	# Garis marka tepi dalam putih keliling
+	NusantaraDistrictHelper.add_mesh_only_box(root, "BorderBack", Vector3(0.0, 0.064, -hd + 0.68), Vector3(lot_w - 1.2, 0.010, 0.16), white_line_mat, 280.0, Vector3.ZERO, false)
+	NusantaraDistrictHelper.add_mesh_only_box(root, "BorderLeft", Vector3(-hw + 0.68, 0.064, 0.0), Vector3(0.16, 0.010, lot_d - 1.2), white_line_mat, 280.0, Vector3.ZERO, false)
+	NusantaraDistrictHelper.add_mesh_only_box(root, "BorderRight", Vector3(hw - 0.68, 0.064, 0.0), Vector3(0.16, 0.010, lot_d - 1.2), white_line_mat, 280.0, Vector3.ZERO, false)
+
+	# Marka garis lane tengah (kuning putus-putus + dua garis bahu hijau tipis)
+	var lane_len: float = lot_d - 3.6
+	var lane_z: float = -hd + 2.4
+	var l_idx: int = 0
+	while lane_z < hd - 2.0:
+		var l_seg: float = minf(1.9, hd - 2.0 - lane_z)
+		NusantaraDistrictHelper.add_mesh_only_box(root, "CenterLane_%d" % l_idx, Vector3(0.0, 0.064, lane_z + l_seg * 0.5), Vector3(0.18, 0.010, l_seg), yellow_line_mat, 280.0, Vector3.ZERO, false)
+		lane_z += 3.6
+		l_idx += 1
+	for sx: float in [-1.0, 1.0]:
+		NusantaraDistrictHelper.add_mesh_only_box(root, "LaneGuide_%d" % int(sx), Vector3(sx * 3.8, 0.064, 0.0), Vector3(0.12, 0.010, lane_len), accent_mat, 280.0, Vector3.ZERO, false)
+
+	# Panah penunjuk arah Masuk (kiri) & Keluar (kanan) di atas lane
+	for arrow_z: float in [-hd + 7.5, hd - 6.0]:
+		# Masuk (menuju -Z)
+		NusantaraDistrictHelper.add_mesh_only_box(root, "ArrowInStem_%d" % int(arrow_z), Vector3(-1.85, 0.065, arrow_z + 0.5), Vector3(0.26, 0.010, 1.8), white_line_mat, 240.0, Vector3.ZERO, false)
+		NusantaraDistrictHelper.add_mesh_only_box(root, "ArrowInL_%d" % int(arrow_z), Vector3(-2.22, 0.065, arrow_z - 0.35), Vector3(0.22, 0.010, 1.05), white_line_mat, 240.0, Vector3(0.0, -35.0, 0.0), false)
+		NusantaraDistrictHelper.add_mesh_only_box(root, "ArrowInR_%d" % int(arrow_z), Vector3(-1.48, 0.065, arrow_z - 0.35), Vector3(0.22, 0.010, 1.05), white_line_mat, 240.0, Vector3(0.0, 35.0, 0.0), false)
+		# Keluar (menuju +Z)
+		NusantaraDistrictHelper.add_mesh_only_box(root, "ArrowOutStem_%d" % int(arrow_z), Vector3(1.85, 0.065, arrow_z - 0.5), Vector3(0.26, 0.010, 1.8), white_line_mat, 240.0, Vector3.ZERO, false)
+		NusantaraDistrictHelper.add_mesh_only_box(root, "ArrowOutL_%d" % int(arrow_z), Vector3(1.48, 0.065, arrow_z + 0.35), Vector3(0.22, 0.010, 1.05), white_line_mat, 240.0, Vector3(0.0, 35.0, 0.0), false)
+		NusantaraDistrictHelper.add_mesh_only_box(root, "ArrowOutR_%d" % int(arrow_z), Vector3(2.22, 0.065, arrow_z + 0.35), Vector3(0.22, 0.010, 1.05), white_line_mat, 240.0, Vector3(0.0, -35.0, 0.0), false)
+
+	# Marka petak parkir (P1..P6) + wheel stop kuning di kiri & kanan lane tengah
+	var bay_usable_d: float = lot_d - 6.8
+	var bay_pitch: float = bay_usable_d / float(bays_per_side)
+	var bay_depth: float = maxf(4.6, hw - 4.55)
+	var bay_center_x: float = hw - 0.9 - bay_depth * 0.5
+	var bay_num: int = 1
+	for sx: float in [-1.0, 1.0]:
+		var z_start: float = -bay_usable_d * 0.5
+		for bi in range(bays_per_side + 1):
+			var div_z: float = z_start + float(bi) * bay_pitch
+			NusantaraDistrictHelper.add_mesh_only_box(root, "BayDiv_%d_%d" % [int(sx), bi], Vector3(sx * bay_center_x, 0.064, div_z), Vector3(bay_depth, 0.010, 0.16), white_line_mat, 280.0, Vector3.ZERO, false)
+		for bi in range(bays_per_side):
+			var bz: float = z_start + (float(bi) + 0.5) * bay_pitch
+			var stop_x: float = sx * (hw - 1.55)
+			NusantaraDistrictHelper.add_solid_box(root, "WheelStop_%d_%d" % [int(sx), bi], Vector3(stop_x, 0.125, bz), Vector3(0.30, 0.14, minf(2.4, bay_pitch * 0.52)), yellow_line_mat, 220.0)
+			_make_label_3d(root, "BayLbl_%d" % bay_num, Vector3(sx * (bay_center_x - 0.2), 0.10, bz), "P%d" % bay_num, Color(0.95, 0.98, 0.95), 0.032, 0.0)
+			bay_num += 1
+
+	# Label marka aspal besar di tengah lane: KLAKSON [H] — SIMPAN / AMBIL
+	_make_label_3d(root, "LaneHintMain", Vector3(0.0, 0.105, 0.0), "GARKOT • KLAKSON [H]", Color(0.32, 0.98, 0.68), 0.030, 0.0)
+	_make_label_3d(root, "LaneHintSub", Vector3(0.0, 0.105, 2.2), "SIMPAN / AMBIL KENDARAAN", Color(0.98, 0.94, 0.42), 0.020, 0.0)
+
+	# Gerbang Portal Baja GARKOT di mulut masuk (tinggi aman 5.0m untuk bus/truk)
+	var gate_half_w: float = minf(hw - 1.4, 6.2)
+	var gate_z: float = hd - 1.1
+	for sx: float in [-1.0, 1.0]:
+		NusantaraDistrictHelper.add_solid_box(root, "GatePillar_%d" % int(sx), Vector3(sx * gate_half_w, 2.55, gate_z), Vector3(0.48, 5.1, 0.48), frame_mat, 380.0)
+		NusantaraDistrictHelper.add_mesh_only_box(root, "GateStripe_%d" % int(sx), Vector3(sx * gate_half_w, 1.45, gate_z), Vector3(0.54, 0.42, 0.54), accent_mat, 280.0, Vector3.ZERO, false)
+	NusantaraDistrictHelper.add_solid_box(root, "GateBeam", Vector3(0.0, 5.05, gate_z), Vector3(gate_half_w * 2.0 + 1.0, 0.95, 0.68), frame_mat, 420.0)
+	NusantaraDistrictHelper.add_mesh_only_box(root, "GateGlow", Vector3(0.0, 5.05, gate_z + 0.36), Vector3(gate_half_w * 2.0 + 0.2, 0.72, 0.08), sign_glow, 400.0, Vector3.ZERO, false)
+	_make_label_3d(root, "GateTitle", Vector3(0.0, 5.16, gate_z + 0.46), label_title, Color(1.0, 1.0, 1.0), 0.028, 0.0)
+	_make_label_3d(root, "GateSub", Vector3(0.0, 4.78, gate_z + 0.46), label_sub, Color(0.90, 1.0, 0.95), 0.016, 0.0)
+
+	# Pos Penjaga Garkot kecil di sudut depan kanan + NPC Petugas
+	var booth_pos := Vector3(hw - 1.75, 0.0, hd - 2.35)
+	if lot_w >= 20.0:
+		NusantaraDistrictHelper.add_solid_box(root, "GuardBoothBase", booth_pos + Vector3(0.0, 0.65, 0.0), Vector3(2.1, 1.25, 2.2), booth_wall_mat, 240.0)
+		NusantaraDistrictHelper.add_solid_box(root, "GuardBoothRoof", booth_pos + Vector3(0.0, 2.55, 0.0), Vector3(2.5, 0.22, 2.6), frame_mat, 240.0)
+		NusantaraDistrictHelper.add_mesh_only_box(root, "GuardBoothTrim", booth_pos + Vector3(0.0, 2.42, 0.0), Vector3(2.54, 0.14, 2.64), accent_mat, 220.0, Vector3.ZERO, false)
+		for bsx: float in [-0.95, 0.95]:
+			for bsz: float in [-1.0, 1.0]:
+				NusantaraDistrictHelper.add_solid_box(root, "BoothPost_%d_%d" % [int(bsx * 10), int(bsz)], booth_pos + Vector3(bsx, 1.88, bsz), Vector3(0.14, 1.22, 0.14), frame_mat, 180.0)
+		var guard := CharacterAnimator.new()
+		guard.name = "GarkotAttendantNPC"
+		guard.follow_global_profile = false
+		guard.position = booth_pos + Vector3(-1.85, 0.06, -0.2)
+		guard.rotation.y = -PI * 0.5
+		root.add_child(guard)
+		guard.set_npc_appearance(1, Color(0.08, 0.56, 0.36), Color(0.14, 0.16, 0.18), 0, Color(0.12, 0.09, 0.07), false)
+
+	# Lampu sorot area parkir (ringan tanpa shadow)
+	for lx: float in [-hw + 1.4, hw - 1.4]:
+		NusantaraDistrictHelper.add_solid_box(root, "LampPole_%d" % int(lx), Vector3(lx, 2.3, -hd + 1.2), Vector3(0.18, 4.6, 0.18), frame_mat, 280.0)
+		NusantaraDistrictHelper.add_mesh_only_box(root, "LampHead_%d" % int(lx), Vector3(lx, 4.65, -hd + 1.5), Vector3(0.62, 0.18, 0.44), sign_glow, 260.0, Vector3.ZERO, false)
+	var lot_light := OmniLight3D.new()
+	lot_light.position = Vector3(0.0, 4.8, 0.0)
+	lot_light.light_color = Color(0.88, 1.0, 0.94)
+	lot_light.light_energy = 1.65
+	lot_light.omni_range = maxf(lot_w, lot_d) * 0.95
+	lot_light.shadow_enabled = false
+	root.add_child(lot_light)
+
+	var rp_act := "OPEN_GARKOT_" + garkot_key.to_upper()
+	NusantaraDistrictHelper.add_roleplay_marker(
+		root,
+		g_name + "_Marker",
+		Vector3(0.0, 0.08, 0.0),
+		"Buka Tabel Garkot (Klakson [H])",
+		"%s (%s)" % [label_title, label_sub],
+		"Tekan Klakson [H] saat berkendara di area ini untuk menyimpan kendaraan otomatis (karakter otomatis keluar). Tekan Klakson [H] / Interaksi saat jalan kaki untuk membuka tabel kendaraan tersimpan & mengeluarkannya di depan Anda.",
+		accent_col,
+		rp_act
+	)
+
 

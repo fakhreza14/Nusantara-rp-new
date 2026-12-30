@@ -106,6 +106,11 @@ const BUILDINGS := [
 	{"rect": Rect2(256.0, 24.0, 18.0, 16.0), "col": Color(0.38, 0.44, 0.50)},   # Kantor Logistik
 	{"rect": Rect2(196.0, 52.0, 28.0, 14.0), "col": Color(0.46, 0.40, 0.34)},   # Gudang Selatan
 	{"rect": Rect2(162.0, 42.0, 18.0, 16.0), "col": Color(0.58, 0.38, 0.24)},   # Bengkel Alat Berat
+	{"rect": Rect2(-2860.0, 69.0, 12.0, 14.0), "col": Color(0.14, 0.68, 0.92)}, # Asuransi Kota Hutan
+	{"rect": Rect2(2848.0, 69.0, 12.0, 14.0), "col": Color(0.14, 0.68, 0.92)},  # Asuransi Kota Gurun
+	{"rect": Rect2(-44.0, -145.0, 32.0, 26.0), "col": Color(0.08, 0.78, 0.48)}, # Garkot Kota Besar
+	{"rect": Rect2(-2780.0, 66.0, 24.0, 20.0), "col": Color(0.08, 0.78, 0.48)}, # Garkot Kota Hutan
+	{"rect": Rect2(2756.0, 66.0, 24.0, 20.0), "col": Color(0.08, 0.78, 0.48)},  # Garkot Kota Gurun
 ]
 
 const BUS_TERMINAL_CENTER := Vector3(68.0, 0.0, -296.0)
@@ -602,6 +607,71 @@ const POIS: Array[Dictionary] = [
 		"col": Color(0.92, 0.22, 0.22),
 		"desc": "SPBU kawasan gurun timur dekat Oasis Lagoon.",
 		"rp_hint": "Isi BBM Penuh Rp 40.000 (100%)",
+	},
+	{
+		"id": "asuransi_hutan",
+		"name": "Asuransi Kendaraan — Kota Hutan",
+		"short": "Asuransi Hutan",
+		"tag": "AS",
+		"category": "service",
+		"categories": ["service"],
+		"district": "DESA RIMBA • HUTAN",
+		"pos": Vector3(-2854.0, 0.0, 76.0),
+		"col": Color(0.14, 0.68, 0.92),
+		"desc": "Kantor asuransi kendaraan cabang Kota Hutan. Klaim kendaraan meledak atau masuk air (maksimal 3x per kendaraan).",
+		"rp_hint": "Klaim Asuransi Kendaraan • Maks 3x/Unit",
+	},
+	{
+		"id": "asuransi_gurun",
+		"name": "Asuransi Kendaraan — Kota Gurun",
+		"short": "Asuransi Gurun",
+		"tag": "AS",
+		"category": "service",
+		"categories": ["service"],
+		"district": "KOTA OASIS • GURUN",
+		"pos": Vector3(2854.0, 0.0, 76.0),
+		"col": Color(0.14, 0.68, 0.92),
+		"desc": "Kantor asuransi kendaraan cabang Kota Gurun. Klaim kendaraan meledak atau masuk air (maksimal 3x per kendaraan).",
+		"rp_hint": "Klaim Asuransi Kendaraan • Maks 3x/Unit",
+	},
+	{
+		"id": "garkot_pusat",
+		"name": "Garkot — Garasi Kota Besar",
+		"short": "Garkot Pusat",
+		"tag": "GK",
+		"category": "service",
+		"categories": ["service"],
+		"district": "PUSAT KOTA • UTARA",
+		"pos": Vector3(-28.0, 0.0, -132.0),
+		"col": Color(0.08, 0.80, 0.50),
+		"desc": "Lahan Garasi Kota (Garkot) dengan marka garis lane lengkap. Tekan klakson [H] saat berkendara untuk simpan otomatis & keluar, atau tekan klakson saat jalan kaki untuk mengambil kendaraan tersimpan.",
+		"rp_hint": "Klakson [H] • Simpan & Ambil Kendaraan",
+	},
+	{
+		"id": "garkot_hutan",
+		"name": "Garkot — Garasi Kota Hutan",
+		"short": "Garkot Hutan",
+		"tag": "GK",
+		"category": "service",
+		"categories": ["service"],
+		"district": "DESA RIMBA • HUTAN",
+		"pos": Vector3(-2768.0, 0.0, 76.0),
+		"col": Color(0.08, 0.80, 0.50),
+		"desc": "Lahan Garasi Kota (Garkot) cabang Desa Rimba. Tekan klakson [H] untuk simpan/ambil kendaraan pribadi Anda.",
+		"rp_hint": "Klakson [H] • Simpan & Ambil Kendaraan",
+	},
+	{
+		"id": "garkot_gurun",
+		"name": "Garkot — Garasi Kota Gurun",
+		"short": "Garkot Gurun",
+		"tag": "GK",
+		"category": "service",
+		"categories": ["service"],
+		"district": "KOTA OASIS • GURUN",
+		"pos": Vector3(2768.0, 0.0, 76.0),
+		"col": Color(0.08, 0.80, 0.50),
+		"desc": "Lahan Garasi Kota (Garkot) cabang Kota Oasis. Tekan klakson [H] untuk simpan/ambil kendaraan pribadi Anda.",
+		"rp_hint": "Klakson [H] • Simpan & Ambil Kendaraan",
 	},
 	{
 		"id": "toko_senjata_gurun",

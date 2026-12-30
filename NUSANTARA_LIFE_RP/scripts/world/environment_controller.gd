@@ -453,11 +453,19 @@ func _apply_settings_quality() -> void:
 	var q := SettingsManager.quality_preset
 	var preset := GraphicsPresets.get_preset_data(q)
 	_env.glow_enabled = bool(preset["glow_enabled"])
-	_env.glow_intensity = 0.34
-	_env.glow_bloom = 0.14
-	_env.glow_hdr_threshold = 1.08
-	_env.fog_aerial_perspective = 0.0 if q <= GraphicsPresets.Quality.LOW else (0.20 if q == GraphicsPresets.Quality.MEDIUM else 0.35)
-	_env.adjustment_enabled = (q >= GraphicsPresets.Quality.HIGH)
+	_env.glow_intensity = 0.34 if q <= GraphicsPresets.Quality.MEDIUM else 0.42
+	_env.glow_bloom = 0.13 if q <= GraphicsPresets.Quality.MEDIUM else 0.16
+	_env.glow_hdr_threshold = 1.08 if q <= GraphicsPresets.Quality.MEDIUM else 1.02
+	_env.fog_aerial_perspective = 0.0 if q <= GraphicsPresets.Quality.LOW else (0.14 if q == GraphicsPresets.Quality.MEDIUM else 0.32)
+	_env.adjustment_enabled = (q >= GraphicsPresets.Quality.MEDIUM)
+	if q == GraphicsPresets.Quality.MEDIUM:
+		_env.adjustment_brightness = 1.01
+		_env.adjustment_contrast = 1.08
+		_env.adjustment_saturation = 1.08
+	elif q >= GraphicsPresets.Quality.HIGH:
+		_env.adjustment_brightness = 1.02
+		_env.adjustment_contrast = 1.14
+		_env.adjustment_saturation = 1.09
 	if sun_light != null:
 		sun_light.shadow_enabled = (q >= GraphicsPresets.Quality.MEDIUM)
 		sun_light.directional_shadow_mode = SettingsManager.get_shadow_splits() as DirectionalLight3D.ShadowMode

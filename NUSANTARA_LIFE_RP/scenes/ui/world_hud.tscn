@@ -363,8 +363,8 @@ size_flags_vertical = 4
 mouse_filter = 2
 script = ExtResource("10_ring")
 icon_kind = "mic"
-accent_color = Color(0.96, 0.98, 1, 1)
-value = 0.0
+accent_color = Color(0.96, 0.98, 1, 0.92)
+value = 66.67
 pulse_low = false
 
 [node name="ClockBadge" type="PanelContainer" parent="."]

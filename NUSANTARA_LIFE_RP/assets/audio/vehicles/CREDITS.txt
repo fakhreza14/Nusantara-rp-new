@@ -1,0 +1,18 @@
+Nusantara Life RP - Vehicle Audio Assets (All CC0 1.0 Public Domain via Freesound.org)
+Converted to mono 22050Hz 16-bit PCM WAV, EQ-balanced, normalized, and seamlessly looped.
+
+- engine_sedan.wav       : Freesound #522225 (Nox_Sound) - Peugeot 308 Idle Exterior Loop
+- engine_mpv.wav         : Freesound #874840 (loganzsound) - Hyundai Elantra Sport Idle Loop
+- engine_suv.wav         : Freesound #565597 (C-V) - Diesel idle 2
+- engine_sports.wav      : Freesound #113216 (victormalloy) - Porsche idle
+- engine_pickup.wav      : Freesound #535043 (FreeCarSoundsGaming) - Truck Idle 2
+- engine_motorcycle.wav  : Freesound #510227 (Singular_Estudio) - Suzuki Gixxer 150cc Idle
+- engine_bus.wav         : Freesound #453415 (kyles) - Bus coach ext diesel engine idle
+- horn_car.wav           : Freesound #349922 (DeVern) - Car Horn Honk
+- horn_sport.wav         : Freesound #505322 (marcelweiss) - S63 AMG Horn Honking
+- horn_moto.wav          : Freesound #457425 (boedie) - Alfa MiTo horn (pitch-shifted compact)
+- horn_bus.wav           : Freesound #635681 (LaurenPonder) - BusHorn
+- engine_start.wav       : Freesound #401558 (GiocoSound) - SFX Car Engine Outside Start
+- door_close.wav         : Freesound #778421 (BlondPanda) - Car Door Closing Dull 04
+- crash_impact.wav       : Freesound #592388 (magnuswaker) - Car Crash (with Glass)
+- air_brake.wav          : Freesound #454420 (kyles) - Bus coach brake air release

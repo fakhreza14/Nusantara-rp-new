@@ -51,10 +51,13 @@ func _ready() -> void:
 	RoleplayManager.mission_updated.connect(_on_mission_updated)
 	RoleplayManager.police_task_spawned.connect(_on_police_task_spawned)
 	RoleplayManager.vehicle_purchase_spawn_requested.connect(_on_spawn_owned_vehicle)
+	RoleplayManager.vehicle_insurance_claim_spawn_requested.connect(_on_claim_insurance_spawn)
+	RoleplayManager.garkot_vehicle_spawn_requested.connect(_on_garkot_vehicle_spawn)
 	RoleplayManager.vehicle_lock_changed.connect(_on_vehicle_lock_changed)
 	RoleplayManager.admin_all_vehicles_lock_requested.connect(set_all_vehicles_locked)
 	RoleplayManager.duty_changed.connect(_on_duty_changed)
 	GameManager.session_changed.connect(_on_session_changed)
+	_bind_all_existing_vehicles()
 	_create_mission_beacon()
 	if not RoleplayManager.active_mission.is_empty():
 		var m_title := str(RoleplayManager.active_mission.get("title", "Misi"))
@@ -168,6 +171,10 @@ func _exit_tree() -> void:
 		RoleplayManager.police_task_spawned.disconnect(_on_police_task_spawned)
 	if RoleplayManager.vehicle_purchase_spawn_requested.is_connected(_on_spawn_owned_vehicle):
 		RoleplayManager.vehicle_purchase_spawn_requested.disconnect(_on_spawn_owned_vehicle)
+	if RoleplayManager.vehicle_insurance_claim_spawn_requested.is_connected(_on_claim_insurance_spawn):
+		RoleplayManager.vehicle_insurance_claim_spawn_requested.disconnect(_on_claim_insurance_spawn)
+	if RoleplayManager.garkot_vehicle_spawn_requested.is_connected(_on_garkot_vehicle_spawn):
+		RoleplayManager.garkot_vehicle_spawn_requested.disconnect(_on_garkot_vehicle_spawn)
 	if RoleplayManager.vehicle_lock_changed.is_connected(_on_vehicle_lock_changed):
 		RoleplayManager.vehicle_lock_changed.disconnect(_on_vehicle_lock_changed)
 	if RoleplayManager.admin_all_vehicles_lock_requested.is_connected(set_all_vehicles_locked):
@@ -370,7 +377,179 @@ func _on_spawn_owned_vehicle(v_type: int) -> void:
 		parent_node = get_parent()
 	parent_node.add_child(veh)
 	veh.set_locked(veh.is_locked)
+	_connect_vehicle_signals(veh)
 	_spawned_personal_vehicle = veh
+
+func _bind_all_existing_vehicles() -> void:
+	var parent_node: Node = get_parent().get_node_or_null("WorldVehicles")
+	if parent_node == null:
+		return
+	for child: Node in parent_node.get_children():
+		var v := child as NusantaraVehicle
+		if v != null:
+			_connect_vehicle_signals(v)
+
+func _connect_vehicle_signals(veh: NusantaraVehicle) -> void:
+	if veh == null or not is_instance_valid(veh):
+		return
+	if not veh.vehicle_destroyed.is_connected(_on_vehicle_destroyed):
+		veh.vehicle_destroyed.connect(_on_vehicle_destroyed)
+
+func _on_claim_insurance_spawn(v_type: int, depot_key: String) -> void:
+	var depot_info: Dictionary = NusantaraWorldRegions.INSURANCE_DEPOTS.get(depot_key, NusantaraWorldRegions.INSURANCE_DEPOTS["hutan"])
+	var spawn_pos: Vector3 = depot_info["spawn_pos"] as Vector3
+	var spawn_yaw: float = float(depot_info["spawn_yaw_deg"])
+	if _spawned_personal_vehicle != null and is_instance_valid(_spawned_personal_vehicle):
+		if _spawned_personal_vehicle.get_driver() == null:
+			_spawned_personal_vehicle.queue_free()
+			_spawned_personal_vehicle = null
+	var veh := VEHICLE_SCENE.instantiate() as NusantaraVehicle
+	veh.vehicle_type = v_type as NusantaraVehicleSpecs.VehicleType
+	veh.owner_id = GameManager.current_profile.account_id if GameManager.current_profile != null else ""
+	veh.plate_number = RoleplayManager.get_owned_vehicle_plate(v_type)
+	veh.is_locked = false
+	veh.position = spawn_pos
+	veh.rotation_degrees = Vector3(0.0, spawn_yaw, 0.0)
+	var parent_node: Node = get_parent().get_node_or_null("WorldVehicles")
+	if parent_node == null:
+		parent_node = get_parent()
+	parent_node.add_child(veh)
+	veh.repair_vehicle()
+	veh.refuel_full()
+	veh.set_locked(false)
+	_connect_vehicle_signals(veh)
+	_spawned_personal_vehicle = veh
+
+func try_store_vehicle_in_garkot(veh: NusantaraVehicle, garkot_key: String) -> Dictionary:
+	if veh == null or not is_instance_valid(veh):
+		return {"ok": false, "error": "Kendaraan tidak ditemukan."}
+	if veh.is_terminal_bus or veh.is_depot_sweeper:
+		return {"ok": false, "error": "Kendaraan kerja (Bus/Sweeper) tidak dapat disimpan di Garkot."}
+	var acc_id: String = GameManager.current_profile.account_id if GameManager.current_profile != null else ""
+	if not veh.is_owned_by(acc_id) and not GameManager.is_admin_session():
+		return {"ok": false, "error": "Hanya kendaraan pribadi milik Anda yang dapat disimpan di Garkot."}
+	var res := RoleplayManager.store_vehicle_in_garkot(int(veh.vehicle_type), garkot_key, veh.get_health(), veh.get_fuel())
+	if not bool(res.get("ok", false)):
+		return res
+	var exit_pos: Vector3 = veh.global_position + Vector3(2.2, 0.25, 0.0)
+	var exit_yaw: float = veh.global_rotation.y
+	var anchors: Dictionary = veh.get_entry_anchors()
+	if anchors.has("exit_pos"):
+		exit_pos = anchors["exit_pos"] as Vector3
+	if anchors.has("door_face_yaw"):
+		exit_yaw = float(anchors["door_face_yaw"]) + PI
+	if veh.get_driver() != null:
+		veh.force_release_driver()
+		if _player != null and is_instance_valid(_player) and _player.get_current_vehicle() == veh and _player.has_method("exit_from_vehicle"):
+			_player.exit_from_vehicle()
+		if _player != null and is_instance_valid(_player) and _player.has_method("abort_exit_and_teleport"):
+			_player.abort_exit_and_teleport(exit_pos, exit_yaw)
+	if _spawned_personal_vehicle == veh:
+		_spawned_personal_vehicle = null
+	if _active_veh_ref == veh:
+		_active_veh_ref = null
+	veh.queue_free()
+	return res
+
+func _on_garkot_vehicle_spawn(v_type: int, saved_hp: float, saved_fuel: float) -> void:
+	if _spawned_personal_vehicle != null and is_instance_valid(_spawned_personal_vehicle):
+		if _spawned_personal_vehicle.get_driver() == null:
+			_spawned_personal_vehicle.queue_free()
+			_spawned_personal_vehicle = null
+	var spawn_pos := Vector3(0.0, 0.55, 0.0)
+	var spawn_yaw := 0.0
+	if _player != null and is_instance_valid(_player):
+		var fwd := -_player.visual_root.global_transform.basis.z if _player.visual_root != null else -_player.global_transform.basis.z
+		fwd.y = 0.0
+		if fwd.length_squared() < 0.001:
+			fwd = Vector3(0.0, 0.0, -1.0)
+		else:
+			fwd = fwd.normalized()
+		spawn_pos = _player.global_position + fwd * 4.8 + Vector3(0.0, 0.55, 0.0)
+		spawn_yaw = atan2(fwd.x, fwd.z)
+		var w3d := _player.get_world_3d()
+		if w3d != null and w3d.direct_space_state != null:
+			var q := PhysicsRayQueryParameters3D.create(spawn_pos + Vector3(0.0, 3.0, 0.0), spawn_pos - Vector3(0.0, 6.0, 0.0))
+			q.exclude = [_player.get_rid()]
+			var hit := w3d.direct_space_state.intersect_ray(q)
+			if not hit.is_empty():
+				spawn_pos.y = (hit["position"] as Vector3).y + 0.55
+	var veh := VEHICLE_SCENE.instantiate() as NusantaraVehicle
+	veh.vehicle_type = v_type as NusantaraVehicleSpecs.VehicleType
+	veh.owner_id = GameManager.current_profile.account_id if GameManager.current_profile != null else ""
+	veh.plate_number = RoleplayManager.get_owned_vehicle_plate(v_type)
+	veh.is_locked = false
+	veh.position = spawn_pos
+	veh.rotation = Vector3(0.0, spawn_yaw, 0.0)
+	var parent_node: Node = get_parent().get_node_or_null("WorldVehicles")
+	if parent_node == null:
+		parent_node = get_parent()
+	parent_node.add_child(veh)
+	veh.set_health_and_fuel(saved_hp, saved_fuel)
+	veh.set_locked(false)
+	_connect_vehicle_signals(veh)
+	_spawned_personal_vehicle = veh
+
+func _on_vehicle_destroyed(veh: NusantaraVehicle, reason: String) -> void:
+	if veh == null or not is_instance_valid(veh):
+		return
+	var destroy_pos := veh.global_position
+	var was_driver := (veh.get_driver() != null)
+	if was_driver:
+		veh.force_release_driver()
+		if _player != null and is_instance_valid(_player) and _player.get_current_vehicle() == veh and _player.has_method("exit_from_vehicle"):
+			_player.exit_from_vehicle()
+		if reason == "masuk air" and _player != null and is_instance_valid(_player):
+			_player.global_position += Vector3(0.0, 1.35, 0.0)
+
+	if veh.is_terminal_bus:
+		if _job_bus_ref == veh:
+			_job_bus_ref = null
+			_bus_wait_started = false
+			_bus_countdown = NusantaraMapData.BUS_STOP_DURATION_SEC
+		if RoleplayManager.is_bus_job_active():
+			RoleplayManager.fail_bus_job("Bus %s! Misi dibatalkan & bus dikembalikan ke terminal." % reason)
+		veh.reset_to_home()
+		return
+
+	if veh.is_depot_sweeper:
+		if _job_sweeper_ref == veh:
+			_job_sweeper_ref = null
+		if RoleplayManager.is_sweeper_job_active():
+			RoleplayManager.fail_sweeper_job("Kendaraan Sweeper %s! Misi dibatalkan & unit dikembalikan ke depo." % reason)
+		veh.reset_to_home()
+		return
+
+	var acc_id: String = GameManager.current_profile.account_id if GameManager.current_profile != null else ""
+	if veh.is_owned_by(acc_id):
+		var res := RoleplayManager.send_vehicle_to_insurance(int(veh.vehicle_type), reason, destroy_pos)
+		var v_name := str(res.get("name", "Kendaraan"))
+		var v_plate := str(res.get("plate", ""))
+		var depot_name := str(res.get("depot_name", "Asuransi Kota Hutan"))
+		if _player != null and is_instance_valid(_player):
+			if bool(res.get("expired", false)):
+				_player.emit_signal(
+					"info_interact_triggered",
+					"ASURANSI HABIS (3/3)",
+					"%s [%s] %s!\n\nBatas klaim asuransi (3/3) kendaraan ini telah habis sehingga unit HANGUS PERMANEN.\nBeli ulang kendaraan baru di Dealer untuk mendapatkan 3 kuota klaim baru." % [v_name, v_plate, reason.to_upper()]
+				)
+			else:
+				var fee_txt := GameManager.format_rupiah(int(res.get("fee", 0)))
+				var used := int(res.get("used", 0))
+				_player.emit_signal(
+					"info_interact_triggered",
+					"KENDARAAN DI ASURANSI",
+					"%s [%s] %s!\n\nUnit telah diamankan di %s.\nBiaya Klaim: %s\nStatus Klaim: %d / %d (maks. 3 kali per kendaraan)\n\nDatangi kantor Asuransi Kota Hutan atau Kota Gurun untuk klaim & mengambil kendaraan." % [v_name, v_plate, reason.to_upper(), depot_name, fee_txt, used, RoleplayManager.MAX_INSURANCE_CLAIMS]
+				)
+		if _spawned_personal_vehicle == veh:
+			_spawned_personal_vehicle = null
+		veh.queue_free()
+		return
+
+	if veh._home_pos != Vector3.ZERO:
+		veh.reset_to_home()
+	else:
+		veh.queue_free()
 
 func _release_job_vehicle(veh_ref: NusantaraVehicle) -> void:
 	if veh_ref == null or not is_instance_valid(veh_ref):

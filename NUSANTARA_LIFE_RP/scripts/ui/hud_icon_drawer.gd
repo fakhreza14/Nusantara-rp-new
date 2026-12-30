@@ -390,3 +390,18 @@ static func _draw_shape(canvas: CanvasItem, kind: String, c: Vector2, s: float, 
 				c + Vector2(s*0.28, s*0.22),
 				c + Vector2(s*0.20, s*0.28),
 			]), col, w * 0.9, true)
+
+		"horn":
+			# Corong klakson + gelombang suara
+			var bell := PackedVector2Array([
+				c + Vector2(-s*0.34, -s*0.10),
+				c + Vector2(-s*0.14, -s*0.10),
+				c + Vector2(s*0.12, -s*0.28),
+				c + Vector2(s*0.12, s*0.28),
+				c + Vector2(-s*0.14, s*0.10),
+				c + Vector2(-s*0.34, s*0.10),
+			])
+			canvas.draw_colored_polygon(bell, col)
+			canvas.draw_arc(c + Vector2(s*0.10, 0.0), s*0.16, -0.78, 0.78, 12, col, w * 0.95, true)
+			canvas.draw_arc(c + Vector2(s*0.10, 0.0), s*0.29, -0.72, 0.72, 14, col, w * 0.85, true)
+

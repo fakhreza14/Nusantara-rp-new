@@ -92,8 +92,9 @@ void sky() {
 		float sun_halo = pow(sun_dot, 9.0) * 0.34 + pow(sun_dot, 64.0) * 0.56;
 		float sun_disc = smoothstep(0.9986, 0.9994, sun_dot);
 		vec3 sun_tint = mix(vec3(1.0, 0.92, 0.78), vec3(1.0, 0.54, 0.22), golden_blend);
+		float mie_band = horizon_curve * pow(sun_dot, 3.0) * (0.20 + 0.34 * golden_blend);
 		float sun_vis = (1.0 - night_blend) * (1.0 - overcast_blend * 0.82);
-		col += (sun_tint * sun_halo + vec3(1.55, 1.38, 1.12) * sun_disc) * sun_vis;
+		col += (sun_tint * (sun_halo + mie_band) + vec3(1.55, 1.38, 1.12) * sun_disc) * sun_vis;
 	}
 
 	// Awan Kumulus Tropis Berlapis + Rim Pencahayaan & Kilat Petir
@@ -120,6 +121,12 @@ void sky() {
 
 		float shade = smoothstep(0.32, 0.84, n2);
 		vec3 cloud_col = mix(cloud_shadow, cloud_lit, shade);
+
+		if (LIGHT0_ENABLED) {
+			float sun_rim = pow(max(dot(dir, normalize(LIGHT0_DIRECTION)), 0.0), 8.0) * (1.0 - smoothstep(0.30, 0.82, density));
+			vec3 rim_tint = mix(vec3(1.0, 0.95, 0.86), vec3(1.0, 0.62, 0.30), golden_blend);
+			cloud_col += rim_tint * sun_rim * 0.45 * (1.0 - night_blend) * (1.0 - overcast_blend * 0.75);
+		}
 
 		// Kilat petir menerangi bagian dalam awan badai
 		if (lightning_flash > 0.01) {

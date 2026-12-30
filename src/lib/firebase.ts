@@ -8,14 +8,35 @@ import {
 } from 'firebase/auth';
 import {
   getFirestore,
+  initializeFirestore,
   doc,
   getDocFromServer,
+  type Firestore,
 } from 'firebase/firestore';
 import firebaseConfig from '../../firebase-applet-config.json';
 
 const app = getApps().length ? getApp() : initializeApp(firebaseConfig);
 export const auth = getAuth(app);
-export const db = getFirestore(app, firebaseConfig.firestoreDatabaseId);
+
+function initDb(): Firestore {
+  const databaseId = firebaseConfig.firestoreDatabaseId;
+  if (typeof window === 'undefined') {
+    return getFirestore(app, databaseId);
+  }
+  try {
+    return initializeFirestore(
+      app,
+      {
+        experimentalForceLongPolling: true,
+      },
+      databaseId,
+    );
+  } catch {
+    return getFirestore(app, databaseId);
+  }
+}
+
+export const db = initDb();
 export const googleAuthProvider = new GoogleAuthProvider();
 
 export const signInWithGoogle = () => signInWithPopup(auth, googleAuthProvider);
@@ -74,21 +95,45 @@ export function handleFirestoreError(
 }
 
 export async function testConnection(): Promise<boolean> {
-  try {
-    await getDocFromServer(doc(db, 'test', 'connection'));
-    return true;
-  } catch (error) {
-    if (
-      error instanceof Error &&
-      error.message.includes('the client is offline')
-    ) {
+  if (
+    !firebaseConfig.projectId ||
+    !firebaseConfig.apiKey ||
+    !firebaseConfig.firestoreDatabaseId
+  ) {
+    console.error('Please check your Firebase configuration.');
+    return false;
+  }
+
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      await getDocFromServer(doc(db, 'test', 'connection'));
+      return true;
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      const code =
+        typeof error === 'object' && error !== null && 'code' in error
+          ? String((error as { code?: unknown }).code)
+          : '';
+      const isOffline =
+        message.includes('the client is offline') || code === 'unavailable';
+      if (!isOffline) {
+        // Permission denied on /test/connection is expected under default-deny rules
+        // and confirms live reachability to Firestore servers.
+        return true;
+      }
+      if (attempt === 0) {
+        await new Promise((resolve) => setTimeout(resolve, 1500));
+        continue;
+      }
+      if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+        console.warn('Firestore backend unreachable while device is offline.');
+        return false;
+      }
       console.error('Please check your Firebase configuration.');
       return false;
     }
-    // Permission denied on /test/connection is expected under default-deny rules
-    // and confirms live reachability to Firestore servers.
-    return true;
   }
+  return false;
 }
 
 export function getAuthDisplayName(user: User): string {

@@ -26,6 +26,7 @@ extends CanvasLayer
 @onready var district_time_lbl: Label = $TopBar/HBox/DistrictTimeLabel
 @onready var cash_lbl: Label = $TopBar/HBox/CashLabel
 @onready var fps_lbl: Label = $TopBar/HBox/FpsLabel
+@onready var ping_lbl: Label = $TopBar/HBox/PingLabel
 @onready var btn_mic: NusantaraTouchPadButton = $TouchLayer/BtnMicPTT
 @onready var btn_chat: Button = $TopBar/HBox/BtnChat
 @onready var btn_inventory: Button = $TopBar/HBox/BtnInventory
@@ -34,12 +35,14 @@ extends CanvasLayer
 
 @onready var minimap_box: PanelContainer = $MinimapBox
 @onready var minimap: NusantaraMinimap = $MinimapBox/Margin/VBox/MinimapControl
-@onready var health_bar: ProgressBar = $MinimapBox/Margin/VBox/HpRow/HealthBar
-@onready var armor_bar: ProgressBar = $MinimapBox/Margin/VBox/ArmorRow/ArmorBar
-@onready var hunger_bar: ProgressBar = $MinimapBox/Margin/VBox/HungerRow/HungerBar
-@onready var thirst_bar: ProgressBar = $MinimapBox/Margin/VBox/ThirstRow/ThirstBar
-@onready var oxygen_row: HBoxContainer = $MinimapBox/Margin/VBox/OxygenRow
-@onready var o2_bar: ProgressBar = $MinimapBox/Margin/VBox/OxygenRow/O2Bar
+@onready var status_rings_bar: HBoxContainer = $StatusRingsBar
+@onready var ring_health: NusantaraStatusRing = $StatusRingsBar/RingHealth
+@onready var ring_armor: NusantaraStatusRing = $StatusRingsBar/RingArmor
+@onready var ring_hunger: NusantaraStatusRing = $StatusRingsBar/RingHunger
+@onready var ring_thirst: NusantaraStatusRing = $StatusRingsBar/RingThirst
+@onready var ring_oxygen: NusantaraStatusRing = $StatusRingsBar/RingOxygen
+@onready var ring_radio: NusantaraStatusRing = $StatusRingsBar/RingRadio
+@onready var ring_mic: NusantaraStatusRing = $StatusRingsBar/RingMic
 @onready var clock_badge: PanelContainer = $ClockBadge
 @onready var clock_time_lbl: Label = $ClockBadge/VBox/TopRow/ClockTimeLabel
 @onready var clock_phase_lbl: Label = $ClockBadge/VBox/TopRow/ClockPhaseLabel
@@ -92,6 +95,7 @@ var _gps_label: String = ""
 var _gps_poi_id: String = ""
 var _last_clock_stage: String = ""
 var _last_fps_shown: int = -1
+var _last_ping_shown: int = -2
 var _last_mission_dist: int = -1
 var _last_mission_shown_title: String = ""
 var _last_clock_sec: int = -1
@@ -201,6 +205,7 @@ func _ready() -> void:
 	_bind_world_nodes()
 	_connect_controls()
 	_refresh_profile_bar()
+	_refresh_ping_label()
 	_close_overlays()
 	_trigger_screen_spawn_fade(0.75, 1.15)
 	GameManager.android_back_pressed.connect(_on_android_back)
@@ -292,8 +297,10 @@ func _apply_styles() -> void:
 
 	btn_interact.visible = false
 	water_controls.visible = false
-	oxygen_row.visible = false
+	ring_oxygen.visible = false
 	item_toast.visible = false
+	if btn_mic != null:
+		btn_mic.visible = false
 	_build_voice_chat_row()
 	_refresh_mic_button(VoiceChatManager.mic_enabled, VoiceChatManager.is_speaking)
 	_refresh_voice_range_ui()
@@ -377,6 +384,16 @@ func _connect_controls() -> void:
 	btn_mic.hold_changed.connect(func(is_held: bool) -> void:
 		VoiceChatManager.set_mic_enabled(is_held)
 	)
+	if ring_mic != null:
+		ring_mic.ring_hold_changed.connect(func(is_held: bool) -> void:
+			VoiceChatManager.set_mic_enabled(is_held)
+		)
+	if ring_radio != null:
+		ring_radio.ring_pressed.connect(func() -> void:
+			AudioManager.play_ui_click()
+			var next_mode: int = VoiceChatManager.RangeMode.NORMAL if VoiceChatManager.range_mode == VoiceChatManager.RangeMode.RADIO else VoiceChatManager.RangeMode.RADIO
+			VoiceChatManager.set_range_mode(next_mode)
+		)
 	VoiceChatManager.mic_state_changed.connect(_on_voice_mic_state_changed)
 	VoiceChatManager.mic_level_changed.connect(_on_voice_mic_level_changed)
 	VoiceChatManager.voice_range_changed.connect(_on_voice_range_changed)
@@ -589,21 +606,29 @@ func _on_voice_mic_state_changed(is_enabled: bool, is_speaking: bool) -> void:
 	_refresh_mic_button(is_enabled, is_speaking)
 
 func _on_voice_mic_level_changed(level: float) -> void:
+	var pct := clampf(level * 100.0, 0.0, 100.0)
 	if _voice_level_bar != null:
-		_voice_level_bar.value = clampf(level * 100.0, 0.0, 100.0)
+		_voice_level_bar.value = pct
+	if ring_mic != null and VoiceChatManager.mic_enabled:
+		ring_mic.value = maxf(24.0, pct)
 
 func _on_voice_range_changed(_range_mode: int, _label: String) -> void:
 	_refresh_voice_range_ui()
 
 func _refresh_voice_range_ui() -> void:
 	var mode := VoiceChatManager.range_mode
+	var is_radio := (mode == VoiceChatManager.RangeMode.RADIO)
 	if btn_mic != null:
 		var dots := 2
 		if mode == VoiceChatManager.RangeMode.WHISPER:
 			dots = 1
-		elif mode == VoiceChatManager.RangeMode.SHOUT or mode == VoiceChatManager.RangeMode.RADIO:
+		elif mode == VoiceChatManager.RangeMode.SHOUT or is_radio:
 			dots = 3
 		btn_mic.set_range_dots(dots)
+	if ring_radio != null:
+		ring_radio.active_state = is_radio
+		ring_radio.accent_color = Color(0.09, 0.88, 0.56, 1.0) if is_radio else Color(0.84, 0.32, 0.92, 1.0)
+		ring_radio.value = 100.0 if is_radio else 0.0
 	if _voice_range_btn == null:
 		return
 	var lbl := VoiceChatManager.get_range_label()
@@ -616,6 +641,18 @@ func _refresh_voice_range_ui() -> void:
 func _refresh_mic_button(is_enabled: bool, is_speaking: bool) -> void:
 	if btn_mic != null:
 		btn_mic.set_icon_active(is_enabled, is_speaking)
+	if ring_mic != null:
+		ring_mic.active_state = is_enabled
+		ring_mic.speaking_state = is_speaking
+		if not is_enabled:
+			ring_mic.accent_color = Color(0.96, 0.98, 1.0, 1.0)
+			ring_mic.value = 0.0
+		elif is_speaking:
+			ring_mic.accent_color = Color(0.14, 0.92, 0.58, 1.0)
+			ring_mic.value = maxf(ring_mic.value, 65.0)
+		else:
+			ring_mic.accent_color = Color(0.96, 0.98, 1.0, 1.0)
+			ring_mic.value = 100.0
 	if not is_enabled:
 		if _voice_status_lbl != null:
 			_voice_status_lbl.text = "VOICE: TAHAN"
@@ -1010,6 +1047,7 @@ func _process(delta: float) -> void:
 		if cur_fps != _last_fps_shown:
 			_last_fps_shown = cur_fps
 			fps_lbl.text = "%d FPS" % cur_fps
+	_refresh_ping_label()
 
 	if _player != null:
 		var in_veh := (_active_vehicle != null and is_instance_valid(_active_vehicle))
@@ -1106,26 +1144,45 @@ func _refresh_profile_bar() -> void:
 		_clothing_shop_modal._refresh_all()
 	_refresh_doc_hud_buttons()
 
+func _refresh_ping_label() -> void:
+	if ping_lbl == null:
+		return
+	var ping_ms: int = NetworkManager.get_ping_ms() if NetworkManager.has_method("get_ping_ms") else NetworkManager.last_ping_ms
+	if ping_ms == _last_ping_shown:
+		return
+	_last_ping_shown = ping_ms
+	if ping_ms <= 0:
+		ping_lbl.text = "-- ms"
+		ping_lbl.add_theme_color_override("font_color", Color(0.64, 0.70, 0.80, 1.0))
+	else:
+		ping_lbl.text = "%d ms" % ping_ms
+		var col := Color(0.14, 0.86, 0.52, 1.0) if ping_ms <= 80 else (Color(0.98, 0.72, 0.16, 1.0) if ping_ms <= 160 else Color(0.96, 0.34, 0.34, 1.0))
+		ping_lbl.add_theme_color_override("font_color", col)
+
 func _on_player_state_changed(state_name: String) -> void:
 	state_lbl.text = "Status: " + str(STATE_ID.get(state_name, state_name))
 	HudIconDrawer.style_glass_button(btn_crouch, true, Color(0.24, 0.72, 1.0, 1.0), state_name == "CROUCH")
 
 func _on_vitals_changed(hp_val: float, armor_val: float, o2_val: float, in_w: bool) -> void:
-	health_bar.value = hp_val
-	armor_bar.value = armor_val
-	o2_bar.value = o2_val
-	oxygen_row.visible = in_w
+	if ring_health != null:
+		ring_health.value = hp_val
+	if ring_armor != null:
+		ring_armor.value = armor_val
+	if ring_oxygen != null:
+		ring_oxygen.value = o2_val
+		ring_oxygen.visible = in_w
 
 func _on_needs_changed(hunger_val: float, thirst_val: float) -> void:
-	if hunger_bar != null:
-		hunger_bar.value = hunger_val
-	if thirst_bar != null:
-		thirst_bar.value = thirst_val
+	if ring_hunger != null:
+		ring_hunger.value = hunger_val
+	if ring_thirst != null:
+		ring_thirst.value = thirst_val
 
 func _on_water_state_changed(in_water: bool, _is_diving: bool, oxygen_pct: float) -> void:
 	water_controls.visible = in_water
-	oxygen_row.visible = in_water
-	o2_bar.value = oxygen_pct
+	if ring_oxygen != null:
+		ring_oxygen.visible = in_water
+		ring_oxygen.value = oxygen_pct
 
 func _on_mission_updated(active: bool, title: String, target_pos: Vector3, _reward: int) -> void:
 	_mission_active = active
@@ -1306,6 +1363,9 @@ func _on_vehicle_entered(veh: NusantaraVehicle) -> void:
 	quick_inv_badge.visible = false
 	driving_hud.visible = true
 	driving_hud.bind_vehicle(veh)
+	if status_rings_bar != null:
+		status_rings_bar.offset_top = -302.0
+		status_rings_bar.offset_bottom = -236.0
 	state_lbl.text = "Mengemudi: " + veh.get_display_name()
 
 func _on_exit_vehicle_requested() -> void:
@@ -1321,6 +1381,9 @@ func _on_vehicle_exited() -> void:
 	driving_hud.visible = false
 	touch_layer.visible = true
 	quick_inv_badge.visible = false
+	if status_rings_bar != null:
+		status_rings_bar.offset_top = -90.0
+		status_rings_bar.offset_bottom = -24.0
 
 func _open_pause() -> void:
 	_reset_sprint_hold()
@@ -1364,6 +1427,8 @@ func _set_shop_hud_hidden(hidden: bool) -> void:
 	top_bar.visible = not hidden
 	minimap_box.visible = not hidden
 	clock_badge.visible = not hidden
+	if status_rings_bar != null:
+		status_rings_bar.visible = not hidden
 	touch_layer.visible = (not hidden) and (not in_veh)
 	if _hud_doc_row != null:
 		_hud_doc_row.visible = (not hidden) and RoleplayManager.has_sim()

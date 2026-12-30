@@ -8,6 +8,7 @@ extends Control
 
 @onready var brand_pill: PanelContainer = $TopBar/TopHBox/BrandPill
 @onready var fps_label: Label = $TopBar/TopHBox/FpsLabel
+@onready var ping_label: Label = get_node_or_null("TopBar/TopHBox/PingLabel") as Label
 @onready var slot_count_pill: PanelContainer = $TopBar/TopHBox/SlotCountPill
 @onready var slot_count_lbl: Label = $TopBar/TopHBox/SlotCountPill/SlotCountHBox/SlotCountLabel
 @onready var camera_pill: PanelContainer = $TopBar/TopHBox/CameraPill
@@ -90,6 +91,7 @@ var _cam_preset_idx: int = 0
 var _drift_time: float = 0.0
 var _current_bg_offset: Vector2 = Vector2(30.0, 8.0)
 var _last_fps_shown: int = -1
+var _last_ping_shown: int = -2
 var _last_slot_tap_idx: int = -1
 var _last_slot_tap_msec: int = 0
 
@@ -308,6 +310,22 @@ func _process(delta: float) -> void:
 		if fps != _last_fps_shown:
 			_last_fps_shown = fps
 			fps_label.text = "%d FPS" % fps
+	_refresh_ping_label()
+
+func _refresh_ping_label() -> void:
+	if ping_label == null:
+		return
+	var ping_ms: int = NetworkManager.get_ping_ms() if NetworkManager.has_method("get_ping_ms") else NetworkManager.last_ping_ms
+	if ping_ms == _last_ping_shown:
+		return
+	_last_ping_shown = ping_ms
+	if ping_ms <= 0:
+		ping_label.text = "-- ms"
+		ping_label.add_theme_color_override("font_color", Color(0.64, 0.70, 0.80, 0.92))
+	else:
+		ping_label.text = "%d ms" % ping_ms
+		var col := Color(0.09, 0.91, 0.62, 0.95) if ping_ms <= 80 else (Color(0.98, 0.72, 0.16, 0.95) if ping_ms <= 160 else Color(0.96, 0.34, 0.34, 0.95))
+		ping_label.add_theme_color_override("font_color", col)
 
 func _refresh_asset_tab_styles() -> void:
 	var prop_active := (_active_asset_tab == "properties")

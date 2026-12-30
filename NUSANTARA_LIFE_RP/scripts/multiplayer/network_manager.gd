@@ -17,6 +17,7 @@ signal shared_document_received(doc_kind: String, doc_data: Dictionary, visibili
 signal voice_packet_received(sender_id: int, mulaw_data: PackedByteArray, range_mode: int, sender_pos: Vector3)
 signal medical_distress_received(sender_id: int, sender_name: String, pos: Vector3, reason: String)
 signal medical_revive_received(healer_name: String)
+signal ping_updated(ping_ms: int, source: String)
 
 enum ConnectionPhase {
 	CHECKING_INITIAL,
@@ -43,6 +44,7 @@ const CONFIRM_FAIL_DELAY_SEC := 1.0
 const RETRY_BASE_DELAY_SEC := 2.0
 const RETRY_MAX_DELAY_SEC := 3.5
 const RECOVERED_FLASH_SEC := 1.05
+const SERVER_PING_INTERVAL_SEC := 2.0
 
 var peer: ENetMultiplayerPeer = null
 var remote_players: Dictionary = {} # peer_id -> profile_dict
@@ -53,6 +55,8 @@ var connection_phase: int = ConnectionPhase.CHECKING_INITIAL
 var reconnect_attempt: int = 0
 var next_retry_in: float = 0.0
 var last_ping_ms: int = -1
+var server_ping_ms: int = -1
+var ping_source: String = "internet"
 var offline_elapsed_sec: float = 0.0
 
 var _is_headless: bool = false
@@ -75,6 +79,7 @@ var _enet_disconnecting_intentionally: bool = false
 var _enet_reconnect_pending: bool = false
 var _enet_retry_timer: float = 0.0
 var _last_ui_emit_sec: float = -1.0
+var _server_ping_timer: float = 0.0
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
@@ -119,6 +124,44 @@ func is_blocking_reconnect() -> bool:
 
 func get_connection_status_text() -> String:
 	return status_message
+
+func get_ping_ms() -> int:
+	if is_online():
+		if not multiplayer.is_server() and server_ping_ms > 0:
+			return server_ping_ms
+		if multiplayer.is_server():
+			return last_ping_ms if last_ping_ms > 0 else 1
+	return last_ping_ms
+
+func get_ping_label_text() -> String:
+	var p := get_ping_ms()
+	if p <= 0:
+		return "-- ms"
+	return "%d ms" % p
+
+func get_ping_color() -> Color:
+	var p := get_ping_ms()
+	if p <= 0:
+		return Color(0.64, 0.70, 0.80, 1.0)
+	if p <= 80:
+		return Color(0.14, 0.86, 0.52, 1.0)
+	if p <= 160:
+		return Color(0.98, 0.72, 0.16, 1.0)
+	return Color(0.96, 0.34, 0.34, 1.0)
+
+func _emit_ping_updated() -> void:
+	if is_online() and not multiplayer.is_server() and server_ping_ms > 0:
+		ping_source = "server"
+	elif is_online() and multiplayer.is_server():
+		ping_source = "host"
+	else:
+		ping_source = "internet"
+	emit_signal("ping_updated", get_ping_ms(), ping_source)
+
+func _send_server_ping() -> void:
+	if not is_online() or multiplayer.is_server():
+		return
+	rpc_ping.rpc_id(1, Time.get_ticks_msec())
 
 func retry_reconnect_now() -> void:
 	if _is_headless:
@@ -189,6 +232,7 @@ func _on_probe_completed(result: int, response_code: int, _headers: PackedString
 	var ok := (result == HTTPRequest.RESULT_SUCCESS and response_code >= 200 and response_code < 400)
 	if ok:
 		last_ping_ms = rtt
+		_emit_ping_updated()
 		_handle_probe_success()
 	else:
 		_handle_probe_failure("http_%d_%d" % [result, response_code])
@@ -261,6 +305,12 @@ func _save_safety_checkpoint() -> void:
 func _process(delta: float) -> void:
 	if _is_headless:
 		return
+
+	if is_online() and not multiplayer.is_server():
+		_server_ping_timer -= delta
+		if _server_ping_timer <= 0.0:
+			_server_ping_timer = SERVER_PING_INTERVAL_SEC
+			_send_server_ping()
 
 	if _probe_in_flight:
 		_probe_watchdog_timer += delta
@@ -390,10 +440,14 @@ func _close_peer_only() -> void:
 	for pid in remote_players.keys():
 		emit_signal("peer_removed", int(pid))
 	remote_players.clear()
+	server_ping_ms = -1
+	_server_ping_timer = 0.0
+	ping_source = "internet"
 	if peer != null:
 		peer.close()
 		peer = null
 	multiplayer.multiplayer_peer = null
+	_emit_ping_updated()
 
 func disconnect_session(intentional: bool = true) -> void:
 	if intentional:
@@ -462,6 +516,8 @@ func _on_connected_to_server() -> void:
 		_recovered_timer = RECOVERED_FLASH_SEC
 	emit_signal("connection_state_changed", true, status_message)
 	_emit_reconnect_ui(true)
+	_server_ping_timer = SERVER_PING_INTERVAL_SEC
+	_send_server_ping()
 	rpc_register_player.rpc_id(1, _build_local_profile_dict())
 
 func _on_connection_failed() -> void:
@@ -754,3 +810,18 @@ func rpc_send_medical_revive(target_peer_id: int) -> void:
 @rpc("authority", "call_remote", "reliable")
 func rpc_receive_medical_revive(healer_name: String) -> void:
 	emit_signal("medical_revive_received", healer_name)
+
+@rpc("any_peer", "call_remote", "unreliable")
+func rpc_ping(client_msec: int) -> void:
+	if not multiplayer.is_server():
+		return
+	var sender_id := multiplayer.get_remote_sender_id()
+	if sender_id <= 1:
+		return
+	rpc_pong.rpc_id(sender_id, client_msec)
+
+@rpc("authority", "call_remote", "unreliable")
+func rpc_pong(client_msec: int) -> void:
+	var rtt := maxi(1, Time.get_ticks_msec() - client_msec)
+	server_ping_ms = rtt
+	_emit_ping_updated()

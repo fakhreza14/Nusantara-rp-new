@@ -7,6 +7,7 @@ extends Node
 ## - Memutar suara pemain lain secara 3D spatial mengikuti posisi karakter mereka di dunia.
 
 signal mic_state_changed(is_enabled: bool, is_speaking: bool)
+signal talk_channel_changed(channel: int, is_enabled: bool, is_speaking: bool)
 signal mic_level_changed(level: float)
 signal voice_range_changed(range_mode: int, label: String)
 signal peer_speaking_changed(peer_id: int, is_speaking: bool)
@@ -17,6 +18,12 @@ enum RangeMode {
 	WHISPER = 1,
 	SHOUT = 2,
 	RADIO = 3,
+}
+
+enum TalkChannel {
+	NONE = 0,
+	MIC = 1,
+	RADIO = 2,
 }
 
 const RECORD_BUS_NAME := "VoiceRecord"
@@ -34,8 +41,11 @@ var mic_enabled: bool = false
 var is_speaking: bool = false
 var mic_level: float = 0.0
 var range_mode: int = RangeMode.NORMAL
+var active_channel: int = TalkChannel.NONE
 var voice_volume: float = 1.0
 
+var _mic_held: bool = false
+var _radio_held: bool = false
 var _is_headless: bool = false
 var _capture_ready: bool = false
 var _record_bus_idx: int = -1
@@ -88,31 +98,65 @@ func get_range_distance(mode: int = -1) -> float:
 	var m := range_mode if mode < 0 else clampi(mode, 0, RANGE_DISTANCES.size() - 1)
 	return RANGE_DISTANCES[m]
 
+func has_radio() -> bool:
+	return InventoryManager != null and InventoryManager.get_item_qty("radio") > 0
+
 func cycle_range_mode() -> int:
-	set_range_mode((range_mode + 1) % RANGE_NAMES.size())
+	# Jarak bicara khusus untuk mic proximity (NORMAL / BISIK / TERIAK); Radio terpisah lewat item HT
+	var next_mode := (range_mode + 1) % 3
+	set_range_mode(next_mode)
 	return range_mode
 
 func set_range_mode(mode: int) -> void:
-	range_mode = clampi(mode, 0, RANGE_NAMES.size() - 1)
+	range_mode = clampi(mode, 0, 2)
 	var lbl := get_range_label(range_mode)
 	var dist := get_range_distance(range_mode)
 	emit_signal("voice_range_changed", range_mode, lbl)
-	if dist <= 0.0:
-		emit_signal("voice_feedback", "Voice Mode: %s (Global)" % lbl)
-	else:
-		emit_signal("voice_feedback", "Voice Mode: %s (%dm)" % [lbl, int(dist)])
+	emit_signal("voice_feedback", "Jarak Bicara: %s (%dm)" % [lbl, int(dist)])
 
 func set_voice_volume(linear_val: float) -> void:
 	voice_volume = clampf(linear_val, 0.0, 1.5)
 
 func toggle_mic() -> bool:
-	set_mic_enabled(not mic_enabled)
+	set_mic_held(not _mic_held)
 	return mic_enabled
 
+func set_mic_held(held: bool) -> void:
+	_mic_held = held
+	_apply_talk_channels()
+
+func set_radio_held(held: bool) -> void:
+	if held and not has_radio():
+		_radio_held = false
+		_apply_talk_channels()
+		emit_signal("voice_feedback", "Beli Radio Komunikasi (HT) di Toko Market dulu!")
+		return
+	_radio_held = held
+	_apply_talk_channels()
+
 func set_mic_enabled(enabled: bool) -> void:
+	if not enabled:
+		_mic_held = false
+		_radio_held = false
+		_apply_talk_channels()
+	else:
+		_mic_held = true
+		_apply_talk_channels()
+
+func _apply_talk_channels() -> void:
 	if _is_headless:
 		return
-	if not enabled:
+	if _radio_held and not has_radio():
+		_radio_held = false
+	var desired_channel := TalkChannel.NONE
+	if _radio_held:
+		desired_channel = TalkChannel.RADIO
+	elif _mic_held:
+		desired_channel = TalkChannel.MIC
+
+	var want_enable := (desired_channel != TalkChannel.NONE)
+	if not want_enable:
+		active_channel = TalkChannel.NONE
 		mic_enabled = false
 		_waiting_android_perm = false
 		_perm_wait_timer = 0.0
@@ -126,6 +170,7 @@ func set_mic_enabled(enabled: bool) -> void:
 			_capture_effect.clear_buffer()
 		_last_reported_speaking = false
 		emit_signal("mic_state_changed", false, false)
+		emit_signal("talk_channel_changed", active_channel, false, false)
 		emit_signal("mic_level_changed", 0.0)
 		return
 
@@ -135,20 +180,26 @@ func set_mic_enabled(enabled: bool) -> void:
 		OS.request_permissions()
 		emit_signal("voice_feedback", "Izinkan akses Mikrofon di HP untuk mengobrol.")
 		emit_signal("mic_state_changed", false, false)
+		emit_signal("talk_channel_changed", TalkChannel.NONE, false, false)
 		return
 
 	if not _ensure_capture_pipeline():
 		emit_signal("voice_feedback", "Mikrofon tidak tersedia di perangkat ini.")
 		emit_signal("mic_state_changed", false, false)
+		emit_signal("talk_channel_changed", TalkChannel.NONE, false, false)
 		return
 
+	active_channel = desired_channel
+	var was_enabled := mic_enabled
 	mic_enabled = true
 	_waiting_android_perm = false
-	_capture_effect.clear_buffer()
-	_pending_mulaw.clear()
+	if not was_enabled:
+		_capture_effect.clear_buffer()
+		_pending_mulaw.clear()
 	if not _mic_player.playing:
 		_mic_player.play()
-	emit_signal("mic_state_changed", true, false)
+	emit_signal("mic_state_changed", true, is_speaking)
+	emit_signal("talk_channel_changed", active_channel, true, is_speaking)
 
 func is_peer_speaking(peer_id: int) -> bool:
 	if not _peer_streams.has(peer_id):
@@ -205,7 +256,7 @@ func _process(delta: float) -> void:
 		_perm_wait_timer -= delta
 		if _has_record_permission():
 			_waiting_android_perm = false
-			set_mic_enabled(true)
+			_apply_talk_channels()
 		elif _perm_wait_timer <= 0.0:
 			_waiting_android_perm = false
 			emit_signal("voice_feedback", "Izin mikrofon ditolak. Aktifkan di Pengaturan HP.")
@@ -253,11 +304,12 @@ func _process_mic_capture(delta: float) -> void:
 			var sender_pos := Vector3.ZERO
 			if _local_player_ref != null and is_instance_valid(_local_player_ref):
 				sender_pos = _local_player_ref.global_position
+			var tx_mode: int = RangeMode.RADIO if active_channel == TalkChannel.RADIO else range_mode
 			while _pending_mulaw.size() >= CHUNK_SAMPLES:
 				var pkt := _pending_mulaw.slice(0, CHUNK_SAMPLES)
 				_pending_mulaw = _pending_mulaw.slice(CHUNK_SAMPLES)
 				if NetworkManager.is_online():
-					NetworkManager.send_voice_packet(pkt, range_mode, sender_pos)
+					NetworkManager.send_voice_packet(pkt, tx_mode, sender_pos)
 		else:
 			# Jangan kirim hening; jaga sedikit sisa buffer agar awal kata tidak terpotong
 			if _pending_mulaw.size() > CHUNK_SAMPLES:
@@ -271,6 +323,7 @@ func _process_mic_capture(delta: float) -> void:
 	if is_speaking != _last_reported_speaking:
 		_last_reported_speaking = is_speaking
 		emit_signal("mic_state_changed", mic_enabled, is_speaking)
+		emit_signal("talk_channel_changed", active_channel, mic_enabled, is_speaking)
 
 	_level_emit_timer += delta
 	if _level_emit_timer >= 0.06:
@@ -282,11 +335,30 @@ func _on_voice_packet_received(sender_id: int, mulaw_data: PackedByteArray, pkt_
 		return
 	if voice_volume <= 0.01 or AudioManager.master_volume <= 0.01:
 		return
-	var is_radio := (pkt_range_mode == RangeMode.RADIO)
-	var max_dist := get_range_distance(pkt_range_mode)
-	if not is_radio and _local_player_ref != null and is_instance_valid(_local_player_ref):
-		if _local_player_ref.global_position.distance_to(sender_pos) > max_dist * 1.15:
+	var is_radio_tx := (pkt_range_mode == RangeMode.RADIO)
+	var prox_dist := get_range_distance(RangeMode.NORMAL) if is_radio_tx else get_range_distance(pkt_range_mode)
+	var listener_dist := 0.0
+	var has_pos := (_local_player_ref != null and is_instance_valid(_local_player_ref))
+	if has_pos:
+		listener_dist = _local_player_ref.global_position.distance_to(sender_pos)
+	var in_prox_range := (not has_pos) or (listener_dist <= prox_dist * 1.15)
+	var use_radio_playback := false
+	var max_dist := prox_dist
+
+	if is_radio_tx:
+		# Pengirim memakai Radio HT: karakter terdekat tetap mendengar 3D proximity meski tanpa radio,
+		# sedangkan pemain jauh hanya mendengar bila juga memiliki item Radio Komunikasi (HT).
+		if in_prox_range:
+			use_radio_playback = false
+		elif has_radio():
+			use_radio_playback = true
+		else:
 			return
+	else:
+		# Pengirim memakai Mic proximity biasa: hanya pendengar dalam radius jarak bicara yang mendengar.
+		if not in_prox_range:
+			return
+		use_radio_playback = false
 
 	var entry := _ensure_peer_stream(sender_id)
 	if entry.is_empty():
@@ -298,7 +370,7 @@ func _on_voice_packet_received(sender_id: int, mulaw_data: PackedByteArray, pkt_
 		emit_signal("peer_speaking_changed", sender_id, true)
 
 	var use_pb: AudioStreamGeneratorPlayback = null
-	if is_radio:
+	if use_radio_playback:
 		var pr := entry["player_radio"] as AudioStreamPlayer
 		if pr != null:
 			pr.volume_db = linear_to_db(clampf(voice_volume * AudioManager.master_volume, 0.01, 1.5))

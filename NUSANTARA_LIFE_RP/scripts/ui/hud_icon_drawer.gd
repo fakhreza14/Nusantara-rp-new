@@ -200,6 +200,16 @@ static func _draw_shape(canvas: CanvasItem, kind: String, c: Vector2, s: float, 
 			canvas.draw_line(c + Vector2(0, s*0.22), c + Vector2(0, s*0.38), col, w * 1.05, true)
 			canvas.draw_line(c + Vector2(-s*0.18, s*0.38), c + Vector2(s*0.18, s*0.38), col, w * 1.1, true)
 
+		"radio":
+			# Pemancar radio / HT + gelombang kiri & kanan
+			canvas.draw_circle(c + Vector2(0.0, -s*0.04), s*0.11, col)
+			canvas.draw_line(c + Vector2(0.0, s*0.06), c + Vector2(0.0, s*0.38), col, w * 1.05, true)
+			canvas.draw_line(c + Vector2(-s*0.16, s*0.38), c + Vector2(s*0.16, s*0.38), col, w * 1.05, true)
+			canvas.draw_arc(c + Vector2(0.0, -s*0.04), s*0.24, -0.78, 0.78, 12, col, w * 0.95, true)
+			canvas.draw_arc(c + Vector2(0.0, -s*0.04), s*0.24, PI - 0.78, PI + 0.78, 12, col, w * 0.95, true)
+			canvas.draw_arc(c + Vector2(0.0, -s*0.04), s*0.38, -0.72, 0.72, 14, col, w * 0.85, true)
+			canvas.draw_arc(c + Vector2(0.0, -s*0.04), s*0.38, PI - 0.72, PI + 0.72, 14, col, w * 0.85, true)
+
 		"swim_up":
 			canvas.draw_polyline(PackedVector2Array([
 				c + Vector2(-s*0.26, s*0.02),

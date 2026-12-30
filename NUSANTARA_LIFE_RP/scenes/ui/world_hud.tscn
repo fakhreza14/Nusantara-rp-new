@@ -108,7 +108,6 @@ layout_mode = 2
 text = ""
 
 [node name="BtnMicPTT" type="PanelContainer" parent="TouchLayer"]
-visible = false
 custom_minimum_size = Vector2(122, 122)
 layout_mode = 1
 anchors_preset = 3
@@ -127,6 +126,27 @@ label_text = ""
 icon_kind = "mic"
 circular = true
 accent_color = Color(0.06, 0.78, 0.52, 1)
+font_size = 18
+
+[node name="BtnRadioPTT" type="PanelContainer" parent="TouchLayer"]
+custom_minimum_size = Vector2(122, 122)
+layout_mode = 1
+anchors_preset = 3
+anchor_left = 1.0
+anchor_top = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = -194.0
+offset_top = -484.0
+offset_right = -72.0
+offset_bottom = -362.0
+grow_horizontal = 0
+grow_vertical = 0
+script = ExtResource("5_pad")
+label_text = ""
+icon_kind = "radio"
+circular = true
+accent_color = Color(0.84, 0.32, 0.92, 1)
 font_size = 18
 
 [node name="WaterControls" type="HBoxContainer" parent="TouchLayer"]
@@ -329,25 +349,22 @@ accent_color = Color(0.14, 0.86, 0.94, 1)
 custom_minimum_size = Vector2(58, 58)
 layout_mode = 2
 size_flags_vertical = 4
-mouse_default_cursor_shape = 2
+mouse_filter = 2
 script = ExtResource("10_ring")
 icon_kind = "radio"
 accent_color = Color(0.84, 0.32, 0.92, 1)
 value = 0.0
-interactive = true
 pulse_low = false
 
 [node name="RingMic" type="Control" parent="StatusRingsBar"]
 custom_minimum_size = Vector2(58, 58)
 layout_mode = 2
 size_flags_vertical = 4
-mouse_default_cursor_shape = 2
+mouse_filter = 2
 script = ExtResource("10_ring")
 icon_kind = "mic"
 accent_color = Color(0.96, 0.98, 1, 1)
 value = 0.0
-interactive = true
-hold_mode = true
 pulse_low = false
 
 [node name="ClockBadge" type="PanelContainer" parent="."]

@@ -22,6 +22,7 @@ const SHOP_ITEMS: Array[Dictionary] = [
 	{"id": "armor_vest", "name": "Rompi Pelindung (Darah Putih)", "price": 140000, "desc": "Mengisi penuh 100% Darah Putih / Armor."},
 	{"id": "float_vest", "name": "Rompi Pelampung Pantai", "price": 95000, "desc": "Isi ulang oksigen penuh saat menyelam."},
 	{"id": "wrench_rp", "name": "Kunci Inggris Baja", "price": 110000, "desc": "Alat bela diri & perlengkapan mekanik lapangan."},
+	{"id": "radio", "name": "Radio Komunikasi (HT)", "price": 150000, "desc": "Alat komunikasi jarak jauh. Tahan tombol Radio untuk bicara ke sesama pemilik radio & karakter sekitar."},
 ]
 
 const GUN_SHOP_ITEMS := [
@@ -272,6 +273,22 @@ const ITEM_DEFS := {
 		"stat2_label": "APLIKASI",
 		"stat2": 100,
 	},
+	"radio": {
+		"id": "radio",
+		"name": "Radio Komunikasi (HT)",
+		"short": "Radio HT",
+		"category": "Gawai RP",
+		"desc": "Radio HT jarak jauh. Saat dipakai, suara tetap terdengar di sekitar & oleh pemain lain yang memiliki radio.",
+		"consumable": false,
+		"always_available": false,
+		"icon": "radio",
+		"weight": 0.35,
+		"photo": "",
+		"stat1_label": "SINYAL",
+		"stat1": 100,
+		"stat2_label": "JANGKAUAN",
+		"stat2": 100,
+	},
 	"citizen_card": {
 		"id": "citizen_card",
 		"name": "KTP & Kunci Garasi",
@@ -297,12 +314,12 @@ const WHEEL_SECTORS: Array[Dictionary] = [
 	{"title": "ARMOR", "icon": "armor", "accent": Color(0.30, 0.78, 0.98, 1.0), "items": ["armor_vest", "float_vest"]},
 	{"title": "ALAT", "icon": "tool", "accent": Color(0.96, 0.52, 0.18, 1.0), "items": ["toolkit", "jerrycan", "flashlight"]},
 	{"title": "BELA DIRI", "icon": "melee", "accent": Color(0.92, 0.30, 0.34, 1.0), "items": ["wrench_rp", "pistol_9mm"]},
-	{"title": "GAWAI", "icon": "phone", "accent": Color(0.45, 0.68, 0.98, 1.0), "items": ["smartphone"]},
+	{"title": "GAWAI", "icon": "phone", "accent": Color(0.45, 0.68, 0.98, 1.0), "items": ["smartphone", "radio"]},
 	{"title": "KUNCI", "icon": "key", "accent": Color(0.96, 0.82, 0.24, 1.0), "items": ["citizen_card"]},
 ]
 
 const DISPLAY_ORDER: Array[String] = [
-	"smartphone", "citizen_card", "water", "nasi_padang",
+	"smartphone", "radio", "citizen_card", "water", "nasi_padang",
 	"bandage", "medkit", "armor_vest", "float_vest",
 	"cigarette", "jerrycan", "toolkit", "flashlight",
 	"wrench_rp", "pistol_9mm", "ammo_9mm", "unarmed",
@@ -326,6 +343,9 @@ func get_item_qty(item_id: String) -> int:
 	if bool(def.get("always_available", false)):
 		return 1
 	return int(items.get(item_id, 0))
+
+func has_radio() -> bool:
+	return get_item_qty("radio") > 0
 
 func get_drop_qty(item_id: String) -> int:
 	return maxi(0, int(drop_items.get(item_id, 0)))

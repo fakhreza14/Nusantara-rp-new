@@ -28,6 +28,7 @@ extends CanvasLayer
 @onready var fps_lbl: Label = $TopBar/HBox/FpsLabel
 @onready var ping_lbl: Label = $TopBar/HBox/PingLabel
 @onready var btn_mic: NusantaraTouchPadButton = $TouchLayer/BtnMicPTT
+@onready var btn_radio: NusantaraTouchPadButton = $TouchLayer/BtnRadioPTT
 @onready var btn_chat: Button = $TopBar/HBox/BtnChat
 @onready var btn_inventory: Button = $TopBar/HBox/BtnInventory
 @onready var btn_roleplay: Button = $TopBar/HBox/BtnRoleplay
@@ -253,6 +254,10 @@ func _exit_tree() -> void:
 		InventoryManager.equipped_changed.disconnect(_on_equipped_item_changed)
 	if VoiceChatManager.mic_state_changed.is_connected(_on_voice_mic_state_changed):
 		VoiceChatManager.mic_state_changed.disconnect(_on_voice_mic_state_changed)
+	if VoiceChatManager.has_signal("talk_channel_changed") and VoiceChatManager.talk_channel_changed.is_connected(_on_voice_talk_channel_changed):
+		VoiceChatManager.talk_channel_changed.disconnect(_on_voice_talk_channel_changed)
+	if InventoryManager.inventory_changed.is_connected(_refresh_radio_ui):
+		InventoryManager.inventory_changed.disconnect(_refresh_radio_ui)
 	if VoiceChatManager.mic_level_changed.is_connected(_on_voice_mic_level_changed):
 		VoiceChatManager.mic_level_changed.disconnect(_on_voice_mic_level_changed)
 	if VoiceChatManager.voice_range_changed.is_connected(_on_voice_range_changed):
@@ -300,9 +305,10 @@ func _apply_styles() -> void:
 	ring_oxygen.visible = false
 	item_toast.visible = false
 	if btn_mic != null:
-		btn_mic.visible = false
+		btn_mic.visible = true
 	_build_voice_chat_row()
 	_refresh_mic_button(VoiceChatManager.mic_enabled, VoiceChatManager.is_speaking)
+	_refresh_radio_ui()
 	_refresh_voice_range_ui()
 	_refresh_quick_inv_badge()
 
@@ -382,22 +388,23 @@ func _connect_controls() -> void:
 	btn_dive_down.hold_changed.connect(func(_h: bool) -> void: _sync_water_vertical())
 
 	btn_mic.hold_changed.connect(func(is_held: bool) -> void:
-		VoiceChatManager.set_mic_enabled(is_held)
-	)
-	if ring_mic != null:
-		ring_mic.ring_hold_changed.connect(func(is_held: bool) -> void:
+		if VoiceChatManager.has_method("set_mic_held"):
+			VoiceChatManager.set_mic_held(is_held)
+		else:
 			VoiceChatManager.set_mic_enabled(is_held)
-		)
-	if ring_radio != null:
-		ring_radio.ring_pressed.connect(func() -> void:
-			AudioManager.play_ui_click()
-			var next_mode: int = VoiceChatManager.RangeMode.NORMAL if VoiceChatManager.range_mode == VoiceChatManager.RangeMode.RADIO else VoiceChatManager.RangeMode.RADIO
-			VoiceChatManager.set_range_mode(next_mode)
+	)
+	if btn_radio != null:
+		btn_radio.hold_changed.connect(func(is_held: bool) -> void:
+			if VoiceChatManager.has_method("set_radio_held"):
+				VoiceChatManager.set_radio_held(is_held)
 		)
 	VoiceChatManager.mic_state_changed.connect(_on_voice_mic_state_changed)
+	if VoiceChatManager.has_signal("talk_channel_changed"):
+		VoiceChatManager.talk_channel_changed.connect(_on_voice_talk_channel_changed)
 	VoiceChatManager.mic_level_changed.connect(_on_voice_mic_level_changed)
 	VoiceChatManager.voice_range_changed.connect(_on_voice_range_changed)
 	VoiceChatManager.voice_feedback.connect(_show_toast)
+	InventoryManager.inventory_changed.connect(_refresh_radio_ui)
 
 	btn_chat.pressed.connect(func() -> void:
 		AudioManager.play_ui_click()
@@ -605,54 +612,77 @@ func _build_voice_chat_row() -> void:
 func _on_voice_mic_state_changed(is_enabled: bool, is_speaking: bool) -> void:
 	_refresh_mic_button(is_enabled, is_speaking)
 
+func _on_voice_talk_channel_changed(_channel: int, is_enabled: bool, is_speaking: bool) -> void:
+	_refresh_mic_button(is_enabled, is_speaking)
+	_refresh_radio_ui()
+
 func _on_voice_mic_level_changed(level: float) -> void:
 	var pct := clampf(level * 100.0, 0.0, 100.0)
 	if _voice_level_bar != null:
 		_voice_level_bar.value = pct
 	if ring_mic != null and VoiceChatManager.mic_enabled:
-		ring_mic.value = maxf(24.0, pct)
+		ring_mic.value = maxf(28.0, pct)
+	if ring_radio != null and VoiceChatManager.active_channel == VoiceChatManager.TalkChannel.RADIO and VoiceChatManager.mic_enabled:
+		ring_radio.value = maxf(35.0, pct)
 
 func _on_voice_range_changed(_range_mode: int, _label: String) -> void:
 	_refresh_voice_range_ui()
 
+func _refresh_radio_ui() -> void:
+	var owned := InventoryManager.get_item_qty("radio") > 0
+	var radio_active := (VoiceChatManager.active_channel == VoiceChatManager.TalkChannel.RADIO) and VoiceChatManager.mic_enabled
+	var radio_speaking := radio_active and VoiceChatManager.is_speaking
+	if btn_radio != null:
+		btn_radio.modulate = Color(1.0, 1.0, 1.0, 1.0) if owned else Color(0.68, 0.72, 0.80, 0.52)
+		btn_radio.set_icon_active(radio_active, radio_speaking)
+	if ring_radio != null:
+		ring_radio.active_state = radio_active
+		ring_radio.speaking_state = radio_speaking
+		if radio_active:
+			ring_radio.accent_color = Color(0.09, 0.88, 0.56, 1.0)
+			ring_radio.value = maxf(ring_radio.value, 85.0)
+		elif owned:
+			ring_radio.accent_color = Color(0.84, 0.32, 0.92, 1.0)
+			ring_radio.value = 0.0
+		else:
+			ring_radio.accent_color = Color(0.46, 0.48, 0.56, 1.0)
+			ring_radio.value = 0.0
+
 func _refresh_voice_range_ui() -> void:
 	var mode := VoiceChatManager.range_mode
-	var is_radio := (mode == VoiceChatManager.RangeMode.RADIO)
 	if btn_mic != null:
 		var dots := 2
 		if mode == VoiceChatManager.RangeMode.WHISPER:
 			dots = 1
-		elif mode == VoiceChatManager.RangeMode.SHOUT or is_radio:
+		elif mode == VoiceChatManager.RangeMode.SHOUT:
 			dots = 3
 		btn_mic.set_range_dots(dots)
-	if ring_radio != null:
-		ring_radio.active_state = is_radio
-		ring_radio.accent_color = Color(0.09, 0.88, 0.56, 1.0) if is_radio else Color(0.84, 0.32, 0.92, 1.0)
-		ring_radio.value = 100.0 if is_radio else 0.0
+	_refresh_radio_ui()
 	if _voice_range_btn == null:
 		return
 	var lbl := VoiceChatManager.get_range_label()
 	var dist := VoiceChatManager.get_range_distance()
-	if dist <= 0.0:
-		_voice_range_btn.text = "JARAK: %s" % lbl
-	else:
-		_voice_range_btn.text = "%s (%dm)" % [lbl, int(dist)]
+	_voice_range_btn.text = "JARAK: %s (%dm)" % [lbl, int(dist)]
 
 func _refresh_mic_button(is_enabled: bool, is_speaking: bool) -> void:
+	var mic_on := is_enabled and (VoiceChatManager.active_channel == VoiceChatManager.TalkChannel.MIC or VoiceChatManager.active_channel == VoiceChatManager.TalkChannel.RADIO)
+	var mic_btn_on := is_enabled and (VoiceChatManager.active_channel == VoiceChatManager.TalkChannel.MIC)
 	if btn_mic != null:
-		btn_mic.set_icon_active(is_enabled, is_speaking)
+		btn_mic.set_icon_active(mic_btn_on, mic_btn_on and is_speaking)
+	# Indikator HUD kiri bawah: hanya menyala saat berbicara (mati kembali saat dilepas)
 	if ring_mic != null:
-		ring_mic.active_state = is_enabled
-		ring_mic.speaking_state = is_speaking
-		if not is_enabled:
+		ring_mic.active_state = mic_on
+		ring_mic.speaking_state = mic_on and is_speaking
+		if not mic_on:
 			ring_mic.accent_color = Color(0.96, 0.98, 1.0, 1.0)
 			ring_mic.value = 0.0
 		elif is_speaking:
 			ring_mic.accent_color = Color(0.14, 0.92, 0.58, 1.0)
-			ring_mic.value = maxf(ring_mic.value, 65.0)
+			ring_mic.value = maxf(ring_mic.value, 70.0)
 		else:
 			ring_mic.accent_color = Color(0.96, 0.98, 1.0, 1.0)
 			ring_mic.value = 100.0
+	_refresh_radio_ui()
 	if not is_enabled:
 		if _voice_status_lbl != null:
 			_voice_status_lbl.text = "VOICE: TAHAN"
@@ -661,11 +691,11 @@ func _refresh_mic_button(is_enabled: bool, is_speaking: bool) -> void:
 			_voice_level_bar.value = 0.0
 	elif is_speaking:
 		if _voice_status_lbl != null:
-			_voice_status_lbl.text = "BICARA"
+			_voice_status_lbl.text = "RADIO ON" if VoiceChatManager.active_channel == VoiceChatManager.TalkChannel.RADIO else "BICARA"
 			_voice_status_lbl.add_theme_color_override("font_color", Color(0.24, 0.96, 0.62, 1))
 	else:
 		if _voice_status_lbl != null:
-			_voice_status_lbl.text = "VOICE: AKTIF"
+			_voice_status_lbl.text = "RADIO: SIAP" if VoiceChatManager.active_channel == VoiceChatManager.TalkChannel.RADIO else "VOICE: AKTIF"
 			_voice_status_lbl.add_theme_color_override("font_color", UIThemeHelper.COL_EMERALD)
 
 func _on_mission_completed(title: String, reward: int) -> void:
@@ -1994,6 +2024,9 @@ func _on_weapon_state_changed(equipped_id: String, mag_ammo: int, reserve_ammo: 
 	if btn_mic != null:
 		btn_mic.offset_top = -484.0 + y_shift
 		btn_mic.offset_bottom = -362.0 + y_shift
+	if btn_radio != null:
+		btn_radio.offset_top = -484.0 + y_shift
+		btn_radio.offset_bottom = -362.0 + y_shift
 	if water_controls != null:
 		water_controls.offset_top = -632.0 + y_shift
 		water_controls.offset_bottom = -504.0 + y_shift

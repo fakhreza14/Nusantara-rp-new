@@ -680,7 +680,9 @@ func _build_ext_modular_wardrobe(skel: Skeleton3D, target_gender: String) -> voi
 		var is_sl_l := (sl_side == "l")
 		var ua_key := "upperarm_l" if is_sl_l else "upperarm_r"
 		var la_key := "lowerarm_l" if is_sl_l else "lowerarm_r"
-		var ua_cands: Array[String] = ["upperarm_L", "UpperArm_L", "LeftArm", "mixamorig:LeftArm"] if is_sl_l else ["upperarm_R", "UpperArm_R", "RightArm", "mixamorig:RightArm"]
+		var ua_cands: Array[String] = ["upperarm_L", "UpperArm_L", "LeftArm", "mixamorig:LeftArm"]
+		if not is_sl_l:
+			ua_cands = ["upperarm_R", "UpperArm_R", "RightArm", "mixamorig:RightArm"]
 		var ua_bi: int = int(_ext_bones.get(ua_key, -1))
 		var la_bi: int = int(_ext_bones.get(la_key, -1))
 		var arm_vec := Vector3(-0.26 if is_sl_l else 0.26, -0.06, 0.0)

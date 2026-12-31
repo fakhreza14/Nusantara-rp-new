@@ -305,11 +305,19 @@ func _ensure_probe_http() -> void:
 	_probe_http = HTTPRequest.new()
 	_probe_http.name = "OnlineHeartbeatHTTP"
 	_probe_http.process_mode = Node.PROCESS_MODE_ALWAYS
-	_probe_http.use_threads = true
+	_probe_http.use_threads = false
 	_probe_http.timeout = PROBE_TIMEOUT_SEC
 	_probe_http.max_redirects = 2
 	_probe_http.request_completed.connect(_on_probe_completed)
 	add_child(_probe_http)
+
+func ensure_ping_refresh() -> void:
+	if _is_headless:
+		return
+	if is_online() and not multiplayer.is_server():
+		_send_server_ping()
+	elif not _probe_in_flight:
+		_start_internet_probe()
 
 func _mount_connection_overlay() -> void:
 	if _overlay_ui != null and is_instance_valid(_overlay_ui):
@@ -385,7 +393,7 @@ func _handle_probe_success() -> void:
 		reconnect_attempt = 0
 		next_retry_in = 0.0
 		connection_phase = ConnectionPhase.ONLINE
-		status_message = "Online (%d ms)" % last_ping_ms
+		status_message = ("Server MP Terhubung (%d ms)" % last_ping_ms) if is_online() else ("Internet Online (%d ms) • Server MP belum tersambung" % last_ping_ms)
 		emit_signal("connection_state_changed", true, status_message)
 		_emit_reconnect_ui(true)
 

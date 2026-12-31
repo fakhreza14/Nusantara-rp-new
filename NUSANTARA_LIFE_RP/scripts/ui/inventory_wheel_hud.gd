@@ -515,7 +515,7 @@ func _refresh_all() -> void:
 	_rebuild_status_chips()
 	_refresh_action_strip()
 
-func _create_item_slot(item_id: String, qty: int, source: String, slot_num: int = -1, min_sz: Vector2 = Vector2(0, 148)) -> Button:
+func _create_item_slot(item_id: String, qty: int, source: String, slot_num: int = -1, min_sz: Vector2 = Vector2(0, 122)) -> Button:
 	var is_empty := item_id.is_empty() or qty <= 0
 	var is_sel := (not is_empty) and (_selected_id == item_id) and (_selected_source == source)
 	var is_eq := (not is_empty) and (source != "drop") and (InventoryManager.equipped_item_id == item_id)
@@ -668,7 +668,7 @@ func _rebuild_fast_slots() -> void:
 		var qty: int = 0
 		if not fid.is_empty():
 			qty = InventoryManager.get_item_qty(fid)
-		var slot := _create_item_slot(fid, qty, "fast", i + 1, Vector2(0, 112))
+		var slot := _create_item_slot(fid, qty, "fast", i + 1, Vector2(0, 94))
 		fast_slots_row.add_child(slot)
 
 func _get_palette_name(palette: Array, idx: int) -> String:
@@ -717,7 +717,7 @@ func _find_worn_item(worn_id: String) -> Dictionary:
 			return w
 	return {}
 
-func _create_worn_item_slot(data: Dictionary, min_sz: Vector2 = Vector2(0, 148)) -> Button:
+func _create_worn_item_slot(data: Dictionary, min_sz: Vector2 = Vector2(0, 122)) -> Button:
 	var wid := str(data["id"])
 	var is_sel := (_selected_id == wid and _selected_source == "worn")
 	var btn := Button.new()
@@ -823,13 +823,13 @@ func _rebuild_inv_grid() -> void:
 		if i < entries.size():
 			var ent := entries[i]
 			if str(ent["kind"]) == "worn":
-				inv_grid.add_child(_create_worn_item_slot(ent["data"] as Dictionary, Vector2(0, 148)))
+				inv_grid.add_child(_create_worn_item_slot(ent["data"] as Dictionary, Vector2(0, 122)))
 			else:
 				var id_s := str(ent["id"])
 				var q := maxi(1, InventoryManager.get_item_qty(id_s)) if id_s == eq_id else InventoryManager.get_item_qty(id_s)
-				inv_grid.add_child(_create_item_slot(id_s, q, "inv", -1, Vector2(0, 148)))
+				inv_grid.add_child(_create_item_slot(id_s, q, "inv", -1, Vector2(0, 122)))
 		else:
-			inv_grid.add_child(_create_item_slot("", 0, "inv", -1, Vector2(0, 148)))
+			inv_grid.add_child(_create_item_slot("", 0, "inv", -1, Vector2(0, 122)))
 
 func _rebuild_pockets_row() -> void:
 	for c: Node in pockets_row.get_children():
@@ -841,7 +841,7 @@ func _rebuild_pockets_row() -> void:
 		if not pid.is_empty():
 			qty = InventoryManager.get_item_qty(pid)
 		var show_id: String = pid if qty > 0 else ""
-		var slot := _create_item_slot(show_id, qty, "inv", -1, Vector2(0, 102))
+		var slot := _create_item_slot(show_id, qty, "inv", -1, Vector2(0, 86))
 		pockets_row.add_child(slot)
 
 func _rebuild_drop_grid() -> void:
@@ -866,9 +866,9 @@ func _rebuild_drop_grid() -> void:
 		if i < filtered.size():
 			var id_s := filtered[i]
 			var q := InventoryManager.get_drop_qty(id_s)
-			drop_grid.add_child(_create_item_slot(id_s, q, "drop", -1, Vector2(0, 148)))
+			drop_grid.add_child(_create_item_slot(id_s, q, "drop", -1, Vector2(0, 122)))
 		else:
-			drop_grid.add_child(_create_item_slot("", 0, "drop", -1, Vector2(0, 148)))
+			drop_grid.add_child(_create_item_slot("", 0, "drop", -1, Vector2(0, 122)))
 
 func _create_clothes_slot(slot_key: String, icon_kind: String, top_tag: String, value_txt: String, active: bool) -> Button:
 	var btn := Button.new()

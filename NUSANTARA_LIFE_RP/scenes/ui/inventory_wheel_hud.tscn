@@ -27,16 +27,16 @@ anchor_right = 1.0
 anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
-theme_override_constants/margin_left = 22
-theme_override_constants/margin_top = 18
-theme_override_constants/margin_right = 22
-theme_override_constants/margin_bottom = 18
+theme_override_constants/margin_left = 110
+theme_override_constants/margin_top = 64
+theme_override_constants/margin_right = 110
+theme_override_constants/margin_bottom = 64
 
 [node name="ColumnsHBox" type="HBoxContainer" parent="MainMargin"]
 layout_mode = 2
 size_flags_horizontal = 3
 size_flags_vertical = 3
-theme_override_constants/separation = 16
+theme_override_constants/separation = 12
 
 [node name="LeftPanel" type="PanelContainer" parent="MainMargin/ColumnsHBox"]
 layout_mode = 2
@@ -56,7 +56,7 @@ theme_override_constants/separation = 12
 alignment = 1
 
 [node name="InvBadge" type="Control" parent="MainMargin/ColumnsHBox/LeftPanel/LeftVBox/InvHeader"]
-custom_minimum_size = Vector2(64, 64)
+custom_minimum_size = Vector2(54, 54)
 layout_mode = 2
 mouse_filter = 2
 
@@ -68,24 +68,24 @@ theme_override_constants/separation = 1
 [node name="InvTitle" type="Label" parent="MainMargin/ColumnsHBox/LeftPanel/LeftVBox/InvHeader/InvTitleBox"]
 layout_mode = 2
 theme_override_colors/font_color = Color(0.96, 0.98, 1, 1)
-theme_override_font_sizes/font_size = 26
+theme_override_font_sizes/font_size = 22
 text = "YOUR INVENTORY"
 
 [node name="InvSub" type="Label" parent="MainMargin/ColumnsHBox/LeftPanel/LeftVBox/InvHeader/InvTitleBox"]
 layout_mode = 2
 theme_override_colors/font_color = Color(0.66, 0.74, 0.84, 1)
-theme_override_font_sizes/font_size = 16
+theme_override_font_sizes/font_size = 14
 text = "Items you carry with you."
 
 [node name="InvWeightLabel" type="Label" parent="MainMargin/ColumnsHBox/LeftPanel/LeftVBox/InvHeader"]
 layout_mode = 2
 theme_override_colors/font_color = Color(0.88, 0.94, 1, 1)
-theme_override_font_sizes/font_size = 19
+theme_override_font_sizes/font_size = 16
 text = "0.00 / 40 KG"
 horizontal_alignment = 2
 
 [node name="BtnInvSearch" type="Button" parent="MainMargin/ColumnsHBox/LeftPanel/LeftVBox/InvHeader"]
-custom_minimum_size = Vector2(66, 66)
+custom_minimum_size = Vector2(54, 54)
 layout_mode = 2
 tooltip_text = "Cari item"
 
@@ -146,7 +146,7 @@ theme_override_constants/separation = 10
 alignment = 1
 
 [node name="SelIcon" type="TextureRect" parent="MainMargin/ColumnsHBox/LeftPanel/LeftVBox/ActionStrip/ActionHBox"]
-custom_minimum_size = Vector2(64, 64)
+custom_minimum_size = Vector2(54, 54)
 layout_mode = 2
 mouse_filter = 2
 expand_mode = 1
@@ -160,39 +160,39 @@ theme_override_constants/separation = 1
 [node name="SelName" type="Label" parent="MainMargin/ColumnsHBox/LeftPanel/LeftVBox/ActionStrip/ActionHBox/SelInfo"]
 layout_mode = 2
 theme_override_colors/font_color = Color(0.98, 0.99, 1, 1)
-theme_override_font_sizes/font_size = 19
+theme_override_font_sizes/font_size = 16
 text = "Pilih barang"
 text_overrun_behavior = 3
 
 [node name="SelMeta" type="Label" parent="MainMargin/ColumnsHBox/LeftPanel/LeftVBox/ActionStrip/ActionHBox/SelInfo"]
 layout_mode = 2
 theme_override_colors/font_color = Color(0.64, 0.78, 0.9, 1)
-theme_override_font_sizes/font_size = 15
+theme_override_font_sizes/font_size = 13
 text = "Tap item di tas atau drop"
 text_overrun_behavior = 3
 
 [node name="BtnUseEquip" type="Button" parent="MainMargin/ColumnsHBox/LeftPanel/LeftVBox/ActionStrip/ActionHBox"]
-custom_minimum_size = Vector2(126, 66)
+custom_minimum_size = Vector2(106, 54)
 layout_mode = 2
-theme_override_font_sizes/font_size = 18
+theme_override_font_sizes/font_size = 16
 text = "PAKAI"
 
 [node name="BtnFast" type="Button" parent="MainMargin/ColumnsHBox/LeftPanel/LeftVBox/ActionStrip/ActionHBox"]
-custom_minimum_size = Vector2(96, 66)
+custom_minimum_size = Vector2(82, 54)
 layout_mode = 2
-theme_override_font_sizes/font_size = 17
+theme_override_font_sizes/font_size = 15
 text = "FAST"
 
 [node name="BtnTransfer" type="Button" parent="MainMargin/ColumnsHBox/LeftPanel/LeftVBox/ActionStrip/ActionHBox"]
-custom_minimum_size = Vector2(118, 66)
+custom_minimum_size = Vector2(100, 54)
 layout_mode = 2
-theme_override_font_sizes/font_size = 18
+theme_override_font_sizes/font_size = 16
 text = "BUANG"
 
 [node name="BtnShop" type="Button" parent="MainMargin/ColumnsHBox/LeftPanel/LeftVBox/ActionStrip/ActionHBox"]
-custom_minimum_size = Vector2(96, 66)
+custom_minimum_size = Vector2(82, 54)
 layout_mode = 2
-theme_override_font_sizes/font_size = 17
+theme_override_font_sizes/font_size = 15
 text = "TOKO"
 
 [node name="PocketsHeader" type="HBoxContainer" parent="MainMargin/ColumnsHBox/LeftPanel/LeftVBox"]
@@ -246,14 +246,14 @@ theme_override_constants/separation = 12
 alignment = 1
 
 [node name="ClothesBadge" type="Control" parent="MainMargin/ColumnsHBox/CenterPanel/CenterVBox/ClothesHeader"]
-custom_minimum_size = Vector2(62, 62)
+custom_minimum_size = Vector2(52, 52)
 layout_mode = 2
 mouse_filter = 2
 
 [node name="ClothesTitle" type="Label" parent="MainMargin/ColumnsHBox/CenterPanel/CenterVBox/ClothesHeader"]
 layout_mode = 2
 theme_override_colors/font_color = Color(0.96, 0.98, 1, 1)
-theme_override_font_sizes/font_size = 26
+theme_override_font_sizes/font_size = 22
 text = "YOUR CLOTHES"
 
 [node name="ClothesBody" type="HBoxContainer" parent="MainMargin/ColumnsHBox/CenterPanel/CenterVBox"]
@@ -304,7 +304,7 @@ theme_override_constants/separation = 10
 alignment = 1
 
 [node name="DropBadge" type="Control" parent="MainMargin/ColumnsHBox/RightPanel/RightVBox/DropHeader"]
-custom_minimum_size = Vector2(64, 64)
+custom_minimum_size = Vector2(54, 54)
 layout_mode = 2
 mouse_filter = 2
 
@@ -316,31 +316,31 @@ theme_override_constants/separation = 1
 [node name="DropTitle" type="Label" parent="MainMargin/ColumnsHBox/RightPanel/RightVBox/DropHeader/DropTitleBox"]
 layout_mode = 2
 theme_override_colors/font_color = Color(0.96, 0.98, 1, 1)
-theme_override_font_sizes/font_size = 26
+theme_override_font_sizes/font_size = 22
 text = "DROP"
 
 [node name="DropSub" type="Label" parent="MainMargin/ColumnsHBox/RightPanel/RightVBox/DropHeader/DropTitleBox"]
 layout_mode = 2
 theme_override_colors/font_color = Color(0.66, 0.74, 0.84, 1)
-theme_override_font_sizes/font_size = 16
+theme_override_font_sizes/font_size = 14
 text = "Items available here."
 
 [node name="DropWeightLabel" type="Label" parent="MainMargin/ColumnsHBox/RightPanel/RightVBox/DropHeader"]
 layout_mode = 2
 theme_override_colors/font_color = Color(0.88, 0.94, 1, 1)
-theme_override_font_sizes/font_size = 19
+theme_override_font_sizes/font_size = 16
 text = "0.00 / 40 KG"
 horizontal_alignment = 2
 
 [node name="BtnDropSearch" type="Button" parent="MainMargin/ColumnsHBox/RightPanel/RightVBox/DropHeader"]
-custom_minimum_size = Vector2(66, 66)
+custom_minimum_size = Vector2(54, 54)
 layout_mode = 2
 tooltip_text = "Cari drop"
 
 [node name="BtnClose" type="Button" parent="MainMargin/ColumnsHBox/RightPanel/RightVBox/DropHeader"]
-custom_minimum_size = Vector2(66, 66)
+custom_minimum_size = Vector2(54, 54)
 layout_mode = 2
-theme_override_font_sizes/font_size = 28
+theme_override_font_sizes/font_size = 24
 text = "X"
 
 [node name="DropWeightBar" type="ProgressBar" parent="MainMargin/ColumnsHBox/RightPanel/RightVBox"]

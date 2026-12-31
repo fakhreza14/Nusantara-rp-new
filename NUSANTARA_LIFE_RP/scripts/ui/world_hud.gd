@@ -113,6 +113,12 @@ var _insurance_list_box: VBoxContainer = null
 var _active_insurance_depot: String = "hutan"
 var _garkot_modal: PanelContainer = null
 var _garkot_title_lbl: Label = null
+var _garkot_money_lbl: Label = null
+var _garkot_store_btn: Button = null
+var _garkot_tab_saya: Button = null
+var _garkot_tab_lain: Button = null
+var _garkot_tab_asuransi: Button = null
+var _garkot_active_tab: String = "saya"
 var _garkot_feedback_lbl: Label = null
 var _garkot_list_box: VBoxContainer = null
 var _btn_horn_foot: Button = null
@@ -182,6 +188,8 @@ var _tr_last_ping: int = -999
 var _tr_last_clock_key: String = ""
 var _map_hub_modal: PanelContainer = null
 var _map_hub_sub_lbl: Label = null
+var _minimap_tap_btn: Button = null
+var _map_hub_last_open_ms: int = 0
 
 var _hud_editor_overlay: Control = null
 var _hud_editor_active: bool = false
@@ -262,6 +270,8 @@ func _ready() -> void:
 	_refresh_profile_bar()
 	_refresh_ping_label()
 	_refresh_top_right_hud(true)
+	if NetworkManager.has_method("ensure_ping_refresh") and NetworkManager.get_ping_ms() <= 0:
+		NetworkManager.ensure_ping_refresh()
 	_close_overlays()
 	_trigger_screen_spawn_fade(0.75, 1.15)
 	GameManager.android_back_pressed.connect(_on_android_back)
@@ -281,6 +291,8 @@ func _exit_tree() -> void:
 		NetworkManager.medical_distress_received.disconnect(_on_medical_distress_received)
 	if NetworkManager.has_signal("online_players_changed") and NetworkManager.online_players_changed.is_connected(_on_top_hud_network_changed):
 		NetworkManager.online_players_changed.disconnect(_on_top_hud_network_changed)
+	if NetworkManager.has_signal("ping_updated") and NetworkManager.ping_updated.is_connected(_on_network_ping_updated):
+		NetworkManager.ping_updated.disconnect(_on_network_ping_updated)
 	if SettingsManager.has_signal("hud_layout_changed") and SettingsManager.hud_layout_changed.is_connected(_apply_all_hud_layouts):
 		SettingsManager.hud_layout_changed.disconnect(_apply_all_hud_layouts)
 	if RoleplayManager.economy_updated.is_connected(_refresh_profile_bar):
@@ -561,6 +573,8 @@ func _connect_controls() -> void:
 	RoleplayManager.sweeper_job_failed.connect(_on_sweeper_job_failed)
 	RoleplayManager.vehicle_insurance_changed.connect(_on_vehicle_insurance_changed)
 	RoleplayManager.garkot_storage_changed.connect(_on_garkot_storage_changed)
+	if NetworkManager.has_signal("ping_updated") and not NetworkManager.ping_updated.is_connected(_on_network_ping_updated):
+		NetworkManager.ping_updated.connect(_on_network_ping_updated)
 
 	btn_pause.pressed.connect(func() -> void:
 		AudioManager.play_ui_click()
@@ -864,11 +878,29 @@ func _on_minimap_box_input(event: InputEvent) -> void:
 		tapped = true
 	elif event is InputEventMouseButton:
 		var mb := event as InputEventMouseButton
-		if mb.device != -1 and mb.pressed and mb.button_index == MOUSE_BUTTON_LEFT:
+		if mb.pressed and mb.button_index == MOUSE_BUTTON_LEFT:
 			tapped = true
 	if tapped:
-		AudioManager.play_ui_click()
-		_open_map_hub()
+		minimap_box.accept_event()
+		_request_open_map_hub()
+
+func _request_open_map_hub() -> void:
+	var now_ms := Time.get_ticks_msec()
+	if now_ms - _map_hub_last_open_ms < 220:
+		return
+	_map_hub_last_open_ms = now_ms
+	if _hud_editor_active or _fainted_ui_active:
+		return
+	AudioManager.play_ui_click()
+	_open_map_hub()
+
+func _bring_overlay_to_front(overlay: Control) -> void:
+	if dim_overlay != null and dim_overlay.get_parent() == self:
+		move_child(dim_overlay, get_child_count() - 1)
+	if overlay != null and overlay.get_parent() == self:
+		move_child(overlay, get_child_count() - 1)
+	if item_toast != null and item_toast.get_parent() == self:
+		move_child(item_toast, get_child_count() - 1)
 
 func _toggle_world_map() -> void:
 	if world_map_overlay.visible:
@@ -1315,6 +1347,11 @@ func _refresh_profile_bar() -> void:
 		_clothing_shop_modal._refresh_all()
 	_refresh_doc_hud_buttons()
 	_refresh_top_right_hud(true)
+
+func _on_network_ping_updated(_ping_ms: int, _src: String) -> void:
+	_last_ping_shown = -999
+	_tr_last_ping = -999
+	_refresh_ping_label()
 
 func _refresh_ping_label() -> void:
 	var ping_ms: int = NetworkManager.get_ping_ms() if NetworkManager.has_method("get_ping_ms") else NetworkManager.last_ping_ms
@@ -1960,53 +1997,105 @@ func _build_combat_and_phone_ui() -> void:
 	_garkot_modal = PanelContainer.new()
 	_garkot_modal.name = "GarkotModal"
 	_garkot_modal.visible = false
-	_garkot_modal.custom_minimum_size = Vector2(620, 440)
+	_garkot_modal.mouse_filter = Control.MOUSE_FILTER_STOP
+	_garkot_modal.custom_minimum_size = Vector2(760, 480)
 	_garkot_modal.anchors_preset = Control.PRESET_CENTER
 	_garkot_modal.anchor_left = 0.5
 	_garkot_modal.anchor_top = 0.5
 	_garkot_modal.anchor_right = 0.5
 	_garkot_modal.anchor_bottom = 0.5
-	_garkot_modal.offset_left = -310.0
-	_garkot_modal.offset_top = -225.0
-	_garkot_modal.offset_right = 310.0
-	_garkot_modal.offset_bottom = 225.0
-	_garkot_modal.add_theme_stylebox_override("panel", UIThemeHelper.make_panel_style(UIThemeHelper.COL_PANEL, Color(0.08, 0.80, 0.50), 18, 2))
+	_garkot_modal.offset_left = -380.0
+	_garkot_modal.offset_top = -245.0
+	_garkot_modal.offset_right = 380.0
+	_garkot_modal.offset_bottom = 245.0
+	var gk_sb := StyleBoxFlat.new()
+	gk_sb.bg_color = Color(0.11, 0.12, 0.16, 0.96)
+	gk_sb.border_color = Color(0.32, 0.35, 0.44, 0.85)
+	gk_sb.set_border_width_all(1)
+	gk_sb.set_corner_radius_all(14)
+	gk_sb.content_margin_left = 20
+	gk_sb.content_margin_right = 20
+	gk_sb.content_margin_top = 16
+	gk_sb.content_margin_bottom = 16
+	_garkot_modal.add_theme_stylebox_override("panel", gk_sb)
 
 	var gk_v := VBoxContainer.new()
-	gk_v.add_theme_constant_override("separation", 8)
+	gk_v.add_theme_constant_override("separation", 10)
 	_garkot_modal.add_child(gk_v)
 
+	# Header: judul GARASI + saldo TUNAI/BANK + tombol tutup X
+	var gk_hdr := HBoxContainer.new()
+	gk_hdr.add_theme_constant_override("separation", 10)
+	gk_v.add_child(gk_hdr)
+
+	var gk_title_col := VBoxContainer.new()
+	gk_title_col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	gk_title_col.add_theme_constant_override("separation", 2)
+	gk_hdr.add_child(gk_title_col)
+
 	_garkot_title_lbl = Label.new()
-	_garkot_title_lbl.text = "GARKOT — TABEL KENDARAAN TERSIMPAN"
-	_garkot_title_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_garkot_title_lbl.add_theme_font_size_override("font_size", 19)
-	_garkot_title_lbl.add_theme_color_override("font_color", Color(0.32, 0.98, 0.68))
-	gk_v.add_child(_garkot_title_lbl)
+	_garkot_title_lbl.text = "GARASI: GARKOT PUSAT KOTA"
+	_garkot_title_lbl.add_theme_font_size_override("font_size", 22)
+	_garkot_title_lbl.add_theme_color_override("font_color", Color(0.97, 0.98, 1.0, 1.0))
+	gk_title_col.add_child(_garkot_title_lbl)
 
-	var gk_sub := Label.new()
-	gk_sub.text = "Pilih kendaraan tersimpan untuk langsung muncul tepat di depan karakter Anda."
-	gk_sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	gk_sub.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	gk_sub.add_theme_font_size_override("font_size", 12)
-	gk_sub.add_theme_color_override("font_color", Color(0.80, 0.88, 0.86))
-	gk_v.add_child(gk_sub)
+	_garkot_money_lbl = Label.new()
+	_garkot_money_lbl.text = "TUNAI: RP 0 • BANK: RP 0"
+	_garkot_money_lbl.add_theme_font_size_override("font_size", 13)
+	_garkot_money_lbl.add_theme_color_override("font_color", Color(0.76, 0.80, 0.88, 1.0))
+	gk_title_col.add_child(_garkot_money_lbl)
 
-	# Header kolom tabel Garkot
-	var hdr_panel := PanelContainer.new()
-	hdr_panel.add_theme_stylebox_override("panel", UIThemeHelper.make_panel_style(Color(0.05, 0.14, 0.12, 0.96), Color(0.14, 0.68, 0.46), 8, 1))
-	var hdr_row := HBoxContainer.new()
-	hdr_row.add_theme_constant_override("separation", 8)
-	hdr_panel.add_child(hdr_row)
-	for col_def: Array in [["KENDARAAN / PLAT", 200.0], ["LOKASI / STATUS", 160.0], ["HP / BBM", 88.0], ["AKSI", 110.0]]:
-		var cl := Label.new()
-		cl.text = str(col_def[0])
-		cl.custom_minimum_size = Vector2(float(col_def[1]), 0.0)
-		if str(col_def[0]) == "AKSI" or str(col_def[0]) == "HP / BBM":
-			cl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		cl.add_theme_font_size_override("font_size", 11)
-		cl.add_theme_color_override("font_color", Color(0.56, 0.96, 0.78))
-		hdr_row.add_child(cl)
-	gk_v.add_child(hdr_panel)
+	var gk_x := Button.new()
+	gk_x.text = "X"
+	gk_x.custom_minimum_size = Vector2(40, 40)
+	var x_sb := StyleBoxFlat.new()
+	x_sb.bg_color = Color(0.18, 0.20, 0.26, 0.95)
+	x_sb.border_color = Color(0.42, 0.46, 0.56, 0.75)
+	x_sb.set_border_width_all(1)
+	x_sb.set_corner_radius_all(999)
+	gk_x.add_theme_stylebox_override("normal", x_sb)
+	gk_x.add_theme_stylebox_override("hover", x_sb)
+	gk_x.add_theme_stylebox_override("pressed", x_sb)
+	gk_x.add_theme_color_override("font_color", Color(0.94, 0.96, 1.0, 1.0))
+	gk_x.pressed.connect(func() -> void:
+		AudioManager.play_ui_click()
+		_close_overlays()
+	)
+	gk_hdr.add_child(gk_x)
+
+	# Tombol lebar penuh: SIMPAN KENDARAAN TERDEKAT KE ...
+	_garkot_store_btn = Button.new()
+	_garkot_store_btn.text = "SIMPAN KENDARAAN TERDEKAT KE GARKOT"
+	_garkot_store_btn.custom_minimum_size = Vector2(0, 44)
+	_garkot_store_btn.add_theme_font_size_override("font_size", 14)
+	var st_sb := StyleBoxFlat.new()
+	st_sb.bg_color = Color(0.56, 0.58, 0.66, 0.85)
+	st_sb.border_color = Color(0.84, 0.86, 0.94, 0.85)
+	st_sb.set_border_width_all(1)
+	st_sb.set_corner_radius_all(10)
+	var st_hover := st_sb.duplicate() as StyleBoxFlat
+	st_hover.bg_color = Color(0.64, 0.66, 0.74, 0.95)
+	_garkot_store_btn.add_theme_stylebox_override("normal", st_sb)
+	_garkot_store_btn.add_theme_stylebox_override("hover", st_hover)
+	_garkot_store_btn.add_theme_stylebox_override("pressed", st_hover)
+	_garkot_store_btn.add_theme_color_override("font_color", Color(0.98, 0.99, 1.0, 1.0))
+	_garkot_store_btn.pressed.connect(func() -> void:
+		AudioManager.play_ui_click()
+		_handle_garkot_store_nearest()
+	)
+	gk_v.add_child(_garkot_store_btn)
+
+	# 3 Tab Pill: GARASI SAYA (0), GARASI LAIN (0), ASURANSI (0)
+	var gk_tabs := HBoxContainer.new()
+	gk_tabs.add_theme_constant_override("separation", 10)
+	gk_v.add_child(gk_tabs)
+
+	_garkot_tab_saya = _make_garkot_tab_btn("GARASI SAYA (0)", "saya")
+	gk_tabs.add_child(_garkot_tab_saya)
+	_garkot_tab_lain = _make_garkot_tab_btn("GARASI LAIN (0)", "lain")
+	gk_tabs.add_child(_garkot_tab_lain)
+	_garkot_tab_asuransi = _make_garkot_tab_btn("ASURANSI (0)", "asuransi")
+	gk_tabs.add_child(_garkot_tab_asuransi)
 
 	var gk_scroll := ScrollContainer.new()
 	gk_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -2016,7 +2105,7 @@ func _build_combat_and_phone_ui() -> void:
 
 	_garkot_list_box = VBoxContainer.new()
 	_garkot_list_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_garkot_list_box.add_theme_constant_override("separation", 6)
+	_garkot_list_box.add_theme_constant_override("separation", 10)
 	gk_scroll.add_child(_garkot_list_box)
 
 	_garkot_feedback_lbl = Label.new()
@@ -2026,15 +2115,6 @@ func _build_combat_and_phone_ui() -> void:
 	_garkot_feedback_lbl.add_theme_font_size_override("font_size", 13)
 	_garkot_feedback_lbl.add_theme_color_override("font_color", Color(1.0, 0.86, 0.42))
 	gk_v.add_child(_garkot_feedback_lbl)
-
-	var gk_close := Button.new()
-	gk_close.text = "TUTUP GARKOT"
-	UIThemeHelper.style_button(gk_close, false, true)
-	gk_close.pressed.connect(func() -> void:
-		AudioManager.play_ui_click()
-		_close_overlays()
-	)
-	gk_v.add_child(gk_close)
 	add_child(_garkot_modal)
 
 	# 4. Kartu Identitas Resmi HUD (e-KTP & SIM) + Tombol Akses Cepat KTP/SIM di HUD kiri
@@ -2437,17 +2517,83 @@ func _on_driving_horn_pressed() -> void:
 	else:
 		_show_toast(str(res.get("error", "Kendaraan tidak dapat disimpan di Garkot.")))
 
+func _make_garkot_tab_btn(txt: String, tab_key: String) -> Button:
+	var btn := Button.new()
+	btn.text = txt
+	btn.custom_minimum_size = Vector2(148, 36)
+	btn.add_theme_font_size_override("font_size", 13)
+	btn.pressed.connect(func() -> void:
+		AudioManager.play_ui_click()
+		_garkot_active_tab = tab_key
+		_rebuild_garkot_table()
+	)
+	return btn
+
+func _style_garkot_tab(btn: Button, active: bool, is_insurance: bool) -> void:
+	if btn == null:
+		return
+	var sb := StyleBoxFlat.new()
+	if active and is_insurance:
+		sb.bg_color = Color(0.88, 0.14, 0.16, 1.0)
+		sb.border_color = Color(0.98, 0.94, 0.94, 0.95)
+	elif active:
+		sb.bg_color = Color(0.24, 0.42, 0.58, 0.96)
+		sb.border_color = Color(0.74, 0.90, 1.0, 0.95)
+	else:
+		sb.bg_color = Color(0.20, 0.22, 0.28, 0.90)
+		sb.border_color = Color(0.68, 0.72, 0.80, 0.82)
+	sb.set_border_width_all(2 if active else 1)
+	sb.set_corner_radius_all(999)
+	sb.content_margin_left = 14
+	sb.content_margin_right = 14
+	btn.add_theme_stylebox_override("normal", sb)
+	btn.add_theme_stylebox_override("hover", sb)
+	btn.add_theme_stylebox_override("pressed", sb)
+	btn.add_theme_color_override("font_color", Color(1.0, 1.0, 1.0, 1.0))
+
 func _open_garkot_modal(garkot_key: String) -> void:
 	_active_garkot_key = garkot_key if NusantaraWorldRegions.GARKOT_LOTS.has(garkot_key) else "pusat"
 	_close_overlays()
 	dim_overlay.visible = true
+	var gname := RoleplayManager.get_garkot_name(_active_garkot_key).to_upper()
 	if _garkot_title_lbl != null:
-		_garkot_title_lbl.text = "%s — TABEL KENDARAAN TERSIMPAN" % RoleplayManager.get_garkot_name(_active_garkot_key).to_upper()
+		_garkot_title_lbl.text = "GARASI: %s" % gname
+	if _garkot_store_btn != null:
+		_garkot_store_btn.text = "SIMPAN KENDARAAN TERDEKAT KE %s" % gname
 	if _garkot_feedback_lbl != null:
 		_garkot_feedback_lbl.text = ""
+	# Pilih tab default otomatis berdasarkan isi kendaraan
+	var items := RoleplayManager.get_garkot_summary_list()
+	var c_saya := 0
+	var c_ins := 0
+	for it: Dictionary in items:
+		if bool(it.get("in_insurance", false)):
+			c_ins += 1
+		elif bool(it.get("in_garkot", false)) and str(it.get("depot_key", "")) == _active_garkot_key:
+			c_saya += 1
+	if c_saya == 0 and c_ins > 0:
+		_garkot_active_tab = "asuransi"
+	else:
+		_garkot_active_tab = "saya"
 	_rebuild_garkot_table()
 	if _garkot_modal != null:
+		_bring_overlay_to_front(_garkot_modal)
 		_garkot_modal.visible = true
+
+func _handle_garkot_store_nearest() -> void:
+	if _runtime == null:
+		return
+	var res: Dictionary = _runtime.try_store_nearest_owned_vehicle(_active_garkot_key)
+	if bool(res.get("ok", false)):
+		_garkot_active_tab = "saya"
+		if _garkot_feedback_lbl != null:
+			_garkot_feedback_lbl.text = "%s [%s] berhasil disimpan ke %s." % [str(res.get("name", "Kendaraan")), str(res.get("plate", "")), str(res.get("depot_name", "Garkot"))]
+			_garkot_feedback_lbl.add_theme_color_override("font_color", Color(0.38, 0.96, 0.68))
+		_rebuild_garkot_table()
+	else:
+		if _garkot_feedback_lbl != null:
+			_garkot_feedback_lbl.text = str(res.get("error", "Tidak ada kendaraan pribadi di dekat sini."))
+			_garkot_feedback_lbl.add_theme_color_override("font_color", Color(1.0, 0.72, 0.36))
 
 func _on_garkot_storage_changed() -> void:
 	if _garkot_modal != null and _garkot_modal.visible:
@@ -2458,97 +2604,196 @@ func _rebuild_garkot_table() -> void:
 		return
 	for ch: Node in _garkot_list_box.get_children():
 		ch.queue_free()
+
+	if _garkot_money_lbl != null:
+		var cash_v := GameManager.current_profile.cash if GameManager.current_profile != null else 0
+		var bank_v := GameManager.current_profile.bank_balance if GameManager.current_profile != null else 0
+		_garkot_money_lbl.text = ("TUNAI: %s • BANK: %s" % [GameManager.format_rupiah(cash_v), GameManager.format_rupiah(bank_v)]).to_upper()
+
 	var items := RoleplayManager.get_garkot_summary_list()
-	if items.is_empty():
+	var list_saya: Array[Dictionary] = []
+	var list_lain: Array[Dictionary] = []
+	var list_ins: Array[Dictionary] = []
+	for entry: Dictionary in items:
+		if bool(entry.get("in_insurance", false)):
+			list_ins.append(entry)
+		elif bool(entry.get("in_garkot", false)):
+			if str(entry.get("depot_key", "")) == _active_garkot_key:
+				list_saya.append(entry)
+			else:
+				list_lain.append(entry)
+
+	if _garkot_tab_saya != null:
+		_garkot_tab_saya.text = "GARASI SAYA (%d)" % list_saya.size()
+		_style_garkot_tab(_garkot_tab_saya, _garkot_active_tab == "saya", false)
+	if _garkot_tab_lain != null:
+		_garkot_tab_lain.text = "GARASI LAIN (%d)" % list_lain.size()
+		_style_garkot_tab(_garkot_tab_lain, _garkot_active_tab == "lain", false)
+	if _garkot_tab_asuransi != null:
+		_garkot_tab_asuransi.text = "ASURANSI (%d)" % list_ins.size()
+		_style_garkot_tab(_garkot_tab_asuransi, _garkot_active_tab == "asuransi", true)
+
+	var active_list: Array[Dictionary] = list_saya
+	if _garkot_active_tab == "lain":
+		active_list = list_lain
+	elif _garkot_active_tab == "asuransi":
+		active_list = list_ins
+
+	if active_list.is_empty():
 		var empty_l := Label.new()
-		empty_l.text = "Belum ada kendaraan pribadi tersimpan. Beli kendaraan di Dealer lalu tekan Klakson [H] di area parkir Garkot."
+		if _garkot_active_tab == "saya":
+			empty_l.text = "Belum ada kendaraan tersimpan di garasi ini."
+		elif _garkot_active_tab == "lain":
+			empty_l.text = "Tidak ada kendaraan tersimpan di garasi kota lainnya."
+		else:
+			empty_l.text = "Tidak ada kendaraan yang sedang berada di asuransi."
 		empty_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		empty_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		empty_l.add_theme_font_size_override("font_size", 13)
-		empty_l.add_theme_color_override("font_color", Color(0.75, 0.82, 0.80))
+		empty_l.add_theme_font_size_override("font_size", 14)
+		empty_l.add_theme_color_override("font_color", Color(0.74, 0.78, 0.86))
 		_garkot_list_box.add_child(empty_l)
 		return
-	for entry: Dictionary in items:
+
+	for entry: Dictionary in active_list:
 		var vt := int(entry["type"])
 		var v_name := str(entry["name"])
-		var v_plate := str(entry["plate"])
-		var in_gk := bool(entry["in_garkot"])
-		var in_ins := bool(entry["in_insurance"])
-		var loc_txt := str(entry["depot_name"])
-		var hp_val := int(entry["hp"])
-		var fuel_val := int(entry["fuel"])
+		var v_plate := str(entry["plate"]).replace(" ", "")
+		var in_ins := bool(entry.get("in_insurance", false))
+		var expired := bool(entry.get("expired", false))
+		var loc_txt := str(entry.get("depot_name", "Garasi"))
+		var hp_val := int(entry.get("hp", 100))
+		var fuel_val := int(entry.get("fuel", 100))
+		var fee_val := int(entry.get("fee", 0))
+		var ins_dep_key := str(entry.get("ins_depot_key", "hutan"))
 
 		var row_card := PanelContainer.new()
-		var border_col := Color(0.24, 0.34, 0.42)
-		if in_gk:
-			border_col = Color(0.12, 0.82, 0.52)
-		elif in_ins:
-			border_col = Color(0.22, 0.72, 0.96)
-		row_card.add_theme_stylebox_override("panel", UIThemeHelper.make_panel_style(Color(0.07, 0.11, 0.14, 0.94), border_col, 8, 1))
+		var card_sb := StyleBoxFlat.new()
+		card_sb.bg_color = Color(0.14, 0.16, 0.21, 0.96)
+		card_sb.border_color = Color(0.30, 0.34, 0.42, 0.78)
+		card_sb.set_border_width_all(1)
+		card_sb.set_corner_radius_all(12)
+		card_sb.content_margin_left = 18
+		card_sb.content_margin_right = 18
+		card_sb.content_margin_top = 12
+		card_sb.content_margin_bottom = 14
+		row_card.add_theme_stylebox_override("panel", card_sb)
 
-		var row := HBoxContainer.new()
-		row.add_theme_constant_override("separation", 8)
-		row_card.add_child(row)
+		var cv := VBoxContainer.new()
+		cv.add_theme_constant_override("separation", 6)
+		row_card.add_child(cv)
 
-		# Kolom 1: Nama / Plat
-		var col_name := Label.new()
-		col_name.text = "%s\n[%s]" % [v_name, v_plate]
-		col_name.custom_minimum_size = Vector2(200.0, 0.0)
-		col_name.add_theme_font_size_override("font_size", 13)
-		col_name.add_theme_color_override("font_color", Color(0.96, 0.98, 0.98))
-		row.add_child(col_name)
+		# Baris atas: Nama kendaraan + Badge Plat oval
+		var top_r := HBoxContainer.new()
+		top_r.alignment = BoxContainer.ALIGNMENT_CENTER
+		top_r.add_theme_constant_override("separation", 10)
+		cv.add_child(top_r)
 
-		# Kolom 2: Lokasi / Status
-		var col_loc := Label.new()
-		col_loc.custom_minimum_size = Vector2(160.0, 0.0)
-		col_loc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		col_loc.add_theme_font_size_override("font_size", 12)
-		if in_gk:
-			col_loc.text = "TERSIMPAN\n%s" % loc_txt
-			col_loc.add_theme_color_override("font_color", Color(0.36, 0.98, 0.70))
-		elif in_ins:
-			col_loc.text = "DI ASURANSI\n%s" % loc_txt
-			col_loc.add_theme_color_override("font_color", Color(0.42, 0.84, 1.0))
+		var name_l := Label.new()
+		name_l.text = v_name
+		name_l.add_theme_font_size_override("font_size", 18)
+		name_l.add_theme_color_override("font_color", Color(0.98, 0.99, 1.0, 1.0))
+		top_r.add_child(name_l)
+
+		var plate_pill := PanelContainer.new()
+		var pp_sb := StyleBoxFlat.new()
+		pp_sb.bg_color = Color(0.24, 0.26, 0.32, 0.90)
+		pp_sb.border_color = Color(0.86, 0.88, 0.94, 0.85)
+		pp_sb.set_border_width_all(1)
+		pp_sb.set_corner_radius_all(999)
+		pp_sb.content_margin_left = 10
+		pp_sb.content_margin_right = 10
+		pp_sb.content_margin_top = 1
+		pp_sb.content_margin_bottom = 1
+		plate_pill.add_theme_stylebox_override("panel", pp_sb)
+		var plate_l := Label.new()
+		plate_l.text = v_plate
+		plate_l.add_theme_font_size_override("font_size", 12)
+		plate_l.add_theme_color_override("font_color", Color(0.96, 0.97, 1.0, 1.0))
+		plate_pill.add_child(plate_l)
+		top_r.add_child(plate_pill)
+
+		# Baris info: BBM XX% • Mesin YY% • Status
+		var meta_l := Label.new()
+		meta_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		meta_l.add_theme_font_size_override("font_size", 13)
+		meta_l.add_theme_color_override("font_color", Color(0.76, 0.80, 0.88, 1.0))
+		if in_ins:
+			meta_l.text = "BBM %d%% • Mesin %d%% • Asuransi / Sitaan (%s)" % [fuel_val, hp_val, loc_txt]
 		else:
-			col_loc.text = "AKTIF\nDi Luar Garkot"
-			col_loc.add_theme_color_override("font_color", Color(0.96, 0.82, 0.42))
-		row.add_child(col_loc)
+			meta_l.text = "BBM %d%% • Mesin %d%% • %s" % [fuel_val, hp_val, loc_txt]
+		cv.add_child(meta_l)
 
-		# Kolom 3: HP / BBM
-		var col_stat := Label.new()
-		col_stat.custom_minimum_size = Vector2(88.0, 0.0)
-		col_stat.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		col_stat.add_theme_font_size_override("font_size", 12)
-		col_stat.text = ("HP %d%%\nBBM %d%%" % [hp_val, fuel_val]) if in_gk else "—"
-		col_stat.add_theme_color_override("font_color", Color(0.84, 0.92, 0.90))
-		row.add_child(col_stat)
+		# Baris tombol aksi pill kuning/emas di tengah (sesuai foto referensi)
+		var btn_row := HBoxContainer.new()
+		btn_row.alignment = BoxContainer.ALIGNMENT_CENTER
+		cv.add_child(btn_row)
 
-		# Kolom 4: Aksi
 		var act_btn := Button.new()
-		act_btn.custom_minimum_size = Vector2(110.0, 42.0)
-		if in_gk:
-			act_btn.text = "AMBIL"
-			UIThemeHelper.style_button(act_btn, true)
+		act_btn.custom_minimum_size = Vector2(210, 38)
+		act_btn.add_theme_font_size_override("font_size", 13)
+		var act_sb := StyleBoxFlat.new()
+		act_sb.set_corner_radius_all(999)
+		act_sb.content_margin_left = 18
+		act_sb.content_margin_right = 18
+
+		if _garkot_active_tab == "saya":
+			act_btn.text = "KELUARKAN KENDARAAN"
+			act_sb.bg_color = Color(0.16, 0.78, 0.50, 1.0)
+			act_sb.border_color = Color(0.86, 1.0, 0.92, 0.85)
+			act_sb.set_border_width_all(1)
+			act_btn.add_theme_color_override("font_color", Color(0.05, 0.14, 0.10, 1.0))
 			act_btn.pressed.connect(func() -> void:
 				AudioManager.play_ui_click()
 				_handle_garkot_retrieve(vt)
 			)
-		elif in_ins:
-			act_btn.text = "ASURANSI"
+		elif _garkot_active_tab == "lain":
+			act_btn.text = "DI %s" % loc_txt.to_upper()
 			act_btn.disabled = true
-			UIThemeHelper.style_button(act_btn, false)
+			act_sb.bg_color = Color(0.26, 0.30, 0.38, 0.85)
+			act_sb.border_color = Color(0.55, 0.60, 0.70, 0.70)
+			act_sb.set_border_width_all(1)
+			act_btn.add_theme_color_override("font_color", Color(0.82, 0.86, 0.92, 1.0))
 		else:
-			act_btn.text = "DI LUAR"
-			act_btn.disabled = true
-			UIThemeHelper.style_button(act_btn, false)
-		row.add_child(act_btn)
+			if expired:
+				act_btn.text = "HANGUS (3/3)"
+				act_btn.disabled = true
+				act_sb.bg_color = Color(0.36, 0.18, 0.18, 0.90)
+				act_sb.border_color = Color(0.88, 0.34, 0.34, 0.80)
+				act_sb.set_border_width_all(1)
+				act_btn.add_theme_color_override("font_color", Color(1.0, 0.82, 0.82, 1.0))
+			else:
+				act_btn.text = ("TEBUS %s" % GameManager.format_rupiah(fee_val)).to_upper()
+				act_sb.bg_color = Color(0.96, 0.72, 0.18, 1.0)
+				act_sb.border_color = Color(1.0, 0.92, 0.68, 0.95)
+				act_sb.set_border_width_all(1)
+				act_btn.add_theme_color_override("font_color", Color(0.18, 0.12, 0.02, 1.0))
+				act_btn.pressed.connect(func() -> void:
+					AudioManager.play_ui_click()
+					_handle_garkot_claim_insurance(vt, ins_dep_key)
+				)
+		act_btn.add_theme_stylebox_override("normal", act_sb)
+		act_btn.add_theme_stylebox_override("hover", act_sb)
+		act_btn.add_theme_stylebox_override("pressed", act_sb)
+		act_btn.add_theme_stylebox_override("disabled", act_sb)
+		btn_row.add_child(act_btn)
 		_garkot_list_box.add_child(row_card)
+
+func _handle_garkot_claim_insurance(v_type: int, depot_key: String) -> void:
+	var res := RoleplayManager.claim_insured_vehicle(v_type, depot_key)
+	if not bool(res.get("ok", false)):
+		if _garkot_feedback_lbl != null:
+			_garkot_feedback_lbl.text = str(res.get("error", "Gagal menebus kendaraan dari asuransi."))
+			_garkot_feedback_lbl.add_theme_color_override("font_color", Color(1.0, 0.44, 0.40))
+		return
+	_close_overlays()
+	_show_toast("%s berhasil ditebus (%s)! Silakan ambil di %s." % [str(res.get("name", "Kendaraan")), GameManager.format_rupiah(int(res.get("fee", 0))), str(res.get("depot_name", "Asuransi"))])
 
 func _handle_garkot_retrieve(v_type: int) -> void:
 	var res := RoleplayManager.retrieve_vehicle_from_garkot(v_type)
 	if not bool(res.get("ok", false)):
 		if _garkot_feedback_lbl != null:
 			_garkot_feedback_lbl.text = str(res.get("error", "Gagal mengeluarkan kendaraan."))
+			_garkot_feedback_lbl.add_theme_color_override("font_color", Color(1.0, 0.44, 0.40))
 		return
 	_close_overlays()
 	_show_toast("%s [%s] dikeluarkan tepat di depan Anda!" % [str(res.get("name", "Kendaraan")), str(res.get("plate", ""))])
@@ -3822,32 +4067,32 @@ func _make_outlined_label(txt: String, font_sz: int, col: Color, align_h: Horizo
 	lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	lbl.add_theme_font_size_override("font_size", font_sz)
 	lbl.add_theme_color_override("font_color", col)
-	lbl.add_theme_color_override("font_outline_color", Color(0.0, 0.0, 0.0, 0.92))
-	lbl.add_theme_constant_override("outline_size", 4)
+	lbl.add_theme_color_override("font_outline_color", Color(0.0, 0.0, 0.0, 0.94))
+	lbl.add_theme_constant_override("outline_size", 5)
 	return lbl
 
-func _make_stat_row(text_val: String, text_col: Color, icon_glyph: String, icon_col: Color) -> Array:
+func _make_stat_row(text_val: String, text_col: Color, icon_glyph: String, icon_col: Color, text_font_sz: int = 21) -> Array:
 	var row := HBoxContainer.new()
 	row.alignment = BoxContainer.ALIGNMENT_END
-	row.add_theme_constant_override("separation", 8)
+	row.add_theme_constant_override("separation", 12)
 	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var lbl := _make_outlined_label(text_val, 14, text_col, HORIZONTAL_ALIGNMENT_RIGHT)
+	var lbl := _make_outlined_label(text_val, text_font_sz, text_col, HORIZONTAL_ALIGNMENT_RIGHT)
 	lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	row.add_child(lbl)
 	var badge := PanelContainer.new()
-	badge.custom_minimum_size = Vector2(20, 20)
+	badge.custom_minimum_size = Vector2(30, 30)
 	badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var bsb := StyleBoxFlat.new()
-	bsb.bg_color = Color(icon_col.r, icon_col.g, icon_col.b, 0.24)
+	bsb.bg_color = Color(icon_col.r, icon_col.g, icon_col.b, 0.28)
 	bsb.border_color = icon_col
-	bsb.set_border_width_all(1)
-	bsb.set_corner_radius_all(5)
+	bsb.set_border_width_all(2)
+	bsb.set_corner_radius_all(7)
 	badge.add_theme_stylebox_override("panel", bsb)
 	var ic := Label.new()
 	ic.text = icon_glyph
 	ic.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	ic.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	ic.add_theme_font_size_override("font_size", 11)
+	ic.add_theme_font_size_override("font_size", 17)
 	ic.add_theme_color_override("font_color", icon_col)
 	ic.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	badge.add_child(ic)
@@ -3855,11 +4100,34 @@ func _make_stat_row(text_val: String, text_col: Color, icon_glyph: String, icon_
 	return [row, lbl]
 
 func _setup_modern_top_hud() -> void:
+	# 0. Tombol transparan di atas MinimapBox agar tap/klik Maps selalu responsif di Android & Desktop
+	if minimap_box != null and _minimap_tap_btn == null:
+		minimap_box.mouse_filter = Control.MOUSE_FILTER_STOP
+		_minimap_tap_btn = Button.new()
+		_minimap_tap_btn.name = "MinimapTapOverlay"
+		_minimap_tap_btn.flat = true
+		_minimap_tap_btn.focus_mode = Control.FOCUS_NONE
+		_minimap_tap_btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+		_minimap_tap_btn.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		var empty_sb := StyleBoxEmpty.new()
+		_minimap_tap_btn.add_theme_stylebox_override("normal", empty_sb)
+		_minimap_tap_btn.add_theme_stylebox_override("hover", empty_sb)
+		_minimap_tap_btn.add_theme_stylebox_override("pressed", empty_sb)
+		_minimap_tap_btn.add_theme_stylebox_override("focus", empty_sb)
+		_minimap_tap_btn.add_theme_stylebox_override("disabled", empty_sb)
+		minimap_box.add_child(_minimap_tap_btn)
+		MultiTouchButtonHelper.attach(_minimap_tap_btn)
+		_minimap_tap_btn.pressed.connect(_request_open_map_hub)
+
 	# 1. Lepaskan tombol Pesan (Chat) & Inventory dari TopBar menjadi tombol floating mandiri
+	# Pastikan diletakkan di BAWAH DimOverlay agar tidak menutupi layar Pengaturan/Peta/Inventory!
+	var under_idx := dim_overlay.get_index() if dim_overlay != null else -1
 	if btn_chat != null:
 		if btn_chat.get_parent() != self:
 			btn_chat.get_parent().remove_child(btn_chat)
 			add_child(btn_chat)
+		if under_idx >= 0:
+			move_child(btn_chat, clampi(dim_overlay.get_index(), 0, get_child_count() - 1))
 		btn_chat.anchor_left = 0.0
 		btn_chat.anchor_top = 0.0
 		btn_chat.anchor_right = 0.0
@@ -3875,15 +4143,17 @@ func _setup_modern_top_hud() -> void:
 		if btn_inventory.get_parent() != self:
 			btn_inventory.get_parent().remove_child(btn_inventory)
 			add_child(btn_inventory)
+		if under_idx >= 0:
+			move_child(btn_inventory, clampi(dim_overlay.get_index(), 0, get_child_count() - 1))
 		btn_inventory.anchor_left = 0.0
 		btn_inventory.anchor_top = 0.0
 		btn_inventory.anchor_right = 0.0
 		btn_inventory.anchor_bottom = 0.0
-		btn_inventory.offset_left = 92.0
+		btn_inventory.offset_left = 90.0
 		btn_inventory.offset_top = 188.0
-		btn_inventory.offset_right = 156.0
-		btn_inventory.offset_bottom = 252.0
-		btn_inventory.custom_minimum_size = Vector2(64, 64)
+		btn_inventory.offset_right = 144.0
+		btn_inventory.offset_bottom = 242.0
+		btn_inventory.custom_minimum_size = Vector2(54, 54)
 		btn_inventory.visible = true
 		btn_inventory.tooltip_text = "Inventory"
 
@@ -3902,8 +4172,10 @@ func _setup_modern_top_hud() -> void:
 		_compass_bar.offset_bottom = 66.0
 		_compass_bar.draw.connect(_on_compass_draw)
 		add_child(_compass_bar)
+		if under_idx >= 0:
+			move_child(_compass_bar, clampi(dim_overlay.get_index(), 0, get_child_count() - 1))
 
-	# 3. Klaster Info Pojok Kanan Atas (24/7 ONLINE, sinyal, ping, lingkaran hijau ID, tanggal/jam, player, uang, uang merah, fraksi, family)
+	# 3. Klaster Info Pojok Kanan Atas (diperbesar secara keseluruhan)
 	if _top_right_hud == null:
 		_top_right_hud = VBoxContainer.new()
 		_top_right_hud.name = "TopRightHud"
@@ -3912,87 +4184,89 @@ func _setup_modern_top_hud() -> void:
 		_top_right_hud.anchor_right = 1.0
 		_top_right_hud.anchor_top = 0.0
 		_top_right_hud.anchor_bottom = 0.0
-		_top_right_hud.offset_left = -330.0
+		_top_right_hud.offset_left = -460.0
 		_top_right_hud.offset_right = -16.0
 		_top_right_hud.offset_top = 12.0
-		_top_right_hud.offset_bottom = 222.0
-		_top_right_hud.add_theme_constant_override("separation", 3)
+		_top_right_hud.offset_bottom = 320.0
+		_top_right_hud.add_theme_constant_override("separation", 7)
 
 		var row_top := HBoxContainer.new()
 		row_top.alignment = BoxContainer.ALIGNMENT_END
-		row_top.add_theme_constant_override("separation", 7)
+		row_top.add_theme_constant_override("separation", 10)
 		row_top.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		_top_right_hud.add_child(row_top)
 
-		_tr_status_lbl = _make_outlined_label("24/7 ONLINE", 12, Color(0.24, 0.96, 0.62, 1.0), HORIZONTAL_ALIGNMENT_RIGHT)
+		_tr_status_lbl = _make_outlined_label("24/7 ONLINE", 17, Color(0.24, 0.96, 0.62, 1.0), HORIZONTAL_ALIGNMENT_RIGHT)
 		row_top.add_child(_tr_status_lbl)
 
 		_tr_signal_ctrl = Control.new()
-		_tr_signal_ctrl.custom_minimum_size = Vector2(24, 16)
+		_tr_signal_ctrl.custom_minimum_size = Vector2(34, 22)
 		_tr_signal_ctrl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		_tr_signal_ctrl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		_tr_signal_ctrl.draw.connect(_on_signal_bars_draw)
 		row_top.add_child(_tr_signal_ctrl)
 
-		_tr_ping_lbl = _make_outlined_label("--ms", 12, Color(0.32, 0.96, 0.62, 1.0), HORIZONTAL_ALIGNMENT_RIGHT)
+		_tr_ping_lbl = _make_outlined_label("--ms", 17, Color(0.32, 0.96, 0.62, 1.0), HORIZONTAL_ALIGNMENT_RIGHT)
 		row_top.add_child(_tr_ping_lbl)
 
 		var id_circle := PanelContainer.new()
-		id_circle.custom_minimum_size = Vector2(44, 34)
+		id_circle.custom_minimum_size = Vector2(62, 48)
 		id_circle.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		var id_sb := StyleBoxFlat.new()
-		id_sb.bg_color = Color(0.05, 0.22, 0.14, 0.90)
+		id_sb.bg_color = Color(0.05, 0.22, 0.14, 0.92)
 		id_sb.border_color = Color(0.18, 0.94, 0.56, 1.0)
-		id_sb.set_border_width_all(2)
+		id_sb.set_border_width_all(3)
 		id_sb.set_corner_radius_all(999)
-		id_sb.content_margin_left = 8
-		id_sb.content_margin_right = 8
-		id_sb.content_margin_top = 2
-		id_sb.content_margin_bottom = 2
+		id_sb.content_margin_left = 10
+		id_sb.content_margin_right = 10
+		id_sb.content_margin_top = 3
+		id_sb.content_margin_bottom = 3
 		id_circle.add_theme_stylebox_override("panel", id_sb)
-		_tr_id_lbl = _make_outlined_label("100", 14, Color(0.96, 1.0, 0.97, 1.0), HORIZONTAL_ALIGNMENT_CENTER)
+		_tr_id_lbl = _make_outlined_label("100", 22, Color(0.96, 1.0, 0.97, 1.0), HORIZONTAL_ALIGNMENT_CENTER)
 		id_circle.add_child(_tr_id_lbl)
 		row_top.add_child(id_circle)
 
 		var brand_badge := PanelContainer.new()
-		brand_badge.custom_minimum_size = Vector2(40, 26)
+		brand_badge.custom_minimum_size = Vector2(54, 36)
 		brand_badge.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		brand_badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		var br_sb := StyleBoxFlat.new()
-		br_sb.bg_color = Color(0.10, 0.10, 0.14, 0.88)
+		br_sb.bg_color = Color(0.10, 0.10, 0.14, 0.90)
 		br_sb.border_color = Color(0.96, 0.68, 0.18, 0.95)
-		br_sb.set_border_width_all(1)
-		br_sb.set_corner_radius_all(6)
+		br_sb.set_border_width_all(2)
+		br_sb.set_corner_radius_all(8)
 		brand_badge.add_theme_stylebox_override("panel", br_sb)
-		var br_lbl := _make_outlined_label("NL", 11, UIThemeHelper.COL_GOLD, HORIZONTAL_ALIGNMENT_CENTER)
+		var br_lbl := _make_outlined_label("NL", 16, UIThemeHelper.COL_GOLD, HORIZONTAL_ALIGNMENT_CENTER)
 		brand_badge.add_child(br_lbl)
 		row_top.add_child(brand_badge)
 
-		var r_dt := _make_stat_row("01/01/2026 • 12:00", Color(0.96, 0.98, 1.0, 1.0), "◷", Color(0.96, 0.30, 0.32))
+		var r_dt := _make_stat_row("01/01/2026 • 12:00", Color(0.96, 0.98, 1.0, 1.0), "◷", Color(0.96, 0.30, 0.32), 21)
 		_top_right_hud.add_child(r_dt[0])
 		_tr_datetime_lbl = r_dt[1] as Label
 
-		var r_pl := _make_stat_row("1/128 Players", Color(0.96, 0.98, 1.0, 1.0), "●", Color(0.96, 0.30, 0.32))
+		var r_pl := _make_stat_row("1/128 Players", Color(0.96, 0.98, 1.0, 1.0), "●", Color(0.96, 0.30, 0.32), 21)
 		_top_right_hud.add_child(r_pl[0])
 		_tr_players_lbl = r_pl[1] as Label
 
-		var r_cash := _make_stat_row("Rp 500.000", Color(0.96, 0.99, 0.97, 1.0), "$", Color(0.24, 0.94, 0.62))
+		var r_cash := _make_stat_row("Rp 500.000", Color(0.96, 0.99, 0.97, 1.0), "$", Color(0.24, 0.94, 0.62), 22)
 		_top_right_hud.add_child(r_cash[0])
 		_tr_cash_lbl = r_cash[1] as Label
 
-		var r_dirty := _make_stat_row("Rp 0", Color(1.0, 0.28, 0.28, 1.0), "!", Color(0.98, 0.22, 0.24))
+		var r_dirty := _make_stat_row("Rp 0", Color(1.0, 0.28, 0.28, 1.0), "!", Color(0.98, 0.22, 0.24), 22)
 		_top_right_hud.add_child(r_dirty[0])
 		_tr_dirty_lbl = r_dirty[1] as Label
 
-		var r_job := _make_stat_row("Warga Baru", Color(0.98, 0.86, 0.44, 1.0), "■", Color(0.98, 0.68, 0.16))
+		var r_job := _make_stat_row("Warga Baru", Color(0.98, 0.86, 0.44, 1.0), "■", Color(0.98, 0.68, 0.16), 21)
 		_top_right_hud.add_child(r_job[0])
 		_tr_job_lbl = r_job[1] as Label
 
-		var r_fam := _make_stat_row("Non-Family", Color(0.92, 0.94, 0.98, 1.0), "♦", Color(0.96, 0.30, 0.32))
+		var r_fam := _make_stat_row("Non-Family", Color(0.92, 0.94, 0.98, 1.0), "♦", Color(0.96, 0.30, 0.32), 21)
 		_top_right_hud.add_child(r_fam[0])
 		_tr_family_lbl = r_fam[1] as Label
 
 		add_child(_top_right_hud)
+		if under_idx >= 0:
+			move_child(_top_right_hud, clampi(dim_overlay.get_index(), 0, get_child_count() - 1))
 
 func _on_compass_draw() -> void:
 	if _compass_bar == null:
@@ -4073,11 +4347,11 @@ func _on_signal_bars_draw() -> void:
 			active_bars = 1
 			bar_col = Color(0.96, 0.30, 0.32, 1.0)
 	for i: int in range(4):
-		var bh := 4.0 + float(i) * 3.0
-		var bx := float(i) * 6.0
-		var by := 14.0 - bh
+		var bh := 6.0 + float(i) * 4.5
+		var bx := float(i) * 8.5
+		var by := 20.0 - bh
 		var c := bar_col if i < active_bars else Color(0.32, 0.36, 0.44, 0.55)
-		_tr_signal_ctrl.draw_rect(Rect2(bx, by, 4.0, bh), c)
+		_tr_signal_ctrl.draw_rect(Rect2(bx, by, 5.5, bh), c)
 
 func _on_top_hud_network_changed() -> void:
 	_refresh_top_right_hud(true)
@@ -4141,6 +4415,7 @@ func _build_map_hub_modal() -> void:
 	_map_hub_modal = PanelContainer.new()
 	_map_hub_modal.name = "MapHubModal"
 	_map_hub_modal.visible = false
+	_map_hub_modal.mouse_filter = Control.MOUSE_FILTER_STOP
 	_map_hub_modal.custom_minimum_size = Vector2(420, 390)
 	_map_hub_modal.anchor_left = 0.5
 	_map_hub_modal.anchor_top = 0.5
@@ -4188,6 +4463,7 @@ func _build_map_hub_modal() -> void:
 		if _player != null:
 			_player.set_move_input(Vector2.ZERO)
 		_sync_world_map_state()
+		_bring_overlay_to_front(world_map_overlay)
 		world_map_overlay.open_map()
 	)
 	v.add_child(b_open_map)
@@ -4200,6 +4476,7 @@ func _build_map_hub_modal() -> void:
 		AudioManager.play_ui_click()
 		_close_overlays()
 		dim_overlay.visible = true
+		_bring_overlay_to_front(roleplay_panel)
 		roleplay_panel.open_panel(0)
 	)
 	v.add_child(b_rp)
@@ -4212,6 +4489,7 @@ func _build_map_hub_modal() -> void:
 		AudioManager.play_ui_click()
 		_map_hub_modal.visible = false
 		dim_overlay.visible = true
+		_bring_overlay_to_front(settings_panel)
 		settings_panel.open_panel()
 	)
 	v.add_child(b_settings)
@@ -4261,6 +4539,7 @@ func _open_map_hub() -> void:
 		var nm := GameManager.current_profile.character_name if GameManager.current_profile != null else "Warga"
 		_map_hub_sub_lbl.text = "%s  •  ID #%d  •  %s" % [nm, NetworkManager.get_local_player_id(), RoleplayManager.get_family_name()]
 	dim_overlay.visible = true
+	_bring_overlay_to_front(_map_hub_modal)
 	_map_hub_modal.visible = true
 
 # ==============================================================================
@@ -4567,6 +4846,8 @@ func _open_hud_editor() -> void:
 		"quick_inv_badge": quick_inv_badge.visible,
 	}
 	_hud_editor_active = true
+	if _hud_editor_overlay.get_parent() == self:
+		move_child(_hud_editor_overlay, get_child_count() - 1)
 	_hud_editor_dragging = false
 	_hud_editor_drag_touch_idx = -1
 	_hud_editor_selected_id = ""

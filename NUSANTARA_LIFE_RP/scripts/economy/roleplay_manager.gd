@@ -1492,20 +1492,39 @@ func retrieve_vehicle_from_garkot(v_type: int) -> Dictionary:
 
 func get_garkot_summary_list() -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
+	var seen: Dictionary = {}
+	for v_type: int in owned_vehicles:
+		seen[v_type] = true
+	for k: Variant in vehicle_insured_status.keys():
+		if bool(vehicle_insured_status[k]):
+			seen[int(k)] = true
+	for k: Variant in vehicle_insurance_expired.keys():
+		if bool(vehicle_insurance_expired[k]):
+			seen[int(k)] = true
 	for v: Dictionary in VEHICLE_CATALOG:
 		var vt := int(v["type"])
-		if not owned_vehicles.has(vt):
+		if not seen.has(vt):
 			continue
 		var in_ins := is_vehicle_in_insurance(vt)
-		var in_gk := is_vehicle_in_garkot(vt) and not in_ins
+		var expired := is_vehicle_insurance_expired(vt)
+		var in_gk := is_vehicle_in_garkot(vt) and not in_ins and not expired
 		var dep_key := get_vehicle_garkot_depot(vt)
+		var ins_dep_key := get_vehicle_insurance_depot(vt)
+		var used := get_insurance_claims_used(vt)
 		out.append({
 			"type": vt,
 			"name": str(v["name"]),
 			"plate": str(owned_vehicle_plates.get(str(vt), "B 0000 NR")),
 			"in_garkot": in_gk,
-			"in_insurance": in_ins,
-			"depot_name": get_garkot_name(dep_key) if in_gk else (get_insurance_depot_name(get_vehicle_insurance_depot(vt)) if in_ins else "Di Luar"),
+			"depot_key": dep_key if in_gk else "",
+			"in_insurance": in_ins or expired,
+			"expired": expired,
+			"ins_depot_key": ins_dep_key,
+			"reason": get_vehicle_insurance_reason(vt),
+			"fee": get_insurance_fee(vt),
+			"claims_used": used,
+			"claims_remaining": maxi(0, MAX_INSURANCE_CLAIMS - used),
+			"depot_name": get_garkot_name(dep_key) if in_gk else (get_insurance_depot_name(ins_dep_key) if (in_ins or expired) else "Di Luar"),
 			"hp": roundi(get_vehicle_garkot_hp(vt)) if in_gk else 100,
 			"fuel": roundi(get_vehicle_garkot_fuel(vt)) if in_gk else 100,
 		})

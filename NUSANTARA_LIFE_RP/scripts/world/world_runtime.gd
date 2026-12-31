@@ -468,6 +468,36 @@ func try_store_vehicle_in_garkot(veh: NusantaraVehicle, garkot_key: String) -> D
 	veh.queue_free()
 	return res
 
+func try_store_nearest_owned_vehicle(garkot_key: String) -> Dictionary:
+	if _active_veh_ref != null and is_instance_valid(_active_veh_ref):
+		return try_store_vehicle_in_garkot(_active_veh_ref, garkot_key)
+	var ref_pos := _player.global_position if (_player != null and is_instance_valid(_player)) else Vector3.ZERO
+	var acc_id: String = GameManager.current_profile.account_id if GameManager.current_profile != null else ""
+	var best_veh: NusantaraVehicle = null
+	var best_dist_sq: float = 28.0 * 28.0
+	if _spawned_personal_vehicle != null and is_instance_valid(_spawned_personal_vehicle):
+		var d_sq := ref_pos.distance_squared_to(_spawned_personal_vehicle.global_position)
+		if d_sq <= best_dist_sq:
+			best_dist_sq = d_sq
+			best_veh = _spawned_personal_vehicle
+	var tree := get_tree()
+	if tree != null:
+		for node_v: Variant in tree.get_nodes_in_group("vehicles"):
+			var v := node_v as NusantaraVehicle
+			if v == null or not is_instance_valid(v):
+				continue
+			if v.is_terminal_bus or v.is_depot_sweeper:
+				continue
+			if not v.is_owned_by(acc_id) and not GameManager.is_admin_session():
+				continue
+			var d2 := ref_pos.distance_squared_to(v.global_position)
+			if d2 < best_dist_sq:
+				best_dist_sq = d2
+				best_veh = v
+	if best_veh == null:
+		return {"ok": false, "error": "Tidak ada kendaraan pribadi Anda di dekat garasi ini (maks 28m)."}
+	return try_store_vehicle_in_garkot(best_veh, garkot_key)
+
 func _on_garkot_vehicle_spawn(v_type: int, saved_hp: float, saved_fuel: float) -> void:
 	if _spawned_personal_vehicle != null and is_instance_valid(_spawned_personal_vehicle):
 		if _spawned_personal_vehicle.get_driver() == null:

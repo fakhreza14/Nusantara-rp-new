@@ -12,6 +12,8 @@ const RELEASE_PAD_PX := 26.0
 var btn: BaseButton = null
 var _active_finger: int = -1
 var _mouse_down: bool = false
+var _mouse_emulated: bool = false
+var _last_touch_msec: int = -1000
 var _press_origin: Vector2 = Vector2.ZERO
 var _base_modulate: Color = Color.WHITE
 
@@ -45,19 +47,23 @@ func _is_usable() -> bool:
 func _is_near_button(global_pos: Vector2) -> bool:
 	if btn == null or not is_instance_valid(btn):
 		return false
-	return btn.get_global_rect().grow(RELEASE_PAD_PX).has_point(global_pos)
+	var inv := btn.get_global_transform_with_canvas().affine_inverse()
+	var local_pos := inv * global_pos
+	return Rect2(Vector2.ZERO, btn.size).grow(RELEASE_PAD_PX).has_point(local_pos)
 
 func _set_visual_pressed(is_down: bool) -> void:
 	if btn == null or not is_instance_valid(btn):
 		return
+	var cur_a := btn.modulate.a
 	if is_down:
-		btn.modulate = Color(0.80, 0.90, 1.0, 1.0)
+		btn.modulate = Color(0.80, 0.90, 1.0, cur_a)
 	else:
-		btn.modulate = _base_modulate
+		btn.modulate = Color(_base_modulate.r, _base_modulate.g, _base_modulate.b, cur_a)
 
 func _cancel_press() -> void:
 	_active_finger = -1
 	_mouse_down = false
+	_mouse_emulated = false
 	_set_visual_pressed(false)
 
 func _fire_pressed() -> void:
@@ -71,22 +77,34 @@ func _on_gui_input(event: InputEvent) -> void:
 		var st := event as InputEventScreenTouch
 		if st.pressed and _active_finger == -1:
 			_active_finger = st.index
+			_last_touch_msec = Time.get_ticks_msec()
 			_press_origin = st.position
 			_set_visual_pressed(true)
 			btn.accept_event()
 	elif event is InputEventMouseButton:
 		var mb := event as InputEventMouseButton
-		if mb.device == -1:
-			# Blokir mouse sintetis dari emulate_mouse_from_touch
-			btn.accept_event()
+		if mb.button_index != MOUSE_BUTTON_LEFT or not mb.pressed:
 			return
-		if mb.button_index == MOUSE_BUTTON_LEFT and mb.pressed and _active_finger == -1:
+		if mb.device == -1:
+			# Cegah double-fire jika InputEventScreenTouch sudah masuk, namun tetap izinkan fallback jika perangkat hanya mengirim emulated mouse.
+			if _active_finger != -1 or (Time.get_ticks_msec() - _last_touch_msec) < 180:
+				btn.accept_event()
+				return
 			_mouse_down = true
+			_mouse_emulated = true
+			_press_origin = mb.position
+			_set_visual_pressed(true)
+			btn.accept_event()
+		elif _active_finger == -1:
+			_mouse_down = true
+			_mouse_emulated = false
 			_press_origin = mb.position
 			_set_visual_pressed(true)
 			btn.accept_event()
 
 func _input(event: InputEvent) -> void:
+	if event is InputEventScreenTouch and (event as InputEventScreenTouch).pressed:
+		_last_touch_msec = Time.get_ticks_msec()
 	if _active_finger == -1 and not _mouse_down:
 		return
 	if btn == null or not is_instance_valid(btn) or not btn.is_visible_in_tree():
@@ -102,7 +120,8 @@ func _input(event: InputEvent) -> void:
 				_fire_pressed()
 	elif _mouse_down and event is InputEventMouseButton:
 		var mb := event as InputEventMouseButton
-		if mb.device != -1 and mb.button_index == MOUSE_BUTTON_LEFT and not mb.pressed:
+		var match_dev := (_mouse_emulated and mb.device == -1) or (not _mouse_emulated and mb.device != -1)
+		if match_dev and mb.button_index == MOUSE_BUTTON_LEFT and not mb.pressed:
 			var fire := _is_near_button(mb.position)
 			_cancel_press()
 			if fire:

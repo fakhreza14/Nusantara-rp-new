@@ -530,6 +530,7 @@ func _connect_controls() -> void:
 			return
 		_close_overlays()
 		dim_overlay.visible = true
+		_bring_overlay_to_front(roleplay_panel)
 		roleplay_panel.open_panel(2)
 	)
 	InventoryManager.inventory_changed.connect(_refresh_quick_inv_badge)
@@ -548,6 +549,7 @@ func _connect_controls() -> void:
 		AudioManager.play_ui_click()
 		_close_overlays()
 		dim_overlay.visible = true
+		_bring_overlay_to_front(roleplay_panel)
 		roleplay_panel.open_panel(0)
 	)
 	roleplay_panel.closed.connect(_close_overlays)
@@ -587,6 +589,8 @@ func _connect_controls() -> void:
 	btn_open_settings.pressed.connect(func() -> void:
 		AudioManager.play_ui_click()
 		pause_modal.visible = false
+		dim_overlay.visible = true
+		_bring_overlay_to_front(settings_panel)
 		settings_panel.open_panel()
 	)
 	settings_panel.closed.connect(func() -> void: _open_map_hub())
@@ -630,6 +634,10 @@ func _set_chat_open(should_open: bool) -> void:
 	if _chat_tween != null and _chat_tween.is_valid():
 		_chat_tween.kill()
 	if should_open:
+		if chat_panel.get_parent() == self:
+			move_child(chat_panel, get_child_count() - 1)
+		if item_toast != null and item_toast.get_parent() == self:
+			move_child(item_toast, get_child_count() - 1)
 		chat_panel.visible = true
 		chat_panel.clip_contents = true
 		chat_panel.offset_top = CHAT_HIDDEN_TOP
@@ -979,6 +987,8 @@ func _on_wheel_item_activated(item_id: String) -> void:
 		_close_overlays()
 		if _smartphone_ui != null:
 			var t_str := clock_time_lbl.text if clock_time_lbl != null else "12:00 WIB"
+			if _smartphone_ui.get_parent() == self:
+				move_child(_smartphone_ui, get_child_count() - 1)
 			_smartphone_ui.open_phone(t_str)
 	elif item_id == "citizen_card":
 		if RoleplayManager.has_ktp():
@@ -986,6 +996,7 @@ func _on_wheel_item_activated(item_id: String) -> void:
 		else:
 			_close_overlays()
 			dim_overlay.visible = true
+			_bring_overlay_to_front(roleplay_panel)
 			roleplay_panel.open_panel(5)
 	else:
 		_show_toast("Perlengkapan aktif: " + str(def["name"]))
@@ -1413,16 +1424,19 @@ func _on_info_interact_triggered(title: String, message: String) -> void:
 		"OPEN_RP_JOBS":
 			_close_overlays()
 			dim_overlay.visible = true
+			_bring_overlay_to_front(roleplay_panel)
 			roleplay_panel.open_panel(0)
 			return
 		"OPEN_RP_BANK":
 			_close_overlays()
 			dim_overlay.visible = true
+			_bring_overlay_to_front(roleplay_panel)
 			roleplay_panel.open_panel(1)
 			return
 		"OPEN_RP_SHOP":
 			_close_overlays()
 			dim_overlay.visible = true
+			_bring_overlay_to_front(roleplay_panel)
 			roleplay_panel.open_panel(2)
 			return
 		"OPEN_ITEM_SHOP":
@@ -1435,6 +1449,7 @@ func _on_info_interact_triggered(title: String, message: String) -> void:
 			if _wardrobe_panel != null:
 				_close_overlays()
 				dim_overlay.visible = true
+				_bring_overlay_to_front(_wardrobe_panel)
 				_wardrobe_panel.open_wardrobe_mode()
 			return
 		"OPEN_KTP_BALAIKOTA":
@@ -1453,6 +1468,7 @@ func _on_info_interact_triggered(title: String, message: String) -> void:
 			if GameManager.is_admin_session():
 				_close_overlays()
 				dim_overlay.visible = true
+				_bring_overlay_to_front(roleplay_panel)
 				roleplay_panel.open_panel(6)
 			else:
 				_show_toast("Akses ditolak. Hanya akun Admin.")
@@ -1460,6 +1476,7 @@ func _on_info_interact_triggered(title: String, message: String) -> void:
 		"OPEN_RP_PROPERTY":
 			_close_overlays()
 			dim_overlay.visible = true
+			_bring_overlay_to_front(roleplay_panel)
 			roleplay_panel.open_panel(3)
 			return
 		"OPEN_GUN_SHOP":
@@ -1569,6 +1586,7 @@ func _on_info_interact_triggered(title: String, message: String) -> void:
 	dim_overlay.visible = true
 	info_title_lbl.text = title
 	info_body_lbl.text = clean_msg
+	_bring_overlay_to_front(info_popup)
 	info_popup.visible = true
 
 func _reset_sprint_hold() -> void:
@@ -1699,21 +1717,25 @@ func _build_combat_and_phone_ui() -> void:
 	_smartphone_ui.open_bank_requested.connect(func() -> void:
 		_close_overlays()
 		dim_overlay.visible = true
+		_bring_overlay_to_front(roleplay_panel)
 		roleplay_panel.open_panel(1)
 	)
 	_smartphone_ui.open_jobs_requested.connect(func() -> void:
 		_close_overlays()
 		dim_overlay.visible = true
+		_bring_overlay_to_front(roleplay_panel)
 		roleplay_panel.open_panel(0)
 	)
 	_smartphone_ui.open_garage_requested.connect(func() -> void:
 		_close_overlays()
 		dim_overlay.visible = true
+		_bring_overlay_to_front(roleplay_panel)
 		roleplay_panel.open_panel(3)
 	)
 	_smartphone_ui.open_ktp_requested.connect(func() -> void:
 		_close_overlays()
 		dim_overlay.visible = true
+		_bring_overlay_to_front(roleplay_panel)
 		roleplay_panel.open_panel(5)
 	)
 	_smartphone_ui.open_ktp_card_requested.connect(_open_my_ktp_card)
@@ -1723,6 +1745,7 @@ func _build_combat_and_phone_ui() -> void:
 		if GameManager.is_admin_session():
 			_close_overlays()
 			dim_overlay.visible = true
+			_bring_overlay_to_front(roleplay_panel)
 			roleplay_panel.open_panel(6)
 	)
 	_smartphone_ui.gps_gun_shop_requested.connect(func() -> void:
@@ -2400,8 +2423,12 @@ func _on_player_fainted_started(reason: String, wait_seconds: float, has_nurse: 
 	if _sickness_badge != null:
 		_sickness_badge.visible = false
 	if _fainted_blur_rect != null:
+		if _fainted_blur_rect.get_parent() == self:
+			move_child(_fainted_blur_rect, get_child_count() - 1)
 		_fainted_blur_rect.visible = true
 	if _fainted_panel != null:
+		if _fainted_panel.get_parent() == self:
+			move_child(_fainted_panel, get_child_count() - 1)
 		_fainted_panel.visible = true
 	if _fainted_reason_lbl != null:
 		_fainted_reason_lbl.text = reason
@@ -2478,6 +2505,7 @@ func _open_gun_shop_modal() -> void:
 	_close_overlays()
 	dim_overlay.visible = true
 	if _gun_shop_modal != null:
+		_bring_overlay_to_front(_gun_shop_modal)
 		_gun_shop_modal.visible = true
 
 func _buy_gun_shop_item(item_def: Dictionary) -> void:
@@ -2810,6 +2838,7 @@ func _open_insurance_modal(depot_key: String) -> void:
 		_insurance_feedback_lbl.text = ""
 	_rebuild_insurance_list()
 	if _insurance_modal != null:
+		_bring_overlay_to_front(_insurance_modal)
 		_insurance_modal.visible = true
 
 func _on_vehicle_insurance_changed() -> void:
@@ -2913,6 +2942,7 @@ func _handle_claim_vehicle(v_type: int) -> void:
 	dim_overlay.visible = true
 	info_title_lbl.text = "KLAIM ASURANSI BERHASIL"
 	info_body_lbl.text = "%s berhasil diklaim di %s!\n\nBiaya Klaim: %s\nKlaim Terpakai: %d / %d (Sisa %d)\n\nKendaraan telah diperbaiki 100% (HP & BBM penuh) dan menunggu di AREA KLAIM depan kantor asuransi." % [v_name, depot_name, fee_txt, used, RoleplayManager.MAX_INSURANCE_CLAIMS, rem]
+	_bring_overlay_to_front(info_popup)
 	info_popup.visible = true
 
 # ===================== MODAL KTP BALAIKOTA & TOKO ITEM =====================
@@ -2926,6 +2956,7 @@ func _open_ktp_modal() -> void:
 		return
 	_ktp_feedback_lbl.text = ""
 	dim_overlay.visible = true
+	_bring_overlay_to_front(_ktp_modal)
 	_ktp_modal.visible = true
 
 func _build_ktp_modal() -> void:
@@ -3021,6 +3052,7 @@ func _open_item_shop_modal(shop_title: String = "TOKO ITEM NUSANTARA") -> void:
 	_refresh_profile_bar()
 	_shop_feedback_lbl.text = ""
 	dim_overlay.visible = true
+	_bring_overlay_to_front(_item_shop_modal)
 	_item_shop_modal.visible = true
 
 func _build_item_shop_modal() -> void:
@@ -3224,6 +3256,7 @@ func _open_my_ktp_card() -> void:
 	_close_overlays()
 	dim_overlay.visible = true
 	if _identity_card_hud != null:
+		_bring_overlay_to_front(_identity_card_hud)
 		_identity_card_hud.show_ktp(data)
 
 func _open_my_sim_card() -> void:
@@ -3234,6 +3267,7 @@ func _open_my_sim_card() -> void:
 	_close_overlays()
 	dim_overlay.visible = true
 	if _identity_card_hud != null:
+		_bring_overlay_to_front(_identity_card_hud)
 		_identity_card_hud.show_sim(data)
 
 func _open_shared_document_card(entry: Dictionary) -> void:
@@ -3247,6 +3281,7 @@ func _open_shared_document_card(entry: Dictionary) -> void:
 	_close_overlays()
 	dim_overlay.visible = true
 	if _identity_card_hud != null:
+		_bring_overlay_to_front(_identity_card_hud)
 		if kind == "sim":
 			_identity_card_hud.show_sim(data, sender)
 		else:
@@ -3294,6 +3329,7 @@ func _open_sim_polisi_modal() -> void:
 		_sim_modal_feedback.text = ""
 	_refresh_sim_polisi_modal()
 	dim_overlay.visible = true
+	_bring_overlay_to_front(_sim_polisi_modal)
 	_sim_polisi_modal.visible = true
 
 func _build_sim_polisi_modal() -> void:
@@ -3641,6 +3677,7 @@ func _on_bus_job_failed(reason: String) -> void:
 	dim_overlay.visible = true
 	info_title_lbl.text = "SIDE JOB BUS GAGAL"
 	info_body_lbl.text = reason if not reason.is_empty() else "Anda keluar dari bus sebelum rute selesai. Bus telah dikembalikan ke terminal."
+	_bring_overlay_to_front(info_popup)
 	info_popup.visible = true
 
 func _open_bus_terminal_modal() -> void:
@@ -3651,6 +3688,7 @@ func _open_bus_terminal_modal() -> void:
 		_bus_modal_feedback.text = ""
 	_refresh_bus_terminal_modal()
 	dim_overlay.visible = true
+	_bring_overlay_to_front(_bus_terminal_modal)
 	_bus_terminal_modal.visible = true
 
 func _build_bus_terminal_modal() -> void:
@@ -3906,6 +3944,7 @@ func _on_sweeper_job_failed(reason: String) -> void:
 	dim_overlay.visible = true
 	info_title_lbl.text = "SIDE JOB SWEEPER GAGAL"
 	info_body_lbl.text = reason if not reason.is_empty() else "Anda keluar dari kendaraan Sweeper sebelum rute selesai. Kendaraan telah dikembalikan ke depo."
+	_bring_overlay_to_front(info_popup)
 	info_popup.visible = true
 
 func _open_sweeper_depot_modal() -> void:
@@ -3916,6 +3955,7 @@ func _open_sweeper_depot_modal() -> void:
 		_sweeper_modal_feedback.text = ""
 	_refresh_sweeper_depot_modal()
 	dim_overlay.visible = true
+	_bring_overlay_to_front(_sweeper_depot_modal)
 	_sweeper_depot_modal.visible = true
 
 func _build_sweeper_depot_modal() -> void:
@@ -4882,7 +4922,7 @@ func _close_hud_editor(save_changes: bool) -> void:
 		water_controls.visible = bool(_hud_editor_saved_vis.get("water_controls", false))
 		if _btn_horn_foot != null:
 			_btn_horn_foot.visible = bool(_hud_editor_saved_vis.get("btn_horn_foot", false))
-		quick_inv_badge.visible = bool(_hud_editor_saved_vis.get("quick_inv_badge", true))
+		quick_inv_badge.visible = false
 	_apply_all_hud_layouts()
 
 func _set_hud_editor_mode(mode_key: String) -> void:
@@ -4906,7 +4946,7 @@ func _set_hud_editor_mode(mode_key: String) -> void:
 		water_controls.visible = true
 		if _btn_horn_foot != null:
 			_btn_horn_foot.visible = true
-		quick_inv_badge.visible = true
+		quick_inv_badge.visible = false
 	UIThemeHelper.style_button(_hud_editor_btn_foot, is_foot)
 	UIThemeHelper.style_button(_hud_editor_btn_drive, not is_foot)
 	_hud_editor_selected_id = ""

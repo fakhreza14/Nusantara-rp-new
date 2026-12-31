@@ -263,8 +263,8 @@ text = ""
 [node name="MinimapBox" type="PanelContainer" parent="."]
 offset_left = 18.0
 offset_top = 14.0
-offset_right = 246.0
-offset_bottom = 178.0
+offset_right = 330.0
+offset_bottom = 236.0
 mouse_default_cursor_shape = 2
 
 [node name="Margin" type="MarginContainer" parent="MinimapBox"]
@@ -282,7 +282,7 @@ theme_override_constants/separation = 5
 
 [node name="MinimapControl" type="Control" parent="MinimapBox/Margin/VBox"]
 clip_contents = true
-custom_minimum_size = Vector2(216, 152)
+custom_minimum_size = Vector2(300, 210)
 layout_mode = 2
 mouse_filter = 2
 script = ExtResource("7_map")

@@ -372,8 +372,8 @@ func _apply_styles() -> void:
 	minimap_box.anchor_bottom = 0.0
 	minimap_box.offset_left = 18.0
 	minimap_box.offset_top = 14.0
-	minimap_box.offset_right = 246.0
-	minimap_box.offset_bottom = 178.0
+	minimap_box.offset_right = 330.0
+	minimap_box.offset_bottom = 236.0
 	btn_roleplay.visible = false
 	btn_roleplay.disabled = true
 	btn_pause.visible = false
@@ -1183,6 +1183,29 @@ func _input(event: InputEvent) -> void:
 		_cam_finger_index = -1
 		_cam_mouse_down = false
 		return
+	# Fallback hit-test langsung pada MinimapBox agar ketukan Maps selalu membuka Menu Pengaturan/Peta di semua perangkat
+	if minimap_box != null and minimap_box.is_visible_in_tree() and not _fainted_ui_active:
+		var map_tap_pos := Vector2(-9999.0, -9999.0)
+		var is_map_tap := false
+		if event is InputEventScreenTouch:
+			var mst := event as InputEventScreenTouch
+			if mst.pressed and not mst.canceled:
+				map_tap_pos = mst.position
+				is_map_tap = true
+		elif event is InputEventMouseButton:
+			var mmb := event as InputEventMouseButton
+			if mmb.pressed and mmb.button_index == MOUSE_BUTTON_LEFT:
+				map_tap_pos = mmb.position
+				is_map_tap = true
+		if is_map_tap:
+			var inv_map := minimap_box.get_global_transform_with_canvas().affine_inverse()
+			var local_map_pt := inv_map * map_tap_pos
+			if Rect2(Vector2.ZERO, minimap_box.size).has_point(local_map_pt):
+				_cam_finger_index = -1
+				_cam_mouse_down = false
+				get_viewport().set_input_as_handled()
+				_request_open_map_hub()
+				return
 	# Semua perpindahan & pelepasan kamera aktif diproses di SATU jalur (_input)
 	# agar tidak double-fire atau nyangkut saat jari bergeser melewati tepi zona.
 	if _cam_finger_index != -1:
@@ -4140,9 +4163,12 @@ func _make_stat_row(text_val: String, text_col: Color, icon_glyph: String, icon_
 	return [row, lbl]
 
 func _setup_modern_top_hud() -> void:
-	# 0. Tombol transparan di atas MinimapBox agar tap/klik Maps selalu responsif di Android & Desktop
+	# 0. Tombol transparan di atas MinimapControl (bukan langsung di PanelContainer agar anchor full-rect aktif 100%)
 	if minimap_box != null and _minimap_tap_btn == null:
 		minimap_box.mouse_filter = Control.MOUSE_FILTER_STOP
+		var tap_parent: Control = minimap_box.get_node_or_null("Margin/VBox/MinimapControl") as Control
+		if tap_parent == null:
+			tap_parent = minimap_box
 		_minimap_tap_btn = Button.new()
 		_minimap_tap_btn.name = "MinimapTapOverlay"
 		_minimap_tap_btn.flat = true
@@ -4155,7 +4181,7 @@ func _setup_modern_top_hud() -> void:
 		_minimap_tap_btn.add_theme_stylebox_override("pressed", empty_sb)
 		_minimap_tap_btn.add_theme_stylebox_override("focus", empty_sb)
 		_minimap_tap_btn.add_theme_stylebox_override("disabled", empty_sb)
-		minimap_box.add_child(_minimap_tap_btn)
+		tap_parent.add_child(_minimap_tap_btn)
 		MultiTouchButtonHelper.attach(_minimap_tap_btn)
 		_minimap_tap_btn.pressed.connect(_request_open_map_hub)
 
@@ -4173,9 +4199,9 @@ func _setup_modern_top_hud() -> void:
 		btn_chat.anchor_right = 0.0
 		btn_chat.anchor_bottom = 0.0
 		btn_chat.offset_left = 18.0
-		btn_chat.offset_top = 188.0
+		btn_chat.offset_top = 248.0
 		btn_chat.offset_right = 82.0
-		btn_chat.offset_bottom = 252.0
+		btn_chat.offset_bottom = 312.0
 		btn_chat.custom_minimum_size = Vector2(64, 64)
 		btn_chat.visible = true
 		btn_chat.tooltip_text = "Pesan / Chat RP"
@@ -4189,15 +4215,15 @@ func _setup_modern_top_hud() -> void:
 		btn_inventory.anchor_top = 0.0
 		btn_inventory.anchor_right = 0.0
 		btn_inventory.anchor_bottom = 0.0
-		btn_inventory.offset_left = 90.0
-		btn_inventory.offset_top = 188.0
-		btn_inventory.offset_right = 144.0
-		btn_inventory.offset_bottom = 242.0
+		btn_inventory.offset_left = 92.0
+		btn_inventory.offset_top = 248.0
+		btn_inventory.offset_right = 146.0
+		btn_inventory.offset_bottom = 302.0
 		btn_inventory.custom_minimum_size = Vector2(54, 54)
 		btn_inventory.visible = true
 		btn_inventory.tooltip_text = "Inventory"
 
-	# 2. Kompas GPS horizontal di tengah atas (sesuai foto referensi)
+	# 2. Kompas GPS horizontal di tengah atas (diperbesar agar jelas & mudah dibaca)
 	if _compass_bar == null:
 		_compass_bar = Control.new()
 		_compass_bar.name = "CompassBar"
@@ -4206,10 +4232,10 @@ func _setup_modern_top_hud() -> void:
 		_compass_bar.anchor_right = 0.5
 		_compass_bar.anchor_top = 0.0
 		_compass_bar.anchor_bottom = 0.0
-		_compass_bar.offset_left = -210.0
-		_compass_bar.offset_right = 210.0
+		_compass_bar.offset_left = -300.0
+		_compass_bar.offset_right = 300.0
 		_compass_bar.offset_top = 10.0
-		_compass_bar.offset_bottom = 66.0
+		_compass_bar.offset_bottom = 94.0
 		_compass_bar.draw.connect(_on_compass_draw)
 		add_child(_compass_bar)
 		if under_idx >= 0:
@@ -4315,53 +4341,55 @@ func _on_compass_draw() -> void:
 	var cx := w * 0.5
 	var deg_f := fposmod(rad_to_deg(_compass_yaw_rad), 360.0)
 	var heading_deg := fposmod(360.0 - deg_f, 360.0)
-	var px_per_deg := 2.4
+	var px_per_deg := 3.4
 	var span_deg := 82.0
 	var font := ThemeDB.fallback_font
-	var font_sz := 12
+	var font_sz := 19
 
-	_compass_bar.draw_rect(Rect2(10, 4, w - 20, 26), Color(0.03, 0.05, 0.08, 0.40))
+	_compass_bar.draw_rect(Rect2(12, 6, w - 24, 38), Color(0.03, 0.05, 0.08, 0.48))
 	var cardinals: Dictionary = {0: "N", 45: "NE", 90: "E", 135: "SE", 180: "S", 225: "SW", 270: "W", 315: "NW"}
 	var start_d := floori((heading_deg - span_deg) / 15.0) * 15
 	var end_d := ceili((heading_deg + span_deg) / 15.0) * 15
 	for d: int in range(start_d, end_d + 1, 15):
 		var diff := float(d) - heading_deg
 		var x := cx + diff * px_per_deg
-		if x < 18.0 or x > w - 18.0:
+		if x < 24.0 or x > w - 24.0:
 			continue
 		var norm_d := posmod(d, 360)
 		var alpha := clampf(1.0 - absf(diff) / span_deg, 0.0, 1.0)
 		var is_major := cardinals.has(norm_d)
 		if is_major:
 			var label_txt: String = str(cardinals[norm_d])
-			var t_col := Color(0.98, 0.98, 1.0, alpha * 0.95)
+			var t_col := Color(0.98, 0.98, 1.0, alpha * 0.98)
 			if norm_d == 0:
 				t_col = Color(1.0, 0.42, 0.40, alpha)
 			var tw := font.get_string_size(label_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, font_sz).x
-			_compass_bar.draw_string(font, Vector2(x - tw * 0.5, 21), label_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, font_sz, t_col)
+			_compass_bar.draw_string(font, Vector2(x - tw * 0.5, 31), label_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, font_sz, t_col)
 		else:
-			_compass_bar.draw_line(Vector2(x, 18), Vector2(x, 26), Color(0.92, 0.95, 1.0, alpha * 0.55), 1.5)
+			_compass_bar.draw_line(Vector2(x, 26), Vector2(x, 39), Color(0.92, 0.95, 1.0, alpha * 0.62), 2.2)
 
 	if _gps_active and _player != null:
 		var gp := _gps_target - _player.global_position
 		if Vector2(gp.x, gp.z).length_squared() > 4.0:
 			var gps_bearing := fposmod(rad_to_deg(atan2(gp.x, -gp.z)), 360.0)
 			var g_diff := wrapf(gps_bearing - heading_deg, -180.0, 180.0)
-			var gx := clampf(cx + g_diff * px_per_deg, 20.0, w - 20.0)
-			var pts := PackedVector2Array([Vector2(gx, 2), Vector2(gx + 5, 7), Vector2(gx, 12), Vector2(gx - 5, 7)])
-			_compass_bar.draw_colored_polygon(pts, Color(0.24, 0.94, 0.62, 0.98))
+			var gx := clampf(cx + g_diff * px_per_deg, 26.0, w - 26.0)
+			var pts_out := PackedVector2Array([Vector2(gx, 0), Vector2(gx + 10, 10), Vector2(gx, 20), Vector2(gx - 10, 10)])
+			_compass_bar.draw_colored_polygon(pts_out, Color(0.02, 0.08, 0.06, 0.88))
+			var pts := PackedVector2Array([Vector2(gx, 2), Vector2(gx + 8, 10), Vector2(gx, 18), Vector2(gx - 8, 10)])
+			_compass_bar.draw_colored_polygon(pts, Color(0.24, 0.96, 0.62, 1.0))
 
-	_compass_bar.draw_line(Vector2(cx, 25), Vector2(cx, 33), Color(1.0, 1.0, 1.0, 0.98), 2.5)
-	var pill_rect := Rect2(cx - 28, 33, 56, 20)
+	_compass_bar.draw_line(Vector2(cx, 36), Vector2(cx, 49), Color(1.0, 1.0, 1.0, 1.0), 3.5)
+	var pill_rect := Rect2(cx - 42, 49, 84, 30)
 	var pill_sb := StyleBoxFlat.new()
-	pill_sb.bg_color = Color(0.05, 0.07, 0.11, 0.86)
-	pill_sb.border_color = Color(1.0, 1.0, 1.0, 0.25)
-	pill_sb.set_border_width_all(1)
-	pill_sb.set_corner_radius_all(6)
+	pill_sb.bg_color = Color(0.05, 0.07, 0.11, 0.90)
+	pill_sb.border_color = Color(1.0, 1.0, 1.0, 0.34)
+	pill_sb.set_border_width_all(2)
+	pill_sb.set_corner_radius_all(8)
 	_compass_bar.draw_style_box(pill_sb, pill_rect)
 	var deg_txt := "%d°" % posmod(roundi(heading_deg), 360)
-	var dtw := font.get_string_size(deg_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 11).x
-	_compass_bar.draw_string(font, Vector2(cx - dtw * 0.5, 47), deg_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color(0.96, 0.98, 1.0, 0.98))
+	var dtw := font.get_string_size(deg_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 17).x
+	_compass_bar.draw_string(font, Vector2(cx - dtw * 0.5, 70), deg_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 17, Color(0.98, 0.99, 1.0, 1.0))
 
 func _on_signal_bars_draw() -> void:
 	if _tr_signal_ctrl == null:

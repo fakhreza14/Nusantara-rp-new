@@ -118,7 +118,7 @@ func _save_current_checkpoint(from_update: bool = false) -> void:
 	GameManager.save_checkpoint(save_pos, save_yaw, from_update)
 
 func _notification(what: int) -> void:
-	if what == NOTIFICATION_WM_CLOSE_REQUEST or what == NOTIFICATION_APPLICATION_PAUSED:
+	if what == NOTIFICATION_WM_CLOSE_REQUEST or what == NOTIFICATION_APPLICATION_PAUSED or what == NOTIFICATION_APPLICATION_FOCUS_OUT:
 		_save_current_checkpoint()
 
 func _on_player_vehicle_entered(v: NusantaraVehicle) -> void:

@@ -93,6 +93,22 @@ static func _make_label_3d(parent: Node3D, l_name: String, pos: Vector3, text: S
 	lbl.visibility_range_end = 260.0
 	parent.add_child(lbl)
 
+static func _make_ground_label_3d(parent: Node3D, l_name: String, pos: Vector3, text: String, col: Color, pixel_sz: float = 0.028, rot_y_deg: float = 0.0) -> void:
+	var lbl := Label3D.new()
+	lbl.name = l_name
+	lbl.text = text
+	lbl.position = pos
+	lbl.rotation_degrees = Vector3(-90.0, rot_y_deg, 0.0)
+	lbl.modulate = col
+	lbl.outline_modulate = Color(0.04, 0.05, 0.07, 0.92)
+	lbl.outline_size = 6
+	lbl.font_size = 44
+	lbl.pixel_size = pixel_sz
+	lbl.double_sided = false
+	lbl.billboard = BaseMaterial3D.BILLBOARD_DISABLED
+	lbl.visibility_range_end = 160.0
+	parent.add_child(lbl)
+
 static func _add_cone_peak(
 	parent: Node3D,
 	p_name: String,
@@ -1028,7 +1044,7 @@ static func _build_insurance_office(
 	NusantaraDistrictHelper.add_mesh_only_box(root, "BayLineL", Vector3(-3.8, 0.062, d * 0.5 + 20.0), Vector3(0.18, 0.012, 8.6), bay_line_mat, 220.0, Vector3.ZERO, false)
 	NusantaraDistrictHelper.add_mesh_only_box(root, "BayLineR", Vector3(3.8, 0.062, d * 0.5 + 20.0), Vector3(0.18, 0.012, 8.6), bay_line_mat, 220.0, Vector3.ZERO, false)
 	NusantaraDistrictHelper.add_mesh_only_box(root, "BayLineBack", Vector3(0.0, 0.062, d * 0.5 + 15.8), Vector3(7.7, 0.012, 0.18), bay_line_mat, 220.0, Vector3.ZERO, false)
-	_make_label_3d(root, "BaySign", Vector3(0.0, 0.10, d * 0.5 + 20.0), "AREA KLAIM", Color(0.98, 0.88, 0.24), 0.032, 0.0)
+	_make_ground_label_3d(root, "BaySign", Vector3(0.0, 0.076, d * 0.5 + 20.0), "AREA KLAIM", Color(0.98, 0.88, 0.24), 0.028, 0.0)
 
 	# Lantai + Ramp Masuk + Atap + Kanopi Depan
 	NusantaraDistrictHelper.add_solid_box(root, "Floor", Vector3(0.0, 0.10, 0.0), Vector3(w, 0.20, d), floor_mat, 320.0, Vector3.ZERO, false)
@@ -1192,12 +1208,12 @@ static func _build_garkot_lot(
 			var bz: float = z_start + (float(bi) + 0.5) * bay_pitch
 			var stop_x: float = sx * (hw - 1.55)
 			NusantaraDistrictHelper.add_solid_box(root, "WheelStop_%d_%d" % [int(sx), bi], Vector3(stop_x, 0.125, bz), Vector3(0.30, 0.14, minf(2.4, bay_pitch * 0.52)), yellow_line_mat, 220.0)
-			_make_label_3d(root, "BayLbl_%d" % bay_num, Vector3(sx * (bay_center_x - 0.2), 0.10, bz), "P%d" % bay_num, Color(0.95, 0.98, 0.95), 0.032, 0.0)
+			_make_ground_label_3d(root, "BayLbl_%d" % bay_num, Vector3(sx * (bay_center_x - 0.2), 0.075, bz), "P%d" % bay_num, Color(0.95, 0.98, 0.95), 0.028, 0.0)
 			bay_num += 1
 
-	# Label marka aspal besar di tengah lane: GARASI KOTA — SIMPAN / AMBIL
-	_make_label_3d(root, "LaneHintMain", Vector3(0.0, 0.105, 0.0), "GARASI KOTA • GARKOT", Color(0.32, 0.98, 0.68), 0.030, 0.0)
-	_make_label_3d(root, "LaneHintSub", Vector3(0.0, 0.105, 2.2), "KLAKSON SIMPAN • TOMBOL AMBIL", Color(0.98, 0.94, 0.42), 0.020, 0.0)
+	# Label marka aspal datar di area masuk lane (tidak berdiri melintang di tengah jalan)
+	_make_ground_label_3d(root, "LaneHintMain", Vector3(0.0, 0.076, hd - 5.2), "GARASI KOTA", Color(0.32, 0.98, 0.68), 0.024, 0.0)
+	_make_ground_label_3d(root, "LaneHintSub", Vector3(0.0, 0.076, hd - 3.6), "KLAKSON SIMPAN • TOMBOL AMBIL", Color(0.98, 0.94, 0.42), 0.013, 0.0)
 
 	# Gerbang Portal Baja GARKOT di mulut masuk (tinggi aman 5.0m untuk bus/truk)
 	var gate_half_w: float = minf(hw - 1.4, 6.2)

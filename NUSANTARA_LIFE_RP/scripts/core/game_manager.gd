@@ -185,7 +185,14 @@ func login_local_account(username: String, password: String) -> Dictionary:
 	current_profile.is_guest = false
 	current_profile.character_name = str(cfg.get_value(clean_user, "character_name", clean_user))
 	_load_character_appearance_for_user(clean_user)
+	var saved_has_cp := current_profile.has_checkpoint
+	var saved_cp_pos := current_profile.checkpoint_pos
+	var saved_cp_yaw := current_profile.checkpoint_yaw
 	_load_slots_for_user(clean_user)
+	if not current_profile.has_checkpoint and saved_has_cp:
+		current_profile.has_checkpoint = true
+		current_profile.checkpoint_pos = saved_cp_pos
+		current_profile.checkpoint_yaw = saved_cp_yaw
 	if current_profile.account_id.is_empty():
 		current_profile.account_id = auth_account_id
 	var admin_flag: bool = (clean_user.to_lower() == ADMIN_USERNAME and bool(cfg.get_value(clean_user, "is_admin", false)))
@@ -395,6 +402,26 @@ func save_profile() -> void:
 	cfg.set_value(sec, "armor", current_profile.armor)
 	cfg.set_value(sec, "hunger", current_profile.hunger)
 	cfg.set_value(sec, "thirst", current_profile.thirst)
+	# Jangan timpa checkpoint valid di disk dengan has_checkpoint=false saat login/simpan profil biasa.
+	var cp_sec_existing := _find_section_case_insensitive(cfg, "checkpoint_" + current_profile.username)
+	var prof_sec_existing := _find_section_case_insensitive(cfg, sec)
+	if not current_profile.has_checkpoint:
+		if not cp_sec_existing.is_empty() and bool(cfg.get_value(cp_sec_existing, "valid", false)):
+			current_profile.has_checkpoint = true
+			current_profile.checkpoint_pos = Vector3(
+				float(cfg.get_value(cp_sec_existing, "x", 0.0)),
+				float(cfg.get_value(cp_sec_existing, "y", 0.0)),
+				float(cfg.get_value(cp_sec_existing, "z", 0.0))
+			)
+			current_profile.checkpoint_yaw = float(cfg.get_value(cp_sec_existing, "yaw", 0.0))
+		elif not prof_sec_existing.is_empty() and bool(cfg.get_value(prof_sec_existing, "has_checkpoint", false)):
+			current_profile.has_checkpoint = true
+			current_profile.checkpoint_pos = Vector3(
+				float(cfg.get_value(prof_sec_existing, "checkpoint_pos_x", 0.0)),
+				float(cfg.get_value(prof_sec_existing, "checkpoint_pos_y", 0.0)),
+				float(cfg.get_value(prof_sec_existing, "checkpoint_pos_z", 0.0))
+			)
+			current_profile.checkpoint_yaw = float(cfg.get_value(prof_sec_existing, "checkpoint_yaw", 0.0))
 	cfg.set_value(sec, "has_checkpoint", current_profile.has_checkpoint)
 	cfg.set_value(sec, "checkpoint_pos_x", current_profile.checkpoint_pos.x)
 	cfg.set_value(sec, "checkpoint_pos_y", current_profile.checkpoint_pos.y)
@@ -917,6 +944,9 @@ func ensure_session_loaded_for_update() -> bool:
 			return true
 	if target_user.is_empty() and has_cfg:
 		target_user = _detect_saved_username(cfg)
+	if has_cfg and not str(cfg.get_value("session", "last_update_username", "")).is_empty():
+		cfg.set_value("session", "last_update_username", "")
+		cfg.save(PROFILE_SAVE_PATH)
 	if target_user.is_empty():
 		return current_profile != null and is_logged_in
 	current_profile = PlayerProfile.new()
@@ -997,6 +1027,24 @@ func get_saved_checkpoint() -> Dictionary:
 		var cp := current_profile.checkpoint_pos
 		if is_finite(cp.x) and is_finite(cp.y) and is_finite(cp.z) and absf(cp.x) < 4850.0 and absf(cp.z) < 4850.0 and cp.y > -5.0:
 			return {"valid": true, "pos": cp, "yaw": current_profile.checkpoint_yaw}
+	var scfg := ConfigFile.new()
+	if scfg.load(SLOTS_SAVE_PATH) == OK:
+		var ssec := _find_section_case_insensitive(scfg, "slots_" + uname)
+		if not ssec.is_empty():
+			var parsed: Variant = JSON.parse_string(str(scfg.get_value(ssec, "items_json", "[]")))
+			if parsed is Array and (parsed as Array).size() > 0:
+				var arr := parsed as Array
+				var a_idx := clampi(int(scfg.get_value(ssec, "active_index", 0)), 0, arr.size() - 1)
+				var entry: Variant = arr[a_idx]
+				if entry is Dictionary:
+					var d := entry as Dictionary
+					if bool(d.get("has_checkpoint", false)):
+						var spx := float(d.get("checkpoint_pos_x", 0.0))
+						var spy := float(d.get("checkpoint_pos_y", 0.0))
+						var spz := float(d.get("checkpoint_pos_z", 0.0))
+						var syaw := float(d.get("checkpoint_yaw", 0.0))
+						if is_finite(spx) and is_finite(spy) and is_finite(spz) and absf(spx) < 4850.0 and absf(spz) < 4850.0 and spy > -5.0:
+							return {"valid": true, "pos": Vector3(spx, spy, spz), "yaw": syaw}
 	return {"valid": false}
 
 func consume_post_update_flag() -> bool:
@@ -1016,6 +1064,6 @@ func consume_auto_enter_world_after_update() -> bool:
 	var flag := bool(cfg.get_value("session", "auto_enter_world_after_update", false))
 	if flag:
 		cfg.set_value("session", "auto_enter_world_after_update", false)
-		cfg.set_value("session", "last_update_username", "")
+		# Biarkan last_update_username dibaca dulu oleh ensure_session_loaded_for_update()!
 		cfg.save(PROFILE_SAVE_PATH)
 	return flag

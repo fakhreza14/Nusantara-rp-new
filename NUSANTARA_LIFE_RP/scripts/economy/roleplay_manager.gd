@@ -1585,6 +1585,49 @@ func _find_job(job_id: String) -> Dictionary:
 			return j
 	return {}
 
+func get_dirty_money() -> int:
+	if GameManager.current_profile == null:
+		return 0
+	return maxi(0, GameManager.current_profile.dirty_money)
+
+func add_dirty_money(amount: int) -> bool:
+	if GameManager.current_profile == null or amount <= 0:
+		return false
+	GameManager.current_profile.dirty_money = maxi(0, GameManager.current_profile.dirty_money + amount)
+	GameManager.save_current_profile()
+	emit_signal("economy_updated")
+	return true
+
+func launder_dirty_money(amount: int, fee_rate: float = 0.15) -> Dictionary:
+	if GameManager.current_profile == null:
+		return {"ok": false, "error": "Profil tidak ditemukan."}
+	var available := maxi(0, GameManager.current_profile.dirty_money)
+	var clean_amt := mini(maxi(0, amount), available)
+	if clean_amt <= 0:
+		return {"ok": false, "error": "Tidak ada uang merah untuk dicuci."}
+	var safe_fee := clampf(fee_rate, 0.0, 0.5)
+	var fee := roundi(float(clean_amt) * safe_fee)
+	var received := maxi(0, clean_amt - fee)
+	GameManager.current_profile.dirty_money -= clean_amt
+	GameManager.current_profile.cash += received
+	GameManager.save_current_profile()
+	emit_signal("economy_updated")
+	return {"ok": true, "laundered": clean_amt, "fee": fee, "received": received}
+
+func get_family_name() -> String:
+	if GameManager.current_profile == null:
+		return "Non-Family"
+	var fam := GameManager.current_profile.family_name.strip_edges()
+	return fam if not fam.is_empty() else "Non-Family"
+
+func set_family_name(new_family: String) -> void:
+	if GameManager.current_profile == null:
+		return
+	var fam := new_family.strip_edges()
+	GameManager.current_profile.family_name = fam if not fam.is_empty() else "Non-Family"
+	GameManager.save_current_profile()
+	emit_signal("economy_updated")
+
 func save_assets() -> void:
 	var uname := GameManager.current_profile.username if GameManager.current_profile != null else "default"
 	var cfg := ConfigFile.new()

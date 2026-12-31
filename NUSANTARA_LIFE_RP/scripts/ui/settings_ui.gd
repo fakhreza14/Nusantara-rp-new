@@ -4,6 +4,7 @@ extends PanelContainer
 ## Panel Pengaturan Grafis (LOW/MEDIUM/HIGH/ULTRA), Audio, dan Info Perangkat Android.
 
 signal closed
+signal open_hud_editor_requested
 
 @onready var btn_close: Button = $Margin/VBox/HeaderRow/BtnClose
 @onready var btn_low: Button = $Margin/VBox/ScrollContainer/Content/PresetRow/BtnLow
@@ -79,6 +80,37 @@ func _ready() -> void:
 		AudioManager.set_sfx_volume(v)
 		sfx_val.text = "%d%%" % int(round(v * 100.0))
 	)
+	_build_hud_layout_button()
+
+func _build_hud_layout_button() -> void:
+	var content := $Margin/VBox/ScrollContainer/Content as VBoxContainer
+	if content == null or content.has_node("BtnEditHudLayout"):
+		return
+	var sep := HSeparator.new()
+	sep.name = "HudLayoutSep"
+	content.add_child(sep)
+	var heading := Label.new()
+	heading.name = "HudLayoutHeading"
+	heading.text = "KONTROL & TATA LETAK HUD"
+	heading.add_theme_font_size_override("font_size", 16)
+	heading.add_theme_color_override("font_color", UIThemeHelper.COL_GOLD)
+	content.add_child(heading)
+	var btn := Button.new()
+	btn.name = "BtnEditHudLayout"
+	btn.text = "ATUR POSISI & UKURAN KONTROL HUD"
+	btn.custom_minimum_size = Vector2(0, 52)
+	UIThemeHelper.style_button(btn, true)
+	btn.pressed.connect(func() -> void:
+		AudioManager.play_ui_click()
+		visible = false
+		emit_signal("open_hud_editor_requested")
+	)
+	content.add_child(btn)
+	if device_info_label != null and device_info_label.get_parent() == content:
+		var dev_idx := device_info_label.get_index()
+		content.move_child(sep, dev_idx)
+		content.move_child(heading, dev_idx + 1)
+		content.move_child(btn, dev_idx + 2)
 
 func open_panel() -> void:
 	_sync_ui()

@@ -893,6 +893,48 @@ func format_rupiah(amount: int) -> String:
 		return "-Rp " + out
 	return "Rp " + out
 
+func mark_pending_update_resume() -> void:
+	var cfg := ConfigFile.new()
+	cfg.load(PROFILE_SAVE_PATH)
+	cfg.set_value("session", "post_update_flag", true)
+	cfg.set_value("session", "auto_enter_world_after_update", true)
+	cfg.set_value("session", "manual_logout", false)
+	if current_profile != null and not current_profile.username.is_empty():
+		cfg.set_value("session", "last_username", current_profile.username)
+		cfg.set_value("session", "last_update_username", current_profile.username)
+	cfg.save(PROFILE_SAVE_PATH)
+
+func ensure_session_loaded_for_update() -> bool:
+	var cfg := ConfigFile.new()
+	var has_cfg := (cfg.load(PROFILE_SAVE_PATH) == OK)
+	var target_user := ""
+	if has_cfg:
+		target_user = str(cfg.get_value("session", "last_update_username", "")).strip_edges()
+		if target_user.is_empty():
+			target_user = str(cfg.get_value("session", "last_username", "")).strip_edges()
+	if current_profile != null and is_logged_in:
+		if target_user.is_empty() or current_profile.username.to_lower() == target_user.to_lower():
+			return true
+	if target_user.is_empty() and has_cfg:
+		target_user = _detect_saved_username(cfg)
+	if target_user.is_empty():
+		return current_profile != null and is_logged_in
+	current_profile = PlayerProfile.new()
+	current_profile.username = target_user
+	current_profile.is_guest = bool(cfg.get_value("session", "is_guest", target_user.to_lower().begins_with("tamu_"))) if has_cfg else target_user.to_lower().begins_with("tamu_")
+	_load_character_appearance_for_user(target_user)
+	var saved_has_cp := current_profile.has_checkpoint
+	var saved_cp_pos := current_profile.checkpoint_pos
+	var saved_cp_yaw := current_profile.checkpoint_yaw
+	_load_slots_for_user(target_user)
+	if not current_profile.has_checkpoint and saved_has_cp:
+		current_profile.has_checkpoint = true
+		current_profile.checkpoint_pos = saved_cp_pos
+		current_profile.checkpoint_yaw = saved_cp_yaw
+	current_profile.is_admin = (target_user.to_lower() == ADMIN_USERNAME and not current_profile.is_guest)
+	is_logged_in = true
+	return true
+
 func save_checkpoint(pos: Vector3, yaw: float, from_update: bool = false) -> void:
 	if not is_finite(pos.x) or not is_finite(pos.y) or not is_finite(pos.z):
 		return
@@ -910,7 +952,10 @@ func save_checkpoint(pos: Vector3, yaw: float, from_update: bool = false) -> voi
 	if from_update:
 		cfg.set_value("session", "post_update_flag", true)
 		cfg.set_value("session", "auto_enter_world_after_update", true)
+		cfg.set_value("session", "manual_logout", false)
+		cfg.set_value("session", "last_update_username", uname)
 	if current_profile != null:
+		cfg.set_value("session", "last_username", uname)
 		current_profile.has_checkpoint = true
 		current_profile.checkpoint_pos = pos
 		current_profile.checkpoint_yaw = yaw
@@ -925,20 +970,29 @@ func save_checkpoint(pos: Vector3, yaw: float, from_update: bool = false) -> voi
 		cfg.set_value(psec, "health", current_profile.health)
 		cfg.set_value(psec, "armor", current_profile.armor)
 	cfg.save(PROFILE_SAVE_PATH)
+	if current_profile != null and not uname.is_empty():
+		_save_slots_for_user(uname)
 
 func get_saved_checkpoint() -> Dictionary:
 	var uname := current_profile.username if current_profile != null else "guest"
 	var cfg := ConfigFile.new()
-	if cfg.load(PROFILE_SAVE_PATH) != OK:
-		return {"valid": false}
-	var sec := "checkpoint_" + uname
-	if cfg.has_section(sec) and bool(cfg.get_value(sec, "valid", false)):
-		var px := float(cfg.get_value(sec, "x", 0.0))
-		var py := float(cfg.get_value(sec, "y", 0.0))
-		var pz := float(cfg.get_value(sec, "z", 0.0))
-		var yaw := float(cfg.get_value(sec, "yaw", 0.0))
-		if is_finite(px) and is_finite(py) and is_finite(pz) and absf(px) < 4850.0 and absf(pz) < 4850.0 and py > -5.0:
-			return {"valid": true, "pos": Vector3(px, py, pz), "yaw": yaw}
+	if cfg.load(PROFILE_SAVE_PATH) == OK:
+		var sec := _find_section_case_insensitive(cfg, "checkpoint_" + uname)
+		if not sec.is_empty() and bool(cfg.get_value(sec, "valid", false)):
+			var px := float(cfg.get_value(sec, "x", 0.0))
+			var py := float(cfg.get_value(sec, "y", 0.0))
+			var pz := float(cfg.get_value(sec, "z", 0.0))
+			var yaw := float(cfg.get_value(sec, "yaw", 0.0))
+			if is_finite(px) and is_finite(py) and is_finite(pz) and absf(px) < 4850.0 and absf(pz) < 4850.0 and py > -5.0:
+				return {"valid": true, "pos": Vector3(px, py, pz), "yaw": yaw}
+		var psec := _find_section_case_insensitive(cfg, "profile_" + uname)
+		if not psec.is_empty() and bool(cfg.get_value(psec, "has_checkpoint", false)):
+			var ppx := float(cfg.get_value(psec, "checkpoint_pos_x", 0.0))
+			var ppy := float(cfg.get_value(psec, "checkpoint_pos_y", 0.0))
+			var ppz := float(cfg.get_value(psec, "checkpoint_pos_z", 0.0))
+			var pyaw := float(cfg.get_value(psec, "checkpoint_yaw", 0.0))
+			if is_finite(ppx) and is_finite(ppy) and is_finite(ppz) and absf(ppx) < 4850.0 and absf(ppz) < 4850.0 and ppy > -5.0:
+				return {"valid": true, "pos": Vector3(ppx, ppy, ppz), "yaw": pyaw}
 	if current_profile != null and current_profile.has_checkpoint:
 		var cp := current_profile.checkpoint_pos
 		if is_finite(cp.x) and is_finite(cp.y) and is_finite(cp.z) and absf(cp.x) < 4850.0 and absf(cp.z) < 4850.0 and cp.y > -5.0:
@@ -962,5 +1016,6 @@ func consume_auto_enter_world_after_update() -> bool:
 	var flag := bool(cfg.get_value("session", "auto_enter_world_after_update", false))
 	if flag:
 		cfg.set_value("session", "auto_enter_world_after_update", false)
+		cfg.set_value("session", "last_update_username", "")
 		cfg.save(PROFILE_SAVE_PATH)
 	return flag

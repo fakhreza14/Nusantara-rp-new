@@ -3,6 +3,7 @@ extends Node
 ## Mengelola pengaturan grafis Android, target FPS, render scale, dan menyimpannya ke user://settings.cfg.
 
 signal graphics_applied(preset_quality: int)
+signal hud_layout_changed
 
 const SETTINGS_PATH := "user://settings.cfg"
 
@@ -11,6 +12,7 @@ var render_scale: float = 0.80
 var dynamic_resolution: bool = true
 var target_fps: int = 60
 var show_fps_counter: bool = true
+var hud_control_layout: Dictionary = {} # ctrl_id -> {"dx": float, "dy": float, "scale": float, "opacity": float}
 
 var _effective_render_scale: float = 0.78
 var _dyn_timer: float = 0.0
@@ -111,6 +113,18 @@ func load_settings() -> void:
 	dynamic_resolution = bool(cfg.get_value("graphics", "dynamic_resolution", true))
 	target_fps = int(cfg.get_value("graphics", "target_fps", preset["target_fps"]))
 	show_fps_counter = bool(cfg.get_value("graphics", "show_fps_counter", true))
+	hud_control_layout.clear()
+	if cfg.has_section("hud_layout"):
+		for key_name: String in cfg.get_section_keys("hud_layout"):
+			var raw: Variant = cfg.get_value("hud_layout", key_name, {})
+			if raw is Dictionary:
+				var d := raw as Dictionary
+				hud_control_layout[key_name] = {
+					"dx": clampf(float(d.get("dx", 0.0)), -1800.0, 1800.0),
+					"dy": clampf(float(d.get("dy", 0.0)), -1100.0, 1100.0),
+					"scale": clampf(float(d.get("scale", 1.0)), 0.55, 1.85),
+					"opacity": clampf(float(d.get("opacity", 1.0)), 0.25, 1.0),
+				}
 	_effective_render_scale = render_scale
 
 func save_settings() -> void:
@@ -121,7 +135,42 @@ func save_settings() -> void:
 	cfg.set_value("graphics", "dynamic_resolution", dynamic_resolution)
 	cfg.set_value("graphics", "target_fps", target_fps)
 	cfg.set_value("graphics", "show_fps_counter", show_fps_counter)
+	if cfg.has_section("hud_layout"):
+		cfg.erase_section("hud_layout")
+	for ctrl_id_v: Variant in hud_control_layout.keys():
+		var cid := str(ctrl_id_v)
+		cfg.set_value("hud_layout", cid, hud_control_layout[ctrl_id_v])
 	cfg.save(SETTINGS_PATH)
+
+func get_control_layout(ctrl_id: String) -> Dictionary:
+	if hud_control_layout.has(ctrl_id):
+		var copy := (hud_control_layout[ctrl_id] as Dictionary).duplicate()
+		if not copy.has("opacity"):
+			copy["opacity"] = 1.0
+		return copy
+	return {"dx": 0.0, "dy": 0.0, "scale": 1.0, "opacity": 1.0}
+
+func set_control_layout(ctrl_id: String, dx: float, dy: float, scale_val: float, save_now: bool = false, opacity_val: float = -1.0) -> void:
+	var final_op := 1.0
+	if opacity_val >= 0.0:
+		final_op = clampf(opacity_val, 0.25, 1.0)
+	elif hud_control_layout.has(ctrl_id):
+		final_op = clampf(float((hud_control_layout[ctrl_id] as Dictionary).get("opacity", 1.0)), 0.25, 1.0)
+	hud_control_layout[ctrl_id] = {
+		"dx": clampf(dx, -1800.0, 1800.0),
+		"dy": clampf(dy, -1100.0, 1100.0),
+		"scale": clampf(scale_val, 0.55, 1.85),
+		"opacity": final_op,
+	}
+	if save_now:
+		save_settings()
+	emit_signal("hud_layout_changed")
+
+func reset_all_control_layouts(save_now: bool = true) -> void:
+	hud_control_layout.clear()
+	if save_now:
+		save_settings()
+	emit_signal("hud_layout_changed")
 
 func set_preset(new_quality: int, save_now: bool = true) -> void:
 	quality_preset = clampi(new_quality, GraphicsPresets.Quality.LOW, GraphicsPresets.Quality.ULTRA)

@@ -23,8 +23,10 @@ extends Resource
 @export var hat_index: int = 0
 @export var bag_index: int = 0
 @export var cash: int = 500000
+@export var dirty_money: int = 0
 @export var bank_balance: int = 2500000
 @export var job_title: String = "Warga Baru"
+@export var family_name: String = "Non-Family"
 @export var level: int = 1
 @export var health: float = 100.0
 @export var armor: float = 100.0
@@ -119,6 +121,8 @@ func to_dict() -> Dictionary:
 		"armor": armor,
 		"hunger": hunger,
 		"thirst": thirst,
+		"dirty_money": dirty_money,
+		"family_name": family_name,
 		"has_checkpoint": has_checkpoint,
 		"checkpoint_pos_x": checkpoint_pos.x,
 		"checkpoint_pos_y": checkpoint_pos.y,
@@ -164,8 +168,11 @@ func from_dict(d: Dictionary) -> void:
 	hat_index = int(d.get("hat_index", hat_index))
 	bag_index = int(d.get("bag_index", bag_index))
 	cash = int(d.get("cash", cash))
+	dirty_money = maxi(0, int(d.get("dirty_money", dirty_money)))
 	bank_balance = int(d.get("bank_balance", bank_balance))
 	job_title = str(d.get("job_title", job_title))
+	var fam_str := str(d.get("family_name", family_name)).strip_edges()
+	family_name = fam_str if not fam_str.is_empty() else "Non-Family"
 	level = int(d.get("level", level))
 	health = float(d.get("health", health))
 	armor = float(d.get("armor", armor))

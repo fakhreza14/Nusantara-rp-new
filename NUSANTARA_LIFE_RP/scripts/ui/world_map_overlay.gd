@@ -8,6 +8,7 @@ extends Control
 ##   kartu keterangan detail (RS, Polisi, Bank, Pekerjaan), dan tombol Pasang/Hapus GPS.
 
 signal closed
+signal menu_requested
 signal gps_waypoint_changed(active: bool, target_pos: Vector3, label: String)
 signal fast_travel_requested(region_id: String)
 
@@ -101,6 +102,23 @@ func _ready() -> void:
 	if poi_scroll != null:
 		TouchScrollHelper.attach(poi_scroll, false)
 
+	var header_row := get_node_or_null("FramePanel/Margin/RootVBox/HeaderRow") as HBoxContainer
+	if header_row != null and header_row.get_node_or_null("BtnBackMenu") == null:
+		var btn_menu := Button.new()
+		btn_menu.name = "BtnBackMenu"
+		btn_menu.text = "← MENU"
+		btn_menu.custom_minimum_size = Vector2(104.0, 42.0)
+		_style_compact_button(btn_menu, false, false)
+		btn_menu.pressed.connect(func() -> void:
+			AudioManager.play_ui_click()
+			visible = false
+			_touches.clear()
+			_mouse_dragging = false
+			emit_signal("menu_requested")
+		)
+		header_row.add_child(btn_menu)
+		if btn_close != null and btn_close.get_parent() == header_row:
+			header_row.move_child(btn_menu, btn_close.get_index())
 	btn_close.pressed.connect(func() -> void:
 		AudioManager.play_ui_click()
 		close_map()

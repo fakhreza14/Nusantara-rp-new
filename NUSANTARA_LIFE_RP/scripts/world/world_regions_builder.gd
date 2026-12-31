@@ -36,28 +36,28 @@ const GARKOT_LOTS: Dictionary = {
 	"pusat": {
 		"name": "Garkot Kota Besar",
 		"center": Vector3(-28.0, 0.0, -132.0),
-		"min_x": -45.5,
-		"max_x": -7.5,
-		"min_z": -146.0,
-		"max_z": -118.0,
+		"min_x": -44.0,
+		"max_x": -12.0,
+		"min_z": -145.0,
+		"max_z": -119.0,
 		"spawn_yaw_deg": 90.0,
 	},
 	"hutan": {
 		"name": "Garkot Kota Hutan",
 		"center": Vector3(-2768.0, 0.0, 76.0),
-		"min_x": -2793.5,
-		"max_x": -2754.5,
-		"min_z": 65.0,
-		"max_z": 87.0,
+		"min_x": -2780.0,
+		"max_x": -2756.0,
+		"min_z": 66.0,
+		"max_z": 86.0,
 		"spawn_yaw_deg": -90.0,
 	},
 	"gurun": {
 		"name": "Garkot Kota Gurun",
 		"center": Vector3(2768.0, 0.0, 76.0),
-		"min_x": 2754.5,
-		"max_x": 2793.5,
-		"min_z": 65.0,
-		"max_z": 87.0,
+		"min_x": 2756.0,
+		"max_x": 2780.0,
+		"min_z": 66.0,
+		"max_z": 86.0,
 		"spawn_yaw_deg": 90.0,
 	},
 }
@@ -251,47 +251,114 @@ static func _build_spbu(
 	root.rotation_degrees = Vector3(0.0, rot_y_deg, 0.0)
 	parent.add_child(root)
 
-	var apron_mat := mats.get_sidewalk()
-	var red_mat := mats.get_simple(Color(0.86, 0.14, 0.16), 0.36, 0.18)
-	var white_mat := mats.get_simple(Color(0.94, 0.95, 0.96), 0.42, 0.12)
-	var dark_mat := mats.get_simple(Color(0.16, 0.18, 0.22), 0.48, 0.55)
+	var apron_mat := mats.get_simple(Color(0.20, 0.22, 0.25), 0.78, 0.04)
+	var curb_mat := mats.get_sidewalk()
+	var red_mat := mats.get_simple(Color(0.86, 0.14, 0.16), 0.34, 0.20)
+	var blue_mat := mats.get_simple(Color(0.10, 0.36, 0.78), 0.36, 0.18)
+	var green_mat := mats.get_simple(Color(0.12, 0.64, 0.32), 0.42, 0.12)
+	var white_mat := mats.get_simple(Color(0.94, 0.95, 0.97), 0.38, 0.14)
+	var yellow_mat := mats.get_simple(Color(0.96, 0.78, 0.14), 0.44, 0.12)
+	var dark_mat := mats.get_simple(Color(0.15, 0.17, 0.21), 0.46, 0.56)
+	var chrome_mat := mats.get_simple(Color(0.80, 0.82, 0.86), 0.20, 0.86)
+	var glass_mat := StandardMaterial3D.new()
+	glass_mat.albedo_color = Color(0.54, 0.82, 0.96, 0.34)
+	glass_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	glass_mat.roughness = 0.08
+	glass_mat.metallic = 0.22
+	glass_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+
 	var glow_mat := StandardMaterial3D.new()
-	glow_mat.albedo_color = Color(1.0, 0.96, 0.86)
+	glow_mat.albedo_color = Color(1.0, 0.97, 0.90)
 	glow_mat.emission_enabled = true
-	glow_mat.emission = Color(1.0, 0.92, 0.72)
-	glow_mat.emission_energy_multiplier = 1.6
+	glow_mat.emission = Color(1.0, 0.94, 0.78)
+	glow_mat.emission_energy_multiplier = 1.75
 
-	# Pelataran SPBU datar agar kendaraan mudah masuk-keluar
+	var screen_glow := StandardMaterial3D.new()
+	screen_glow.albedo_color = Color(0.12, 0.78, 0.48)
+	screen_glow.emission_enabled = true
+	screen_glow.emission = Color(0.20, 0.95, 0.62)
+	screen_glow.emission_energy_multiplier = 1.35
+
+	var sign_red_glow := StandardMaterial3D.new()
+	sign_red_glow.albedo_color = Color(0.92, 0.18, 0.20)
+	sign_red_glow.emission_enabled = true
+	sign_red_glow.emission = Color(1.0, 0.28, 0.28)
+	sign_red_glow.emission_energy_multiplier = 1.55
+
+	# Pelataran Aspal SPBU datar (tapak tetap 22.0 x 16.0) + Marka Lane & Panah Arah
 	NusantaraDistrictHelper.add_solid_box(root, "Apron", Vector3(0.0, 0.03, 0.0), Vector3(22.0, 0.06, 16.0), apron_mat, 320.0, Vector3.ZERO, false)
+	NusantaraDistrictHelper.add_mesh_only_box(root, "ApronCurbBack", Vector3(0.0, 0.10, -7.85), Vector3(22.0, 0.14, 0.30), curb_mat, 280.0, Vector3.ZERO, false)
+	for lx: float in [-8.4, 0.0, 8.4]:
+		NusantaraDistrictHelper.add_mesh_only_box(root, "LaneGuide_%d" % int(lx + 10), Vector3(lx, 0.068, 0.6), Vector3(0.16, 0.02, 11.4), yellow_mat, 240.0, Vector3.ZERO, false)
+	for ax: float in [-5.8, 0.0, 5.8]:
+		NusantaraDistrictHelper.add_mesh_only_box(root, "ArrowStem_%d" % int(ax + 10), Vector3(ax, 0.069, 6.2), Vector3(0.28, 0.02, 1.45), white_mat, 200.0, Vector3.ZERO, false)
+		NusantaraDistrictHelper.add_mesh_only_box(root, "ArrowTipL_%d" % int(ax + 10), Vector3(ax - 0.30, 0.069, 5.38), Vector3(0.22, 0.02, 0.72), white_mat, 200.0, Vector3(0.0, -35.0, 0.0), false)
+		NusantaraDistrictHelper.add_mesh_only_box(root, "ArrowTipR_%d" % int(ax + 10), Vector3(ax + 0.30, 0.069, 5.38), Vector3(0.22, 0.02, 0.72), white_mat, 200.0, Vector3(0.0, 35.0, 0.0), false)
 
-	# Kanopi besar SPBU + pilar
-	NusantaraDistrictHelper.add_solid_box(root, "Canopy", Vector3(0.0, 5.2, 0.0), Vector3(17.5, 0.9, 10.5), white_mat, 420.0)
-	NusantaraDistrictHelper.add_mesh_only_box(root, "CanopyStripeRed", Vector3(0.0, 5.42, 0.0), Vector3(17.7, 0.46, 10.7), red_mat, 420.0, Vector3.ZERO, false)
-	NusantaraDistrictHelper.add_mesh_only_box(root, "CanopyLightBand", Vector3(0.0, 4.72, 0.0), Vector3(13.0, 0.08, 6.2), glow_mat, 260.0, Vector3.ZERO, false)
-	for px: float in [-6.8, 6.8]:
-		for pz: float in [-3.4, 3.4]:
-			NusantaraDistrictHelper.add_solid_box(root, "Pillar_%d_%d" % [int(px), int(pz)], Vector3(px, 2.55, pz), Vector3(0.55, 5.1, 0.55), white_mat, 340.0)
+	# Kanopi Arsitektural Tebal Berlapis (Putih / Merah / Biru) + Strip LED Terang
+	NusantaraDistrictHelper.add_solid_box(root, "Canopy", Vector3(0.0, 5.25, 0.0), Vector3(18.0, 0.92, 10.8), white_mat, 420.0)
+	NusantaraDistrictHelper.add_mesh_only_box(root, "CanopyFasciaRed", Vector3(0.0, 5.52, 0.0), Vector3(18.25, 0.38, 11.05), red_mat, 420.0, Vector3.ZERO, false)
+	NusantaraDistrictHelper.add_mesh_only_box(root, "CanopyFasciaBlue", Vector3(0.0, 4.92, 0.0), Vector3(18.20, 0.24, 11.00), blue_mat, 420.0, Vector3.ZERO, false)
+	NusantaraDistrictHelper.add_mesh_only_box(root, "CanopyRoofCap", Vector3(0.0, 5.78, 0.0), Vector3(17.6, 0.16, 10.4), dark_mat, 420.0, Vector3.ZERO, false)
+	for slx: float in [-4.5, 0.0, 4.5]:
+		NusantaraDistrictHelper.add_mesh_only_box(root, "CanopyLED_%d" % int(slx + 6), Vector3(slx, 4.77, 0.0), Vector3(1.15, 0.06, 7.2), glow_mat, 260.0, Vector3.ZERO, false)
+	for px: float in [-7.2, 7.2]:
+		for pz: float in [-3.5, 3.5]:
+			NusantaraDistrictHelper.add_solid_box(root, "Pillar_%d_%d" % [int(px), int(pz)], Vector3(px, 2.55, pz), Vector3(0.58, 5.1, 0.58), white_mat, 340.0)
+			NusantaraDistrictHelper.add_mesh_only_box(root, "PillarBase_%d_%d" % [int(px), int(pz)], Vector3(px, 0.58, pz), Vector3(0.72, 1.12, 0.72), red_mat, 300.0, Vector3.ZERO, false)
+			NusantaraDistrictHelper.add_mesh_only_box(root, "PillarGuard_%d_%d" % [int(px), int(pz)], Vector3(px, 0.34, pz), Vector3(0.92, 0.26, 0.92), yellow_mat, 280.0, Vector3.ZERO, false)
 
-	# Pulau Pompa & 2 Dispenser BBM
-	for ix: float in [-3.6, 3.6]:
-		NusantaraDistrictHelper.add_solid_box(root, "PumpIsland_%d" % int(ix), Vector3(ix, 0.14, 0.0), Vector3(1.5, 0.28, 5.2), dark_mat, 220.0, Vector3.ZERO, false)
-		NusantaraDistrictHelper.add_solid_box(root, "DispenserBody_%d" % int(ix), Vector3(ix, 1.08, 0.0), Vector3(0.95, 1.65, 1.35), red_mat, 240.0)
-		NusantaraDistrictHelper.add_mesh_only_box(root, "DispenserScreen_%d" % int(ix), Vector3(ix, 1.38, 0.69), Vector3(0.62, 0.34, 0.04), white_mat, 160.0, Vector3.ZERO, false)
-		NusantaraDistrictHelper.add_mesh_only_box(root, "DispenserScreenB_%d" % int(ix), Vector3(ix, 1.38, -0.69), Vector3(0.62, 0.34, 0.04), white_mat, 160.0, Vector3.ZERO, false)
+	# 2 Pulau Pompa + 4 Dispenser Digital (2 sisi per pulau), Selang/Nozzle, APAR, & Tong Sampah
+	var octane_mats: Array[Material] = [green_mat, blue_mat]
+	var octane_names: Array[String] = ["PERTALITE", "PERTAMAX"]
+	for i_idx: int in range(2):
+		var ix: float = -3.6 if i_idx == 0 else 3.6
+		var o_mat: Material = octane_mats[i_idx]
+		NusantaraDistrictHelper.add_solid_box(root, "PumpIsland_%d" % i_idx, Vector3(ix, 0.14, 0.0), Vector3(1.65, 0.28, 6.2), curb_mat, 220.0, Vector3.ZERO, false)
+		NusantaraDistrictHelper.add_mesh_only_box(root, "PumpIslandRim_%d" % i_idx, Vector3(ix, 0.26, 0.0), Vector3(1.70, 0.06, 6.26), yellow_mat, 200.0, Vector3.ZERO, false)
+		for sz_i: int in range(2):
+			var dz: float = -1.35 if sz_i == 0 else 1.35
+			var tag := "%d_%d" % [i_idx, sz_i]
+			NusantaraDistrictHelper.add_solid_box(root, "DispenserBody_" + tag, Vector3(ix, 1.06, dz), Vector3(0.94, 1.56, 1.24), white_mat, 240.0)
+			NusantaraDistrictHelper.add_mesh_only_box(root, "DispenserTop_" + tag, Vector3(ix, 1.98, dz), Vector3(1.02, 0.32, 1.32), o_mat, 220.0, Vector3.ZERO, false)
+			NusantaraDistrictHelper.add_mesh_only_box(root, "DispenserBase_" + tag, Vector3(ix, 0.44, dz), Vector3(0.98, 0.36, 1.28), red_mat, 200.0, Vector3.ZERO, false)
+			NusantaraDistrictHelper.add_mesh_only_box(root, "DispenserScreenL_" + tag, Vector3(ix - 0.49, 1.42, dz), Vector3(0.05, 0.34, 0.62), screen_glow, 160.0, Vector3.ZERO, false)
+			NusantaraDistrictHelper.add_mesh_only_box(root, "DispenserScreenR_" + tag, Vector3(ix + 0.49, 1.42, dz), Vector3(0.05, 0.34, 0.62), screen_glow, 160.0, Vector3.ZERO, false)
+			NusantaraDistrictHelper.add_mesh_only_box(root, "DispenserHoseL_" + tag, Vector3(ix - 0.48, 1.04, dz + 0.56), Vector3(0.09, 0.72, 0.09), dark_mat, 120.0, Vector3.ZERO, false)
+			NusantaraDistrictHelper.add_mesh_only_box(root, "DispenserHoseR_" + tag, Vector3(ix + 0.48, 1.04, dz - 0.56), Vector3(0.09, 0.72, 0.09), dark_mat, 120.0, Vector3.ZERO, false)
+		_make_label_3d(root, "OctaneLbl_%d" % i_idx, Vector3(ix, 2.38, 0.0), octane_names[i_idx], Color(1.0, 0.98, 0.90), 0.011, 0.0)
+		# APAR Merah & Tong Sampah di ujung pulau
+		NusantaraDistrictHelper.add_mesh_only_box(root, "APARBox_%d" % i_idx, Vector3(ix, 0.64, 2.68), Vector3(0.32, 0.72, 0.28), red_mat, 120.0, Vector3.ZERO, false)
+		NusantaraDistrictHelper.add_mesh_only_box(root, "TrashBin_%d" % i_idx, Vector3(ix, 0.62, -2.68), Vector3(0.46, 0.68, 0.46), dark_mat, 120.0, Vector3.ZERO, false)
 
-	# Kios kasir kecil di belakang
-	NusantaraDistrictHelper.add_solid_box(root, "Kiosk", Vector3(0.0, 1.65, -6.2), Vector3(5.6, 3.3, 2.8), white_mat, 320.0)
-	NusantaraDistrictHelper.add_mesh_only_box(root, "KioskTrim", Vector3(0.0, 3.1, -6.2), Vector3(5.8, 0.5, 3.0), red_mat, 320.0, Vector3.ZERO, false)
+	# Kios Minimarket / Kasir Ber-Kaca Depan & Rak Produk + Unit Isi Angin/Nitrogen
+	NusantaraDistrictHelper.add_solid_box(root, "Kiosk", Vector3(0.0, 1.65, -6.2), Vector3(7.4, 3.2, 2.8), white_mat, 320.0)
+	NusantaraDistrictHelper.add_mesh_only_box(root, "KioskWindow", Vector3(0.0, 1.48, -4.78), Vector3(5.8, 1.85, 0.08), glass_mat, 220.0, Vector3.ZERO, false)
+	NusantaraDistrictHelper.add_mesh_only_box(root, "KioskShelfBack", Vector3(0.0, 1.38, -5.45), Vector3(5.2, 1.55, 0.35), blue_mat, 180.0, Vector3.ZERO, false)
+	NusantaraDistrictHelper.add_mesh_only_box(root, "KioskCounter", Vector3(0.0, 0.65, -5.05), Vector3(2.8, 0.85, 0.45), red_mat, 180.0, Vector3.ZERO, false)
+	NusantaraDistrictHelper.add_mesh_only_box(root, "KioskTrimRed", Vector3(0.0, 3.12, -6.15), Vector3(7.7, 0.46, 3.15), red_mat, 320.0, Vector3.ZERO, false)
+	NusantaraDistrictHelper.add_mesh_only_box(root, "KioskTrimBlue", Vector3(0.0, 2.82, -6.15), Vector3(7.65, 0.22, 3.10), blue_mat, 300.0, Vector3.ZERO, false)
+	_make_label_3d(root, "KioskSignLbl", Vector3(0.0, 3.12, -4.52), "KASIR & MART", Color(1.0, 0.98, 0.92), 0.015, 0.0)
 
-	# Tiang Totem SPBU
-	NusantaraDistrictHelper.add_solid_box(root, "TotemPole", Vector3(9.4, 3.8, 5.8), Vector3(1.4, 7.6, 0.45), red_mat, 380.0)
-	_make_label_3d(root, "TotemLabel", Vector3(0.0, 5.42, 5.55), label_title, Color(1.0, 0.96, 0.88), 0.030, 0.0)
+	# Unit Isi Angin / Nitrogen di sisi kanan belakang
+	NusantaraDistrictHelper.add_solid_box(root, "NitrogenUnit", Vector3(6.8, 0.88, -6.1), Vector3(0.75, 1.65, 0.65), green_mat, 180.0)
+	NusantaraDistrictHelper.add_mesh_only_box(root, "NitrogenScreen", Vector3(6.8, 1.28, -5.75), Vector3(0.36, 0.28, 0.06), chrome_mat, 120.0, Vector3.ZERO, false)
+	_make_label_3d(root, "NitrogenLbl", Vector3(6.8, 1.88, -5.75), "NITROGEN", Color(0.78, 1.0, 0.82), 0.010, 0.0)
+
+	# Tiang Totem Digital Harga BBM Tinggi
+	NusantaraDistrictHelper.add_solid_box(root, "TotemPole", Vector3(9.4, 4.0, 5.8), Vector3(1.85, 8.0, 0.52), red_mat, 380.0)
+	NusantaraDistrictHelper.add_mesh_only_box(root, "TotemPriceBox", Vector3(9.4, 4.2, 5.8), Vector3(1.75, 3.2, 0.58), dark_mat, 300.0, Vector3.ZERO, false)
+	NusantaraDistrictHelper.add_mesh_only_box(root, "TotemCapGlow", Vector3(9.4, 7.65, 5.8), Vector3(1.95, 0.62, 0.60), sign_red_glow, 260.0, Vector3.ZERO, false)
+	_make_label_3d(root, "TotemTopTxt", Vector3(9.4, 7.65, 6.14), "SPBU", Color(1.0, 0.98, 0.92), 0.018, 0.0)
+	_make_label_3d(root, "TotemPrices", Vector3(9.4, 4.2, 6.12), "PERTALITE\nRp 10.000\nPERTAMAX\nRp 13.500\nSOLAR\nRp 6.800", Color(0.42, 0.98, 0.66), 0.009, 0.0)
+	_make_label_3d(root, "TotemLabel", Vector3(0.0, 5.52, 5.58), label_title, Color(1.0, 0.97, 0.90), 0.030, 0.0)
+	_make_label_3d(root, "TotemLabelBack", Vector3(0.0, 5.52, -5.58), label_title, Color(1.0, 0.97, 0.90), 0.030, 180.0)
 
 	var l_spbu := OmniLight3D.new()
-	l_spbu.position = Vector3(0.0, 4.4, 0.0)
-	l_spbu.light_color = Color(1.0, 0.96, 0.88)
-	l_spbu.light_energy = 1.6
-	l_spbu.omni_range = 16.0
+	l_spbu.position = Vector3(0.0, 4.5, 0.0)
+	l_spbu.light_color = Color(1.0, 0.97, 0.90)
+	l_spbu.light_energy = 1.75
+	l_spbu.omni_range = 18.0
 	l_spbu.shadow_enabled = false
 	root.add_child(l_spbu)
 
@@ -429,7 +496,7 @@ static func _build_kota_besar_extras(world: Node3D, streamer: NusantaraWorldStre
 	# Resto, SPBU, & Garkot (Garasi Kota) di Kota Besar (titik lapang Utara Downtown, aman dari gedung & kanal)
 	_build_restaurant(kb, "RestoNusantara", Vector3(-62.0, 0.0, -98.0), 90.0, "RESTO NUSANTARA", mats, Color(0.90, 0.42, 0.14))
 	_build_spbu(kb, "SPBU_KotaBesar", Vector3(52.0, 0.0, -112.0), -90.0, "SPBU NUSANTARA", mats)
-	_build_garkot_lot(kb, "Garkot_KotaBesar", Vector3(-28.0, 0.0, -132.0), 90.0, "pusat", "GARKOT KOTA BESAR", "GARASI KOTA • KLAKSON [H]", 26.0, 32.0, 4.2, 3, mats)
+	_build_garkot_lot(kb, "Garkot_KotaBesar", Vector3(-28.0, 0.0, -132.0), 90.0, "pusat", "GARKOT KOTA BESAR", "GARASI KOTA • SIMPAN / AMBIL", 26.0, 32.0, 4.2, 3, mats)
 
 	# Skyline pencakar langit luar sepanjang outer ring road (MultiMesh super ringan)
 	var batch := NusantaraDistrictHelper.PropBatcher.new()
@@ -486,7 +553,7 @@ static func _build_desa_rimba(world: Node3D, streamer: NusantaraWorldStreamer, m
 	_build_restaurant(rf, "RestoRimba", Vector3(-2750.0, 0.0, -46.0), -90.0, "RESTO RIMBA", mats, Color(0.24, 0.72, 0.34))
 	_build_spbu(rf, "SPBU_Rimba", Vector3(-2852.0, 0.0, 46.0), 90.0, "SPBU RIMBA", mats)
 	_build_insurance_office(rf, "Asuransi_KotaHutan", Vector3(-2854.0, 0.0, 76.0), 90.0, "hutan", "ASURANSI KENDARAAN", "CABANG KOTA HUTAN", mats, Color(0.14, 0.68, 0.92))
-	_build_garkot_lot(rf, "Garkot_KotaHutan", Vector3(-2768.0, 0.0, 76.0), -90.0, "hutan", "GARKOT KOTA HUTAN", "GARASI KOTA • KLAKSON [H]", 20.0, 24.0, 13.2, 2, mats)
+	_build_garkot_lot(rf, "Garkot_KotaHutan", Vector3(-2768.0, 0.0, 76.0), -90.0, "hutan", "GARKOT KOTA HUTAN", "GARASI KOTA • SIMPAN / AMBIL", 20.0, 24.0, 13.2, 2, mats)
 	NusantaraDistrictHelper.add_item_shop(rf, "TokoRimba", Vector3(-2782.0, 0.0, -76.0), 0.0, "TOKO DESA RIMBA", mats)
 	NusantaraDistrictHelper.add_urban_building(rf, "Rimba_BalaiDesa", Vector3(-2862.0, 0.0, -82.0), Vector3(16.0, 6.0, 12.0), Color(0.76, 0.68, 0.54), mats, Color(0.22, 0.66, 0.34))
 	NusantaraDistrictHelper.add_landmark_filler(rf, "Rimba_KafeRimba", Vector3(-2752.0, 0.0, 20.0), 0.0, "warung", mats)
@@ -590,7 +657,7 @@ static func _build_kota_oasis(world: Node3D, streamer: NusantaraWorldStreamer, m
 	_build_restaurant(ds, "RestoOasis", Vector3(2852.0, 0.0, -46.0), -90.0, "RESTO OASIS", mats, Color(0.86, 0.54, 0.16))
 	_build_spbu(ds, "SPBU_Oasis", Vector3(2852.0, 0.0, 46.0), -90.0, "SPBU OASIS", mats)
 	_build_insurance_office(ds, "Asuransi_KotaGurun", Vector3(2854.0, 0.0, 76.0), -90.0, "gurun", "ASURANSI KENDARAAN", "CABANG KOTA GURUN", mats, Color(0.14, 0.68, 0.92))
-	_build_garkot_lot(ds, "Garkot_KotaGurun", Vector3(2768.0, 0.0, 76.0), 90.0, "gurun", "GARKOT KOTA GURUN", "GARASI KOTA • KLAKSON [H]", 20.0, 24.0, 13.2, 2, mats)
+	_build_garkot_lot(ds, "Garkot_KotaGurun", Vector3(2768.0, 0.0, 76.0), 90.0, "gurun", "GARKOT KOTA GURUN", "GARASI KOTA • SIMPAN / AMBIL", 20.0, 24.0, 13.2, 2, mats)
 	_build_illegal_gun_shop(ds, Vector3(2908.0, 0.0, 32.0), mats)
 	NusantaraDistrictHelper.add_item_shop(ds, "TokoOasis", Vector3(2822.0, 0.0, -78.0), -90.0, "TOKO KOTA OASIS", mats)
 	NusantaraDistrictHelper.add_urban_building(ds, "Oasis_BalaiKota", Vector3(2852.0, 0.0, 20.0), Vector3(16.0, 6.0, 12.0), Color(0.86, 0.74, 0.56), mats, Color(0.92, 0.58, 0.14))
@@ -1128,9 +1195,9 @@ static func _build_garkot_lot(
 			_make_label_3d(root, "BayLbl_%d" % bay_num, Vector3(sx * (bay_center_x - 0.2), 0.10, bz), "P%d" % bay_num, Color(0.95, 0.98, 0.95), 0.032, 0.0)
 			bay_num += 1
 
-	# Label marka aspal besar di tengah lane: KLAKSON [H] — SIMPAN / AMBIL
-	_make_label_3d(root, "LaneHintMain", Vector3(0.0, 0.105, 0.0), "GARKOT • KLAKSON [H]", Color(0.32, 0.98, 0.68), 0.030, 0.0)
-	_make_label_3d(root, "LaneHintSub", Vector3(0.0, 0.105, 2.2), "SIMPAN / AMBIL KENDARAAN", Color(0.98, 0.94, 0.42), 0.020, 0.0)
+	# Label marka aspal besar di tengah lane: GARASI KOTA — SIMPAN / AMBIL
+	_make_label_3d(root, "LaneHintMain", Vector3(0.0, 0.105, 0.0), "GARASI KOTA • GARKOT", Color(0.32, 0.98, 0.68), 0.030, 0.0)
+	_make_label_3d(root, "LaneHintSub", Vector3(0.0, 0.105, 2.2), "KLAKSON SIMPAN • TOMBOL AMBIL", Color(0.98, 0.94, 0.42), 0.020, 0.0)
 
 	# Gerbang Portal Baja GARKOT di mulut masuk (tinggi aman 5.0m untuk bus/truk)
 	var gate_half_w: float = minf(hw - 1.4, 6.2)
@@ -1177,9 +1244,9 @@ static func _build_garkot_lot(
 		root,
 		g_name + "_Marker",
 		Vector3(0.0, 0.08, 0.0),
-		"Buka Tabel Garkot (Klakson [H])",
+		"Buka Garasi Kota",
 		"%s (%s)" % [label_title, label_sub],
-		"Tekan Klakson [H] saat berkendara di area ini untuk menyimpan kendaraan otomatis (karakter otomatis keluar). Tekan Klakson [H] / Interaksi saat jalan kaki untuk membuka tabel kendaraan tersimpan & mengeluarkannya di depan Anda.",
+		"Tekan Klakson [H] saat berkendara di area parkir ini untuk menyimpan kendaraan otomatis. Saat berjalan kaki di dalam area parkir, tekan tombol GARASI KOTA untuk membuka tabel kendaraan tersimpan & mengeluarkannya tepat di depan Anda.",
 		accent_col,
 		rp_act
 	)

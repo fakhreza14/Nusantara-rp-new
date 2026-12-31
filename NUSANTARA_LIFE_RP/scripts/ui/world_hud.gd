@@ -163,6 +163,44 @@ var _voice_level_bar: ProgressBar = null
 var _voice_status_lbl: Label = null
 var _chat_tween: Tween = null
 var _chat_open: bool = false
+var _chat_auto_close_timer: float = 0.0
+
+var _compass_bar: Control = null
+var _compass_yaw_rad: float = 0.0
+var _top_right_hud: VBoxContainer = null
+var _tr_status_lbl: Label = null
+var _tr_signal_ctrl: Control = null
+var _tr_ping_lbl: Label = null
+var _tr_id_lbl: Label = null
+var _tr_datetime_lbl: Label = null
+var _tr_players_lbl: Label = null
+var _tr_cash_lbl: Label = null
+var _tr_dirty_lbl: Label = null
+var _tr_job_lbl: Label = null
+var _tr_family_lbl: Label = null
+var _tr_last_ping: int = -999
+var _tr_last_clock_key: String = ""
+var _map_hub_modal: PanelContainer = null
+var _map_hub_sub_lbl: Label = null
+
+var _hud_editor_overlay: Control = null
+var _hud_editor_active: bool = false
+var _hud_editor_mode: String = "foot"
+var _hud_editor_selected_id: String = ""
+var _hud_editor_dragging: bool = false
+var _hud_editor_drag_touch_idx: int = -1
+var _hud_editor_drag_start_pos: Vector2 = Vector2.ZERO
+var _hud_editor_drag_start_dxy: Vector2 = Vector2.ZERO
+var _hud_editor_entries: Dictionary = {}
+var _hud_editor_handles: Dictionary = {}
+var _hud_editor_sel_lbl: Label = null
+var _hud_editor_scale_slider: HSlider = null
+var _hud_editor_scale_val: Label = null
+var _hud_editor_opacity_slider: HSlider = null
+var _hud_editor_opacity_val: Label = null
+var _hud_editor_btn_foot: Button = null
+var _hud_editor_btn_drive: Button = null
+var _hud_editor_saved_vis: Dictionary = {}
 
 var _sickness_overlay: ColorRect = null
 var _sickness_badge: PanelContainer = null
@@ -185,9 +223,10 @@ var _fainted_last_cd_sec: int = -1
 var _spawn_fade_rect: ColorRect = null
 var _spawn_fade_tween: Tween = null
 
-const CHAT_REST_TOP := 116.0
+const CHAT_REST_TOP := 258.0
 const CHAT_HIDDEN_TOP := -260.0
 const CHAT_HEIGHT := 246.0
+const CHAT_AUTO_CLOSE_SEC := 4.5
 
 const STATE_ID := {
 	"IDLE": "DIAM",
@@ -216,14 +255,18 @@ const STATE_ID := {
 func _ready() -> void:
 	_apply_styles()
 	_build_combat_and_phone_ui()
+	_setup_modern_top_hud()
+	_build_map_hub_modal()
 	_bind_world_nodes()
 	_connect_controls()
 	_refresh_profile_bar()
 	_refresh_ping_label()
+	_refresh_top_right_hud(true)
 	_close_overlays()
 	_trigger_screen_spawn_fade(0.75, 1.15)
 	GameManager.android_back_pressed.connect(_on_android_back)
 	GameManager.profile_updated.connect(_on_profile_updated)
+	call_deferred("_init_hud_layout_system")
 
 func _exit_tree() -> void:
 	if GameManager.android_back_pressed.is_connected(_on_android_back):
@@ -236,6 +279,10 @@ func _exit_tree() -> void:
 		NetworkManager.reconnect_state_changed.disconnect(_on_reconnect_state_changed_hud)
 	if NetworkManager.medical_distress_received.is_connected(_on_medical_distress_received):
 		NetworkManager.medical_distress_received.disconnect(_on_medical_distress_received)
+	if NetworkManager.has_signal("online_players_changed") and NetworkManager.online_players_changed.is_connected(_on_top_hud_network_changed):
+		NetworkManager.online_players_changed.disconnect(_on_top_hud_network_changed)
+	if SettingsManager.has_signal("hud_layout_changed") and SettingsManager.hud_layout_changed.is_connected(_apply_all_hud_layouts):
+		SettingsManager.hud_layout_changed.disconnect(_apply_all_hud_layouts)
 	if RoleplayManager.economy_updated.is_connected(_refresh_profile_bar):
 		RoleplayManager.economy_updated.disconnect(_refresh_profile_bar)
 	if RoleplayManager.mission_updated.is_connected(_on_mission_updated):
@@ -305,11 +352,23 @@ func _apply_styles() -> void:
 	HudIconDrawer.apply_to_button(btn_crouch, "crouch", Color(0.96, 0.98, 1.0, 0.96), 0.66, true, Color(0.24, 0.72, 1.0, 1.0), false)
 	UIThemeHelper.style_touch_button(btn_interact, true)
 	UIThemeHelper.style_touch_button(quick_inv_badge, false)
+	top_bar.visible = false
+	clock_badge.visible = false
+	minimap_box.anchor_left = 0.0
+	minimap_box.anchor_top = 0.0
+	minimap_box.anchor_right = 0.0
+	minimap_box.anchor_bottom = 0.0
+	minimap_box.offset_left = 18.0
+	minimap_box.offset_top = 14.0
+	minimap_box.offset_right = 246.0
+	minimap_box.offset_bottom = 178.0
+	btn_roleplay.visible = false
+	btn_roleplay.disabled = true
+	btn_pause.visible = false
+	btn_pause.disabled = true
 	HudIconDrawer.apply_to_button(btn_chat, "chat", Color(0.96, 0.98, 1.0, 0.96), 0.66, false, Color(0.24, 0.72, 1.0, 1.0), false)
 	HudIconDrawer.apply_to_button(btn_inventory, "bag", Color(0.98, 0.86, 0.42, 0.98), 0.66, false, Color(0.96, 0.62, 0.04, 1.0), false)
-	HudIconDrawer.apply_to_button(btn_roleplay, "roleplay", Color(0.96, 0.98, 1.0, 0.96), 0.66, false, Color(0.06, 0.78, 0.52, 1.0), false)
-	HudIconDrawer.apply_to_button(btn_pause, "menu", Color(0.96, 0.98, 1.0, 0.96), 0.66, false, Color(0.96, 0.62, 0.04, 1.0), false)
-	for mb: BaseButton in [btn_jump, btn_crouch, btn_interact, btn_chat, btn_inventory, btn_roleplay, btn_pause]:
+	for mb: BaseButton in [btn_jump, btn_crouch, btn_interact, btn_chat, btn_inventory]:
 		MultiTouchButtonHelper.attach(mb)
 	UIThemeHelper.style_button(btn_send_chat, true)
 	UIThemeHelper.style_button(btn_resume, true)
@@ -429,9 +488,17 @@ func _connect_controls() -> void:
 	)
 	btn_send_chat.pressed.connect(_send_chat)
 	chat_input.text_submitted.connect(func(_t: String) -> void: _send_chat())
+	chat_input.text_changed.connect(func(_t: String) -> void:
+		if _chat_open:
+			_chat_auto_close_timer = CHAT_AUTO_CLOSE_SEC
+	)
 	NetworkManager.chat_received.connect(_on_chat_received)
 	NetworkManager.reconnect_state_changed.connect(_on_reconnect_state_changed_hud)
 	NetworkManager.medical_distress_received.connect(_on_medical_distress_received)
+	if NetworkManager.has_signal("online_players_changed"):
+		NetworkManager.online_players_changed.connect(_on_top_hud_network_changed)
+	if SettingsManager.has_signal("hud_layout_changed"):
+		SettingsManager.hud_layout_changed.connect(_apply_all_hud_layouts)
 
 	btn_inventory.pressed.connect(func() -> void:
 		AudioManager.play_ui_click()
@@ -458,6 +525,8 @@ func _connect_controls() -> void:
 
 	minimap_box.gui_input.connect(_on_minimap_box_input)
 	world_map_overlay.closed.connect(_on_world_map_closed)
+	if world_map_overlay.has_signal("menu_requested"):
+		world_map_overlay.menu_requested.connect(_open_map_hub)
 	world_map_overlay.gps_waypoint_changed.connect(_on_gps_waypoint_changed)
 	world_map_overlay.fast_travel_requested.connect(_on_fast_travel_requested)
 	driving_hud.refuel_requested.connect(_on_spbu_refuel_requested)
@@ -506,9 +575,12 @@ func _connect_controls() -> void:
 		pause_modal.visible = false
 		settings_panel.open_panel()
 	)
-	settings_panel.closed.connect(func() -> void: pause_modal.visible = true)
+	settings_panel.closed.connect(func() -> void: _open_map_hub())
+	if settings_panel.has_signal("open_hud_editor_requested"):
+		settings_panel.open_hud_editor_requested.connect(_open_hud_editor)
 	btn_back_lobby.pressed.connect(func() -> void:
 		AudioManager.play_ui_click()
+		_save_logout_checkpoint()
 		if _env_ctrl != null:
 			_env_ctrl.save_world_time()
 		NetworkManager.disconnect_session()
@@ -534,6 +606,10 @@ func _on_reconnect_state_changed_hud(is_blocking: bool, _title: String, _subtitl
 			_player.set_move_input(Vector2.ZERO)
 
 func _set_chat_open(should_open: bool) -> void:
+	if should_open:
+		_chat_auto_close_timer = CHAT_AUTO_CLOSE_SEC
+	else:
+		_chat_auto_close_timer = 0.0
 	if _chat_open == should_open and chat_panel.visible == should_open:
 		return
 	_chat_open = should_open
@@ -549,18 +625,18 @@ func _set_chat_open(should_open: bool) -> void:
 		_chat_tween.set_parallel(true)
 		_chat_tween.set_trans(Tween.TRANS_CUBIC)
 		_chat_tween.set_ease(Tween.EASE_OUT)
-		_chat_tween.tween_property(chat_panel, "offset_top", CHAT_REST_TOP, 0.36)
-		_chat_tween.tween_property(chat_panel, "offset_bottom", CHAT_REST_TOP + CHAT_HEIGHT, 0.36)
-		_chat_tween.tween_property(chat_panel, "modulate:a", 1.0, 0.28)
+		_chat_tween.tween_property(chat_panel, "offset_top", CHAT_REST_TOP, 0.34)
+		_chat_tween.tween_property(chat_panel, "offset_bottom", CHAT_REST_TOP + CHAT_HEIGHT, 0.34)
+		_chat_tween.tween_property(chat_panel, "modulate:a", 1.0, 0.26)
 	else:
 		chat_input.release_focus()
 		_chat_tween = create_tween()
 		_chat_tween.set_parallel(true)
 		_chat_tween.set_trans(Tween.TRANS_CUBIC)
 		_chat_tween.set_ease(Tween.EASE_IN)
-		_chat_tween.tween_property(chat_panel, "offset_top", CHAT_HIDDEN_TOP, 0.24)
-		_chat_tween.tween_property(chat_panel, "offset_bottom", CHAT_HIDDEN_TOP + CHAT_HEIGHT, 0.24)
-		_chat_tween.tween_property(chat_panel, "modulate:a", 0.0, 0.20)
+		_chat_tween.tween_property(chat_panel, "offset_top", CHAT_HIDDEN_TOP, 0.48)
+		_chat_tween.tween_property(chat_panel, "offset_bottom", CHAT_HIDDEN_TOP + CHAT_HEIGHT, 0.48)
+		_chat_tween.tween_property(chat_panel, "modulate:a", 0.0, 0.42)
 		_chat_tween.finished.connect(func() -> void:
 			if not _chat_open:
 				chat_panel.visible = false
@@ -575,10 +651,16 @@ func _send_chat() -> void:
 		NetworkManager.retry_reconnect_now()
 		return
 	chat_input.text = ""
+	_chat_auto_close_timer = CHAT_AUTO_CLOSE_SEC
 	NetworkManager.send_chat_message(txt)
 
 func _on_chat_received(sender: String, msg: String) -> void:
 	chat_log.append_text("%s: %s\n" % [sender, msg])
+	if not _is_any_overlay_open() and not _hud_editor_active:
+		if not _chat_open:
+			_set_chat_open(true)
+		else:
+			_chat_auto_close_timer = CHAT_AUTO_CLOSE_SEC
 
 func _build_voice_chat_row() -> void:
 	var chat_vbox := $ChatPanel/VBox as VBoxContainer
@@ -786,7 +868,7 @@ func _on_minimap_box_input(event: InputEvent) -> void:
 			tapped = true
 	if tapped:
 		AudioManager.play_ui_click()
-		_toggle_world_map()
+		_open_map_hub()
 
 func _toggle_world_map() -> void:
 	if world_map_overlay.visible:
@@ -1022,6 +1104,10 @@ func _is_any_overlay_open() -> bool:
 		return true
 	if _sweeper_depot_modal != null and _sweeper_depot_modal.visible:
 		return true
+	if _map_hub_modal != null and _map_hub_modal.visible:
+		return true
+	if _hud_editor_active:
+		return true
 	return false
 
 func _notification(what: int) -> void:
@@ -1047,6 +1133,9 @@ func _on_camera_zone_input(event: InputEvent) -> void:
 			camera_zone.accept_event()
 
 func _input(event: InputEvent) -> void:
+	if _hud_editor_active:
+		_handle_hud_editor_input(event)
+		return
 	if _is_any_overlay_open():
 		_cam_finger_index = -1
 		_cam_mouse_down = false
@@ -1073,6 +1162,11 @@ func _input(event: InputEvent) -> void:
 				_player.add_camera_look(mm.relative)
 
 func _process(delta: float) -> void:
+	if _chat_open and not _hud_editor_active and not chat_input.has_focus():
+		_chat_auto_close_timer -= delta
+		if _chat_auto_close_timer <= 0.0:
+			_set_chat_open(false)
+
 	if _toast_timer > 0.0:
 		_toast_timer -= delta
 		if _toast_timer <= 0.0:
@@ -1133,6 +1227,11 @@ func _process(delta: float) -> void:
 			if tpos_val is Vector3:
 				_mission_target = tpos_val
 		minimap.update_radar(pos, yaw, _mission_active, _mission_target, rem_pts, _gps_active, _gps_target)
+		var cam := get_viewport().get_camera_3d()
+		var heading_yaw := cam.global_rotation.y if cam != null else yaw
+		if _compass_bar != null:
+			_compass_yaw_rad = heading_yaw
+			_compass_bar.queue_redraw()
 		if world_map_overlay.visible:
 			world_map_overlay.update_live_state(pos, yaw, _mission_active, _mission_target, _mission_title, rem_pts, _gps_active, _gps_target, _gps_label, _gps_poi_id)
 
@@ -1152,11 +1251,12 @@ func _process(delta: float) -> void:
 		if driving_hud.visible:
 			driving_hud.set_near_spbu(_is_near_spbu(pos))
 			driving_hud.set_near_garkot(gk_key, RoleplayManager.get_garkot_name(gk_key) if not gk_key.is_empty() else "")
-		if _btn_horn_foot != null:
+		if _btn_horn_foot != null and not _hud_editor_active:
 			_btn_horn_foot.visible = (not driving_hud.visible) and (not _fainted_ui_active) and (not _current_foot_garkot_key.is_empty()) and (not _is_any_overlay_open())
 
 	if _env_ctrl != null:
 		_refresh_clock_ui(_env_ctrl.current_hour, _env_ctrl.get_weather_label())
+	_refresh_top_right_hud(false)
 
 func _on_time_updated(hour_24: float, weather_name: String) -> void:
 	var hh := floori(hour_24)
@@ -1194,8 +1294,10 @@ func _refresh_clock_ui(hour_24: float, weather_name: String) -> void:
 	if absf(target_y - _last_clock_y) > 0.5:
 		_last_clock_y = target_y
 		clock_badge.position.y = target_y
-	if _hud_doc_row != null and absf(_hud_doc_row.position.y - (clock_badge.position.y + clock_badge.size.y + 6.0)) > 0.5:
-		_hud_doc_row.position = Vector2(clock_badge.position.x, clock_badge.position.y + clock_badge.size.y + 6.0)
+	if _hud_doc_row != null:
+		var doc_y := minimap_box.position.y + minimap_box.size.y + 8.0
+		if absf(_hud_doc_row.position.y - doc_y) > 0.5:
+			_hud_doc_row.position = Vector2(minimap_box.position.x + 150.0, doc_y)
 	if _smartphone_ui != null and _smartphone_ui.visible:
 		_smartphone_ui.update_clock(clock_time_lbl.text)
 
@@ -1212,21 +1314,22 @@ func _refresh_profile_bar() -> void:
 	if _clothing_shop_modal != null and _clothing_shop_modal.visible:
 		_clothing_shop_modal._refresh_all()
 	_refresh_doc_hud_buttons()
+	_refresh_top_right_hud(true)
 
 func _refresh_ping_label() -> void:
-	if ping_lbl == null:
-		return
 	var ping_ms: int = NetworkManager.get_ping_ms() if NetworkManager.has_method("get_ping_ms") else NetworkManager.last_ping_ms
 	if ping_ms == _last_ping_shown:
 		return
 	_last_ping_shown = ping_ms
-	if ping_ms <= 0:
-		ping_lbl.text = "-- ms"
-		ping_lbl.add_theme_color_override("font_color", Color(0.64, 0.70, 0.80, 1.0))
-	else:
-		ping_lbl.text = "%d ms" % ping_ms
-		var col := Color(0.14, 0.86, 0.52, 1.0) if ping_ms <= 80 else (Color(0.98, 0.72, 0.16, 1.0) if ping_ms <= 160 else Color(0.96, 0.34, 0.34, 1.0))
-		ping_lbl.add_theme_color_override("font_color", col)
+	if ping_lbl != null:
+		if ping_ms <= 0:
+			ping_lbl.text = "-- ms"
+			ping_lbl.add_theme_color_override("font_color", Color(0.64, 0.70, 0.80, 1.0))
+		else:
+			ping_lbl.text = "%d ms" % ping_ms
+			var col := Color(0.14, 0.86, 0.52, 1.0) if ping_ms <= 80 else (Color(0.98, 0.72, 0.16, 1.0) if ping_ms <= 160 else Color(0.96, 0.34, 0.34, 1.0))
+			ping_lbl.add_theme_color_override("font_color", col)
+	_refresh_top_right_hud(false)
 
 func _on_player_state_changed(state_name: String) -> void:
 	state_lbl.text = "Status: " + str(STATE_ID.get(state_name, state_name))
@@ -1470,14 +1573,13 @@ func _on_vehicle_exited() -> void:
 		status_rings_bar.offset_bottom = -24.0
 
 func _open_pause() -> void:
-	_reset_sprint_hold()
-	_close_overlays()
-	dim_overlay.visible = true
-	pause_modal.visible = true
+	_open_map_hub()
 
 func _close_overlays() -> void:
 	dim_overlay.visible = false
 	pause_modal.visible = false
+	if _map_hub_modal != null:
+		_map_hub_modal.visible = false
 	if _chat_open:
 		_set_chat_open(false)
 	settings_panel.visible = false
@@ -1512,9 +1614,17 @@ func _close_overlays() -> void:
 
 func _set_shop_hud_hidden(hidden: bool) -> void:
 	var in_veh := (_active_vehicle != null and is_instance_valid(_active_vehicle))
-	top_bar.visible = not hidden
+	top_bar.visible = false
+	clock_badge.visible = false
 	minimap_box.visible = not hidden
-	clock_badge.visible = not hidden
+	if _compass_bar != null:
+		_compass_bar.visible = not hidden
+	if _top_right_hud != null:
+		_top_right_hud.visible = not hidden
+	if btn_chat != null:
+		btn_chat.visible = not hidden
+	if btn_inventory != null:
+		btn_inventory.visible = not hidden
 	if status_rings_bar != null:
 		status_rings_bar.visible = not hidden
 	touch_layer.visible = (not hidden) and (not in_veh)
@@ -1526,14 +1636,16 @@ func _on_android_back() -> void:
 		if inventory_wheel.visible:
 			inventory_wheel.close_wheel()
 		return
-	if settings_panel.visible:
+	if _hud_editor_active:
+		_close_hud_editor(true)
+	elif settings_panel.visible:
 		settings_panel.visible = false
-		pause_modal.visible = true
+		_open_map_hub()
 	elif _smartphone_ui != null and _smartphone_ui.visible:
 		_smartphone_ui.close_phone()
 	elif _clothing_shop_modal != null and _clothing_shop_modal.visible:
 		_clothing_shop_modal.close_shop(true)
-	elif (_identity_card_hud != null and _identity_card_hud.visible) or (_sim_polisi_modal != null and _sim_polisi_modal.visible) or (_gun_shop_modal != null and _gun_shop_modal.visible) or (_insurance_modal != null and _insurance_modal.visible) or (_garkot_modal != null and _garkot_modal.visible) or (_ktp_modal != null and _ktp_modal.visible) or (_item_shop_modal != null and _item_shop_modal.visible) or (_bus_terminal_modal != null and _bus_terminal_modal.visible) or (_sweeper_depot_modal != null and _sweeper_depot_modal.visible):
+	elif (_map_hub_modal != null and _map_hub_modal.visible) or (_identity_card_hud != null and _identity_card_hud.visible) or (_sim_polisi_modal != null and _sim_polisi_modal.visible) or (_gun_shop_modal != null and _gun_shop_modal.visible) or (_insurance_modal != null and _insurance_modal.visible) or (_garkot_modal != null and _garkot_modal.visible) or (_ktp_modal != null and _ktp_modal.visible) or (_item_shop_modal != null and _item_shop_modal.visible) or (_bus_terminal_modal != null and _bus_terminal_modal.visible) or (_sweeper_depot_modal != null and _sweeper_depot_modal.visible):
 		_close_overlays()
 	elif world_map_overlay.visible:
 		world_map_overlay.close_map()
@@ -1542,7 +1654,7 @@ func _on_android_back() -> void:
 	elif roleplay_panel.visible or pause_modal.visible or info_popup.visible:
 		_close_overlays()
 	else:
-		_open_pause()
+		_open_map_hub()
 
 func _build_combat_and_phone_ui() -> void:
 	# 1. Smartphone Overlay (strictly hidden until launched via Inventory -> HP Nusantara Smart)
@@ -1809,22 +1921,37 @@ func _build_combat_and_phone_ui() -> void:
 	add_child(_garkot_foot_audio)
 
 	_btn_horn_foot = Button.new()
-	_btn_horn_foot.name = "BtnHornFoot"
+	_btn_horn_foot.name = "BtnGarasiKota"
 	_btn_horn_foot.visible = false
-	_btn_horn_foot.custom_minimum_size = Vector2(82.0, 82.0)
+	_btn_horn_foot.text = "GARASI KOTA"
+	_btn_horn_foot.custom_minimum_size = Vector2(188.0, 56.0)
 	_btn_horn_foot.anchor_left = 0.5
 	_btn_horn_foot.anchor_right = 0.5
 	_btn_horn_foot.anchor_top = 1.0
 	_btn_horn_foot.anchor_bottom = 1.0
-	_btn_horn_foot.offset_left = 166.0
-	_btn_horn_foot.offset_right = 248.0
-	_btn_horn_foot.offset_top = -182.0
-	_btn_horn_foot.offset_bottom = -100.0
-	_btn_horn_foot.tooltip_text = "Klakson [H] — Ambil Kendaraan di Garkot"
-	HudIconDrawer.apply_to_button(_btn_horn_foot, "horn", Color(0.92, 1.0, 0.96, 0.98), 0.68, false, Color(0.08, 0.80, 0.50, 1.0), true)
+	_btn_horn_foot.offset_left = -94.0
+	_btn_horn_foot.offset_right = 94.0
+	_btn_horn_foot.offset_top = -172.0
+	_btn_horn_foot.offset_bottom = -116.0
+	_btn_horn_foot.tooltip_text = "Buka Garasi Kota [H]"
+	_btn_horn_foot.add_theme_font_size_override("font_size", 17)
+	var gk_btn_sb := UIThemeHelper.make_panel_style(Color(0.05, 0.24, 0.16, 0.94), Color(0.16, 0.90, 0.56, 1.0), 14, 2)
+	gk_btn_sb.content_margin_left = 18
+	gk_btn_sb.content_margin_right = 18
+	gk_btn_sb.content_margin_top = 10
+	gk_btn_sb.content_margin_bottom = 10
+	var gk_btn_hov := UIThemeHelper.make_panel_style(Color(0.08, 0.36, 0.24, 0.98), UIThemeHelper.COL_GOLD, 14, 2)
+	gk_btn_hov.content_margin_left = 18
+	gk_btn_hov.content_margin_right = 18
+	gk_btn_hov.content_margin_top = 10
+	gk_btn_hov.content_margin_bottom = 10
+	_btn_horn_foot.add_theme_stylebox_override("normal", gk_btn_sb)
+	_btn_horn_foot.add_theme_stylebox_override("hover", gk_btn_hov)
+	_btn_horn_foot.add_theme_stylebox_override("pressed", gk_btn_hov)
+	_btn_horn_foot.add_theme_color_override("font_color", Color(0.88, 1.0, 0.94, 1.0))
 	_btn_horn_foot.pressed.connect(func() -> void:
 		if not _current_foot_garkot_key.is_empty():
-			_play_foot_garkot_horn()
+			AudioManager.play_ui_click()
 			_open_garkot_modal(_current_foot_garkot_key)
 	)
 	$TouchLayer.add_child(_btn_horn_foot)
@@ -2334,7 +2461,7 @@ func _rebuild_garkot_table() -> void:
 	var items := RoleplayManager.get_garkot_summary_list()
 	if items.is_empty():
 		var empty_l := Label.new()
-		empty_l.text = "Belum ada kendaraan pribadi tersimpan. Beli kendaraan di Dealer lalu tekan Klakson [H] di lahan Garkot."
+		empty_l.text = "Belum ada kendaraan pribadi tersimpan. Beli kendaraan di Dealer lalu tekan Klakson [H] di area parkir Garkot."
 		empty_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		empty_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		empty_l.add_theme_font_size_override("font_size", 13)
@@ -3684,5 +3811,977 @@ func _refresh_sweeper_depot_modal() -> void:
 		row.add_child(pick_btn)
 		_sweeper_modal_content.add_child(card)
 
+# ==============================================================================
+# HUD ATAS MODERN (KOMPAS GPS, INFO KANAN ATAS, TOMBOL FLOATING & MENU MAPS)
+# ==============================================================================
 
+func _make_outlined_label(txt: String, font_sz: int, col: Color, align_h: HorizontalAlignment = HORIZONTAL_ALIGNMENT_RIGHT) -> Label:
+	var lbl := Label.new()
+	lbl.text = txt
+	lbl.horizontal_alignment = align_h
+	lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	lbl.add_theme_font_size_override("font_size", font_sz)
+	lbl.add_theme_color_override("font_color", col)
+	lbl.add_theme_color_override("font_outline_color", Color(0.0, 0.0, 0.0, 0.92))
+	lbl.add_theme_constant_override("outline_size", 4)
+	return lbl
 
+func _make_stat_row(text_val: String, text_col: Color, icon_glyph: String, icon_col: Color) -> Array:
+	var row := HBoxContainer.new()
+	row.alignment = BoxContainer.ALIGNMENT_END
+	row.add_theme_constant_override("separation", 8)
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var lbl := _make_outlined_label(text_val, 14, text_col, HORIZONTAL_ALIGNMENT_RIGHT)
+	lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.add_child(lbl)
+	var badge := PanelContainer.new()
+	badge.custom_minimum_size = Vector2(20, 20)
+	badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var bsb := StyleBoxFlat.new()
+	bsb.bg_color = Color(icon_col.r, icon_col.g, icon_col.b, 0.24)
+	bsb.border_color = icon_col
+	bsb.set_border_width_all(1)
+	bsb.set_corner_radius_all(5)
+	badge.add_theme_stylebox_override("panel", bsb)
+	var ic := Label.new()
+	ic.text = icon_glyph
+	ic.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	ic.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	ic.add_theme_font_size_override("font_size", 11)
+	ic.add_theme_color_override("font_color", icon_col)
+	ic.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	badge.add_child(ic)
+	row.add_child(badge)
+	return [row, lbl]
+
+func _setup_modern_top_hud() -> void:
+	# 1. Lepaskan tombol Pesan (Chat) & Inventory dari TopBar menjadi tombol floating mandiri
+	if btn_chat != null:
+		if btn_chat.get_parent() != self:
+			btn_chat.get_parent().remove_child(btn_chat)
+			add_child(btn_chat)
+		btn_chat.anchor_left = 0.0
+		btn_chat.anchor_top = 0.0
+		btn_chat.anchor_right = 0.0
+		btn_chat.anchor_bottom = 0.0
+		btn_chat.offset_left = 18.0
+		btn_chat.offset_top = 188.0
+		btn_chat.offset_right = 82.0
+		btn_chat.offset_bottom = 252.0
+		btn_chat.custom_minimum_size = Vector2(64, 64)
+		btn_chat.visible = true
+		btn_chat.tooltip_text = "Pesan / Chat RP"
+	if btn_inventory != null:
+		if btn_inventory.get_parent() != self:
+			btn_inventory.get_parent().remove_child(btn_inventory)
+			add_child(btn_inventory)
+		btn_inventory.anchor_left = 0.0
+		btn_inventory.anchor_top = 0.0
+		btn_inventory.anchor_right = 0.0
+		btn_inventory.anchor_bottom = 0.0
+		btn_inventory.offset_left = 92.0
+		btn_inventory.offset_top = 188.0
+		btn_inventory.offset_right = 156.0
+		btn_inventory.offset_bottom = 252.0
+		btn_inventory.custom_minimum_size = Vector2(64, 64)
+		btn_inventory.visible = true
+		btn_inventory.tooltip_text = "Inventory"
+
+	# 2. Kompas GPS horizontal di tengah atas (sesuai foto referensi)
+	if _compass_bar == null:
+		_compass_bar = Control.new()
+		_compass_bar.name = "CompassBar"
+		_compass_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_compass_bar.anchor_left = 0.5
+		_compass_bar.anchor_right = 0.5
+		_compass_bar.anchor_top = 0.0
+		_compass_bar.anchor_bottom = 0.0
+		_compass_bar.offset_left = -210.0
+		_compass_bar.offset_right = 210.0
+		_compass_bar.offset_top = 10.0
+		_compass_bar.offset_bottom = 66.0
+		_compass_bar.draw.connect(_on_compass_draw)
+		add_child(_compass_bar)
+
+	# 3. Klaster Info Pojok Kanan Atas (24/7 ONLINE, sinyal, ping, lingkaran hijau ID, tanggal/jam, player, uang, uang merah, fraksi, family)
+	if _top_right_hud == null:
+		_top_right_hud = VBoxContainer.new()
+		_top_right_hud.name = "TopRightHud"
+		_top_right_hud.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_top_right_hud.anchor_left = 1.0
+		_top_right_hud.anchor_right = 1.0
+		_top_right_hud.anchor_top = 0.0
+		_top_right_hud.anchor_bottom = 0.0
+		_top_right_hud.offset_left = -330.0
+		_top_right_hud.offset_right = -16.0
+		_top_right_hud.offset_top = 12.0
+		_top_right_hud.offset_bottom = 222.0
+		_top_right_hud.add_theme_constant_override("separation", 3)
+
+		var row_top := HBoxContainer.new()
+		row_top.alignment = BoxContainer.ALIGNMENT_END
+		row_top.add_theme_constant_override("separation", 7)
+		row_top.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_top_right_hud.add_child(row_top)
+
+		_tr_status_lbl = _make_outlined_label("24/7 ONLINE", 12, Color(0.24, 0.96, 0.62, 1.0), HORIZONTAL_ALIGNMENT_RIGHT)
+		row_top.add_child(_tr_status_lbl)
+
+		_tr_signal_ctrl = Control.new()
+		_tr_signal_ctrl.custom_minimum_size = Vector2(24, 16)
+		_tr_signal_ctrl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		_tr_signal_ctrl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_tr_signal_ctrl.draw.connect(_on_signal_bars_draw)
+		row_top.add_child(_tr_signal_ctrl)
+
+		_tr_ping_lbl = _make_outlined_label("--ms", 12, Color(0.32, 0.96, 0.62, 1.0), HORIZONTAL_ALIGNMENT_RIGHT)
+		row_top.add_child(_tr_ping_lbl)
+
+		var id_circle := PanelContainer.new()
+		id_circle.custom_minimum_size = Vector2(44, 34)
+		id_circle.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var id_sb := StyleBoxFlat.new()
+		id_sb.bg_color = Color(0.05, 0.22, 0.14, 0.90)
+		id_sb.border_color = Color(0.18, 0.94, 0.56, 1.0)
+		id_sb.set_border_width_all(2)
+		id_sb.set_corner_radius_all(999)
+		id_sb.content_margin_left = 8
+		id_sb.content_margin_right = 8
+		id_sb.content_margin_top = 2
+		id_sb.content_margin_bottom = 2
+		id_circle.add_theme_stylebox_override("panel", id_sb)
+		_tr_id_lbl = _make_outlined_label("100", 14, Color(0.96, 1.0, 0.97, 1.0), HORIZONTAL_ALIGNMENT_CENTER)
+		id_circle.add_child(_tr_id_lbl)
+		row_top.add_child(id_circle)
+
+		var brand_badge := PanelContainer.new()
+		brand_badge.custom_minimum_size = Vector2(40, 26)
+		brand_badge.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		brand_badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var br_sb := StyleBoxFlat.new()
+		br_sb.bg_color = Color(0.10, 0.10, 0.14, 0.88)
+		br_sb.border_color = Color(0.96, 0.68, 0.18, 0.95)
+		br_sb.set_border_width_all(1)
+		br_sb.set_corner_radius_all(6)
+		brand_badge.add_theme_stylebox_override("panel", br_sb)
+		var br_lbl := _make_outlined_label("NL", 11, UIThemeHelper.COL_GOLD, HORIZONTAL_ALIGNMENT_CENTER)
+		brand_badge.add_child(br_lbl)
+		row_top.add_child(brand_badge)
+
+		var r_dt := _make_stat_row("01/01/2026 • 12:00", Color(0.96, 0.98, 1.0, 1.0), "◷", Color(0.96, 0.30, 0.32))
+		_top_right_hud.add_child(r_dt[0])
+		_tr_datetime_lbl = r_dt[1] as Label
+
+		var r_pl := _make_stat_row("1/128 Players", Color(0.96, 0.98, 1.0, 1.0), "●", Color(0.96, 0.30, 0.32))
+		_top_right_hud.add_child(r_pl[0])
+		_tr_players_lbl = r_pl[1] as Label
+
+		var r_cash := _make_stat_row("Rp 500.000", Color(0.96, 0.99, 0.97, 1.0), "$", Color(0.24, 0.94, 0.62))
+		_top_right_hud.add_child(r_cash[0])
+		_tr_cash_lbl = r_cash[1] as Label
+
+		var r_dirty := _make_stat_row("Rp 0", Color(1.0, 0.28, 0.28, 1.0), "!", Color(0.98, 0.22, 0.24))
+		_top_right_hud.add_child(r_dirty[0])
+		_tr_dirty_lbl = r_dirty[1] as Label
+
+		var r_job := _make_stat_row("Warga Baru", Color(0.98, 0.86, 0.44, 1.0), "■", Color(0.98, 0.68, 0.16))
+		_top_right_hud.add_child(r_job[0])
+		_tr_job_lbl = r_job[1] as Label
+
+		var r_fam := _make_stat_row("Non-Family", Color(0.92, 0.94, 0.98, 1.0), "♦", Color(0.96, 0.30, 0.32))
+		_top_right_hud.add_child(r_fam[0])
+		_tr_family_lbl = r_fam[1] as Label
+
+		add_child(_top_right_hud)
+
+func _on_compass_draw() -> void:
+	if _compass_bar == null:
+		return
+	var w := _compass_bar.size.x
+	var cx := w * 0.5
+	var deg_f := fposmod(rad_to_deg(_compass_yaw_rad), 360.0)
+	var heading_deg := fposmod(360.0 - deg_f, 360.0)
+	var px_per_deg := 2.4
+	var span_deg := 82.0
+	var font := ThemeDB.fallback_font
+	var font_sz := 12
+
+	_compass_bar.draw_rect(Rect2(10, 4, w - 20, 26), Color(0.03, 0.05, 0.08, 0.40))
+	var cardinals: Dictionary = {0: "N", 45: "NE", 90: "E", 135: "SE", 180: "S", 225: "SW", 270: "W", 315: "NW"}
+	var start_d := floori((heading_deg - span_deg) / 15.0) * 15
+	var end_d := ceili((heading_deg + span_deg) / 15.0) * 15
+	for d: int in range(start_d, end_d + 1, 15):
+		var diff := float(d) - heading_deg
+		var x := cx + diff * px_per_deg
+		if x < 18.0 or x > w - 18.0:
+			continue
+		var norm_d := posmod(d, 360)
+		var alpha := clampf(1.0 - absf(diff) / span_deg, 0.0, 1.0)
+		var is_major := cardinals.has(norm_d)
+		if is_major:
+			var label_txt: String = str(cardinals[norm_d])
+			var t_col := Color(0.98, 0.98, 1.0, alpha * 0.95)
+			if norm_d == 0:
+				t_col = Color(1.0, 0.42, 0.40, alpha)
+			var tw := font.get_string_size(label_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, font_sz).x
+			_compass_bar.draw_string(font, Vector2(x - tw * 0.5, 21), label_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, font_sz, t_col)
+		else:
+			_compass_bar.draw_line(Vector2(x, 18), Vector2(x, 26), Color(0.92, 0.95, 1.0, alpha * 0.55), 1.5)
+
+	if _gps_active and _player != null:
+		var gp := _gps_target - _player.global_position
+		if Vector2(gp.x, gp.z).length_squared() > 4.0:
+			var gps_bearing := fposmod(rad_to_deg(atan2(gp.x, -gp.z)), 360.0)
+			var g_diff := wrapf(gps_bearing - heading_deg, -180.0, 180.0)
+			var gx := clampf(cx + g_diff * px_per_deg, 20.0, w - 20.0)
+			var pts := PackedVector2Array([Vector2(gx, 2), Vector2(gx + 5, 7), Vector2(gx, 12), Vector2(gx - 5, 7)])
+			_compass_bar.draw_colored_polygon(pts, Color(0.24, 0.94, 0.62, 0.98))
+
+	_compass_bar.draw_line(Vector2(cx, 25), Vector2(cx, 33), Color(1.0, 1.0, 1.0, 0.98), 2.5)
+	var pill_rect := Rect2(cx - 28, 33, 56, 20)
+	var pill_sb := StyleBoxFlat.new()
+	pill_sb.bg_color = Color(0.05, 0.07, 0.11, 0.86)
+	pill_sb.border_color = Color(1.0, 1.0, 1.0, 0.25)
+	pill_sb.set_border_width_all(1)
+	pill_sb.set_corner_radius_all(6)
+	_compass_bar.draw_style_box(pill_sb, pill_rect)
+	var deg_txt := "%d°" % posmod(roundi(heading_deg), 360)
+	var dtw := font.get_string_size(deg_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 11).x
+	_compass_bar.draw_string(font, Vector2(cx - dtw * 0.5, 47), deg_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color(0.96, 0.98, 1.0, 0.98))
+
+func _on_signal_bars_draw() -> void:
+	if _tr_signal_ctrl == null:
+		return
+	var ping_ms: int = NetworkManager.get_ping_ms()
+	var is_on := NetworkManager.is_online_ready()
+	var active_bars := 0
+	var bar_col := Color(0.64, 0.70, 0.80, 0.9)
+	if is_on:
+		if ping_ms <= 0:
+			active_bars = 3
+			bar_col = Color(0.24, 0.94, 0.62, 1.0)
+		elif ping_ms <= 80:
+			active_bars = 4
+			bar_col = Color(0.20, 0.92, 0.56, 1.0)
+		elif ping_ms <= 160:
+			active_bars = 3
+			bar_col = Color(0.98, 0.74, 0.18, 1.0)
+		elif ping_ms <= 260:
+			active_bars = 2
+			bar_col = Color(0.98, 0.52, 0.18, 1.0)
+		else:
+			active_bars = 1
+			bar_col = Color(0.96, 0.30, 0.32, 1.0)
+	for i: int in range(4):
+		var bh := 4.0 + float(i) * 3.0
+		var bx := float(i) * 6.0
+		var by := 14.0 - bh
+		var c := bar_col if i < active_bars else Color(0.32, 0.36, 0.44, 0.55)
+		_tr_signal_ctrl.draw_rect(Rect2(bx, by, 4.0, bh), c)
+
+func _on_top_hud_network_changed() -> void:
+	_refresh_top_right_hud(true)
+
+func _refresh_top_right_hud(force_all: bool) -> void:
+	if _top_right_hud == null:
+		return
+	var is_on := NetworkManager.is_online_ready()
+	if _tr_status_lbl != null:
+		_tr_status_lbl.text = "24/7 ONLINE" if is_on else "OFFLINE"
+		_tr_status_lbl.add_theme_color_override("font_color", Color(0.24, 0.96, 0.62, 1.0) if is_on else Color(0.96, 0.32, 0.32, 1.0))
+
+	var ping_ms := NetworkManager.get_ping_ms()
+	if force_all or ping_ms != _tr_last_ping:
+		_tr_last_ping = ping_ms
+		if _tr_ping_lbl != null:
+			_tr_ping_lbl.text = "--ms" if ping_ms <= 0 else "%dms" % ping_ms
+			var pcol := Color(0.64, 0.70, 0.80, 1.0) if ping_ms <= 0 else (Color(0.22, 0.94, 0.58, 1.0) if ping_ms <= 80 else (Color(0.98, 0.74, 0.18, 1.0) if ping_ms <= 160 else Color(0.96, 0.34, 0.34, 1.0)))
+			_tr_ping_lbl.add_theme_color_override("font_color", pcol)
+		if _tr_signal_ctrl != null:
+			_tr_signal_ctrl.queue_redraw()
+
+	var dt := Time.get_datetime_dict_from_system()
+	var clock_key := "%02d/%02d/%04d • %02d:%02d" % [int(dt.get("day", 1)), int(dt.get("month", 1)), int(dt.get("year", 2026)), int(dt.get("hour", 12)), int(dt.get("minute", 0))]
+	if force_all or clock_key != _tr_last_clock_key:
+		_tr_last_clock_key = clock_key
+		if _tr_datetime_lbl != null:
+			_tr_datetime_lbl.text = clock_key
+
+	if force_all:
+		if _tr_id_lbl != null:
+			_tr_id_lbl.text = "%d" % NetworkManager.get_local_player_id()
+		if _tr_players_lbl != null:
+			_tr_players_lbl.text = "%d/%d Players" % [NetworkManager.get_online_player_count(), NetworkManager.get_max_players()]
+		if GameManager.current_profile != null:
+			if _tr_cash_lbl != null:
+				_tr_cash_lbl.text = GameManager.format_rupiah(GameManager.current_profile.cash)
+			if _tr_dirty_lbl != null:
+				_tr_dirty_lbl.text = GameManager.format_rupiah(RoleplayManager.get_dirty_money())
+			if _tr_job_lbl != null:
+				_tr_job_lbl.text = GameManager.current_profile.job_title
+			if _tr_family_lbl != null:
+				_tr_family_lbl.text = RoleplayManager.get_family_name()
+		else:
+			if _tr_cash_lbl != null:
+				_tr_cash_lbl.text = "Rp 500.000"
+			if _tr_dirty_lbl != null:
+				_tr_dirty_lbl.text = "Rp 0"
+			if _tr_job_lbl != null:
+				_tr_job_lbl.text = "Warga Baru"
+			if _tr_family_lbl != null:
+				_tr_family_lbl.text = "Non-Family"
+
+# ==============================================================================
+# HUB MENU MAPS (BUKA PETA / ROLEPLAY / PENGATURAN / LOGOUT)
+# ==============================================================================
+
+func _build_map_hub_modal() -> void:
+	if _map_hub_modal != null:
+		return
+	_map_hub_modal = PanelContainer.new()
+	_map_hub_modal.name = "MapHubModal"
+	_map_hub_modal.visible = false
+	_map_hub_modal.custom_minimum_size = Vector2(420, 390)
+	_map_hub_modal.anchor_left = 0.5
+	_map_hub_modal.anchor_top = 0.5
+	_map_hub_modal.anchor_right = 0.5
+	_map_hub_modal.anchor_bottom = 0.5
+	_map_hub_modal.offset_left = -210.0
+	_map_hub_modal.offset_top = -195.0
+	_map_hub_modal.offset_right = 210.0
+	_map_hub_modal.offset_bottom = 195.0
+	_map_hub_modal.add_theme_stylebox_override("panel", UIThemeHelper.make_panel_style(UIThemeHelper.COL_PANEL, UIThemeHelper.COL_GOLD, 18, 2))
+	add_child(_map_hub_modal)
+
+	var m := MarginContainer.new()
+	m.add_theme_constant_override("margin_left", 24)
+	m.add_theme_constant_override("margin_right", 24)
+	m.add_theme_constant_override("margin_top", 20)
+	m.add_theme_constant_override("margin_bottom", 20)
+	_map_hub_modal.add_child(m)
+
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 12)
+	m.add_child(v)
+
+	var title := Label.new()
+	title.text = "MENU PETA & PENGATURAN"
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	title.add_theme_font_size_override("font_size", 21)
+	title.add_theme_color_override("font_color", UIThemeHelper.COL_GOLD)
+	v.add_child(title)
+
+	_map_hub_sub_lbl = Label.new()
+	_map_hub_sub_lbl.text = "ID: 100 • Pilih menu yang ingin dibuka"
+	_map_hub_sub_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_map_hub_sub_lbl.add_theme_font_size_override("font_size", 13)
+	_map_hub_sub_lbl.add_theme_color_override("font_color", UIThemeHelper.COL_TEXT_MUTED)
+	v.add_child(_map_hub_sub_lbl)
+
+	var b_open_map := Button.new()
+	b_open_map.text = "BUKA PETA / GPS"
+	b_open_map.custom_minimum_size = Vector2(0, 50)
+	UIThemeHelper.style_button(b_open_map, true)
+	b_open_map.pressed.connect(func() -> void:
+		AudioManager.play_ui_click()
+		_close_overlays()
+		if _player != null:
+			_player.set_move_input(Vector2.ZERO)
+		_sync_world_map_state()
+		world_map_overlay.open_map()
+	)
+	v.add_child(b_open_map)
+
+	var b_rp := Button.new()
+	b_rp.text = "MENU ROLEPLAY"
+	b_rp.custom_minimum_size = Vector2(0, 48)
+	UIThemeHelper.style_button(b_rp, false)
+	b_rp.pressed.connect(func() -> void:
+		AudioManager.play_ui_click()
+		_close_overlays()
+		dim_overlay.visible = true
+		roleplay_panel.open_panel(0)
+	)
+	v.add_child(b_rp)
+
+	var b_settings := Button.new()
+	b_settings.text = "PENGATURAN (GRAFIS & KONTROL)"
+	b_settings.custom_minimum_size = Vector2(0, 48)
+	UIThemeHelper.style_button(b_settings, false)
+	b_settings.pressed.connect(func() -> void:
+		AudioManager.play_ui_click()
+		_map_hub_modal.visible = false
+		dim_overlay.visible = true
+		settings_panel.open_panel()
+	)
+	v.add_child(b_settings)
+
+	var b_logout := Button.new()
+	b_logout.text = "KELUAR / LOGOUT"
+	b_logout.custom_minimum_size = Vector2(0, 48)
+	UIThemeHelper.style_button(b_logout, false, true)
+	b_logout.pressed.connect(func() -> void:
+		AudioManager.play_ui_click()
+		_save_logout_checkpoint()
+		if _env_ctrl != null:
+			_env_ctrl.save_world_time()
+		NetworkManager.disconnect_session()
+		GameManager.load_scene_async(GameManager.MAIN_MENU_SCENE_PATH, "Kembali ke Lobi 3D Nusantara...")
+	)
+	v.add_child(b_logout)
+
+	var b_close := Button.new()
+	b_close.text = "TUTUP"
+	b_close.custom_minimum_size = Vector2(0, 42)
+	UIThemeHelper.style_button(b_close, false)
+	b_close.pressed.connect(func() -> void:
+		AudioManager.play_ui_click()
+		_close_overlays()
+	)
+	v.add_child(b_close)
+
+func _save_logout_checkpoint() -> void:
+	if _runtime != null and is_instance_valid(_runtime) and _runtime.has_method("_save_current_checkpoint"):
+		_runtime.call("_save_current_checkpoint", false)
+		return
+	if _player != null and is_instance_valid(_player):
+		var veh := _player.get_current_vehicle() if _player.has_method("get_current_vehicle") else null
+		var save_pos: Vector3 = veh.global_position if (veh != null and is_instance_valid(veh)) else _player.global_position
+		var save_yaw: float = veh.global_rotation.y if (veh != null and is_instance_valid(veh)) else (_player.visual_root.rotation.y if _player.visual_root != null else _player.rotation.y)
+		GameManager.save_checkpoint(save_pos, save_yaw, false)
+
+func _open_map_hub() -> void:
+	if _map_hub_modal == null:
+		_build_map_hub_modal()
+	_reset_sprint_hold()
+	_close_overlays()
+	if _player != null:
+		_player.set_move_input(Vector2.ZERO)
+	if _map_hub_sub_lbl != null:
+		var nm := GameManager.current_profile.character_name if GameManager.current_profile != null else "Warga"
+		_map_hub_sub_lbl.text = "%s  •  ID #%d  •  %s" % [nm, NetworkManager.get_local_player_id(), RoleplayManager.get_family_name()]
+	dim_overlay.visible = true
+	_map_hub_modal.visible = true
+
+# ==============================================================================
+# EDITOR TATA LETAK, UKURAN & OPACITY KONTROL HUD
+# ==============================================================================
+
+func _init_hud_layout_system() -> void:
+	_register_hud_control("joystick", joystick, "Joystick Gerak", "foot")
+	_register_hud_control("btn_interact", btn_interact, "Tombol Interaksi", "foot")
+	_register_hud_control("action_cluster", get_node_or_null("TouchLayer/ActionCluster") as Control, "Lari/Lompat/Pukul", "foot")
+	_register_hud_control("btn_mic", btn_mic, "Tombol Mic", "foot")
+	_register_hud_control("btn_radio", btn_radio, "Tombol Radio", "foot")
+	_register_hud_control("btn_chat", btn_chat, "Tombol Pesan", "foot")
+	_register_hud_control("btn_inventory", btn_inventory, "Tombol Inventory", "foot")
+	_register_hud_control("water_controls", water_controls, "Kontrol Renang", "foot")
+	_register_hud_control("btn_horn_foot", _btn_horn_foot, "Tombol Garasi Kota", "foot")
+	_register_hud_control("quick_inv_badge", quick_inv_badge, "Tas Cepat", "foot")
+	_register_hud_control("minimap_box", minimap_box, "Minimap / Maps", "foot")
+	_register_hud_control("compass_bar", _compass_bar, "Kompas GPS", "foot")
+	_register_hud_control("top_right_hud", _top_right_hud, "Info Atas Kanan", "foot")
+	_register_hud_control("status_rings_bar", status_rings_bar, "Bar Status & Mic", "foot")
+
+	_register_hud_control("drv_steer_left", driving_hud.get_node_or_null("SteerLeftBtn") as Control, "Belok Kiri", "drive")
+	_register_hud_control("drv_steer_right", driving_hud.get_node_or_null("SteerRightBtn") as Control, "Belok Kanan", "drive")
+	_register_hud_control("drv_brake", driving_hud.get_node_or_null("BrakeBtn") as Control, "Pedal Rem", "drive")
+	_register_hud_control("drv_gas", driving_hud.get_node_or_null("GasBtn") as Control, "Pedal Gas", "drive")
+	_register_hud_control("drv_speedo", driving_hud.get_node_or_null("SpeedoPanel") as Control, "Speedometer", "drive")
+	_register_hud_control("drv_top_actions", driving_hud.get_node_or_null("TopActions") as Control, "Lampu/Kamera/Keluar", "drive")
+	_register_hud_control("drv_sub_actions", driving_hud.get_node_or_null("SubActions") as Control, "Sein/Hazard/Pintu", "drive")
+
+	_apply_all_hud_layouts()
+	_build_hud_editor_overlay()
+
+func _register_hud_control(ctrl_id: String, node: Control, label_txt: String, mode_key: String) -> void:
+	if node == null:
+		return
+	_hud_editor_entries[ctrl_id] = {
+		"node": node,
+		"label": label_txt,
+		"mode": mode_key,
+		"base_offsets": Vector4(node.offset_left, node.offset_top, node.offset_right, node.offset_bottom),
+		"base_scale": node.scale,
+	}
+
+func _apply_all_hud_layouts() -> void:
+	for ctrl_id_v: Variant in _hud_editor_entries.keys():
+		_apply_single_hud_layout(str(ctrl_id_v))
+
+func _apply_single_hud_layout(ctrl_id: String) -> void:
+	if not _hud_editor_entries.has(ctrl_id):
+		return
+	var entry: Dictionary = _hud_editor_entries[ctrl_id] as Dictionary
+	var node: Control = entry["node"] as Control
+	if node == null or not is_instance_valid(node):
+		return
+	var bo: Vector4 = entry["base_offsets"] as Vector4
+	var bs: Vector2 = entry["base_scale"] as Vector2
+	var lay: Dictionary = SettingsManager.get_control_layout(ctrl_id)
+	var dx: float = float(lay.get("dx", 0.0))
+	var dy: float = float(lay.get("dy", 0.0))
+	var sc: float = clampf(float(lay.get("scale", 1.0)), 0.55, 1.85)
+	var op: float = clampf(float(lay.get("opacity", 1.0)), 0.25, 1.0)
+	node.offset_left = bo.x + dx
+	node.offset_top = bo.y + dy
+	node.offset_right = bo.z + dx
+	node.offset_bottom = bo.w + dy
+	node.pivot_offset = node.size * 0.5
+	node.scale = bs * sc
+	node.modulate.a = op
+
+func _build_hud_editor_overlay() -> void:
+	if _hud_editor_overlay != null:
+		return
+	_hud_editor_overlay = Control.new()
+	_hud_editor_overlay.name = "HudEditorOverlay"
+	_hud_editor_overlay.visible = false
+	_hud_editor_overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_hud_editor_overlay.mouse_filter = Control.MOUSE_FILTER_STOP
+	add_child(_hud_editor_overlay)
+
+	var bg := ColorRect.new()
+	bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	bg.color = Color(0.02, 0.04, 0.08, 0.36)
+	bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_hud_editor_overlay.add_child(bg)
+
+	var bar := PanelContainer.new()
+	bar.name = "EditorToolbar"
+	bar.anchor_left = 0.5
+	bar.anchor_right = 0.5
+	bar.anchor_top = 0.0
+	bar.anchor_bottom = 0.0
+	bar.offset_left = -460.0
+	bar.offset_right = 460.0
+	bar.offset_top = 12.0
+	bar.offset_bottom = 162.0
+	bar.add_theme_stylebox_override("panel", UIThemeHelper.make_panel_style(UIThemeHelper.COL_PANEL, UIThemeHelper.COL_GOLD, 14, 2))
+	_hud_editor_overlay.add_child(bar)
+
+	var bm := MarginContainer.new()
+	bm.add_theme_constant_override("margin_left", 14)
+	bm.add_theme_constant_override("margin_right", 14)
+	bm.add_theme_constant_override("margin_top", 8)
+	bm.add_theme_constant_override("margin_bottom", 8)
+	bar.add_child(bm)
+
+	var bv := VBoxContainer.new()
+	bv.add_theme_constant_override("separation", 6)
+	bm.add_child(bv)
+
+	var row1 := HBoxContainer.new()
+	row1.add_theme_constant_override("separation", 8)
+	bv.add_child(row1)
+
+	_hud_editor_btn_foot = Button.new()
+	_hud_editor_btn_foot.text = "ON FOOT"
+	_hud_editor_btn_foot.custom_minimum_size = Vector2(118, 38)
+	_hud_editor_btn_foot.pressed.connect(func() -> void:
+		AudioManager.play_ui_click()
+		_set_hud_editor_mode("foot")
+	)
+	row1.add_child(_hud_editor_btn_foot)
+
+	_hud_editor_btn_drive = Button.new()
+	_hud_editor_btn_drive.text = "MENGEMUDI"
+	_hud_editor_btn_drive.custom_minimum_size = Vector2(132, 38)
+	_hud_editor_btn_drive.pressed.connect(func() -> void:
+		AudioManager.play_ui_click()
+		_set_hud_editor_mode("drive")
+	)
+	row1.add_child(_hud_editor_btn_drive)
+
+	_hud_editor_sel_lbl = Label.new()
+	_hud_editor_sel_lbl.text = "Ketuk & geser kontrol untuk atur posisi"
+	_hud_editor_sel_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_hud_editor_sel_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_hud_editor_sel_lbl.add_theme_font_size_override("font_size", 15)
+	_hud_editor_sel_lbl.add_theme_color_override("font_color", UIThemeHelper.COL_GOLD)
+	row1.add_child(_hud_editor_sel_lbl)
+
+	var btn_reset := Button.new()
+	btn_reset.text = "RESET"
+	btn_reset.custom_minimum_size = Vector2(92, 38)
+	UIThemeHelper.style_button(btn_reset, false, true)
+	btn_reset.pressed.connect(func() -> void:
+		AudioManager.play_ui_click()
+		SettingsManager.reset_all_control_layouts(false)
+		_refresh_hud_editor_handles()
+		_sync_hud_editor_scale_ui()
+		_show_toast("Semua posisi, ukuran & opacity kontrol dikembalikan ke awal.")
+	)
+	row1.add_child(btn_reset)
+
+	var btn_save := Button.new()
+	btn_save.text = "SIMPAN & SELESAI"
+	btn_save.custom_minimum_size = Vector2(168, 38)
+	UIThemeHelper.style_button(btn_save, true)
+	btn_save.pressed.connect(func() -> void:
+		AudioManager.play_ui_click()
+		_close_hud_editor(true)
+	)
+	row1.add_child(btn_save)
+
+	var row2 := HBoxContainer.new()
+	row2.add_theme_constant_override("separation", 8)
+	bv.add_child(row2)
+
+	var size_hdr := Label.new()
+	size_hdr.text = "UKURAN:"
+	size_hdr.custom_minimum_size = Vector2(78, 0)
+	size_hdr.add_theme_font_size_override("font_size", 14)
+	size_hdr.add_theme_color_override("font_color", UIThemeHelper.COL_TEXT_MUTED)
+	row2.add_child(size_hdr)
+
+	var btn_dec := Button.new()
+	btn_dec.text = "-"
+	btn_dec.custom_minimum_size = Vector2(44, 32)
+	UIThemeHelper.style_button(btn_dec, false)
+	btn_dec.pressed.connect(func() -> void: _nudge_selected_hud_scale(-0.05))
+	row2.add_child(btn_dec)
+
+	_hud_editor_scale_slider = HSlider.new()
+	_hud_editor_scale_slider.min_value = 0.55
+	_hud_editor_scale_slider.max_value = 1.85
+	_hud_editor_scale_slider.step = 0.05
+	_hud_editor_scale_slider.value = 1.0
+	_hud_editor_scale_slider.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_hud_editor_scale_slider.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_hud_editor_scale_slider.value_changed.connect(func(v: float) -> void:
+		if _hud_editor_selected_id.is_empty():
+			return
+		var lay: Dictionary = SettingsManager.get_control_layout(_hud_editor_selected_id)
+		SettingsManager.set_control_layout(_hud_editor_selected_id, float(lay["dx"]), float(lay["dy"]), v, false, float(lay.get("opacity", 1.0)))
+		_sync_hud_editor_scale_ui()
+		_refresh_hud_editor_handles()
+	)
+	row2.add_child(_hud_editor_scale_slider)
+
+	var btn_inc := Button.new()
+	btn_inc.text = "+"
+	btn_inc.custom_minimum_size = Vector2(44, 32)
+	UIThemeHelper.style_button(btn_inc, false)
+	btn_inc.pressed.connect(func() -> void: _nudge_selected_hud_scale(0.05))
+	row2.add_child(btn_inc)
+
+	_hud_editor_scale_val = Label.new()
+	_hud_editor_scale_val.text = "100%"
+	_hud_editor_scale_val.custom_minimum_size = Vector2(62, 0)
+	_hud_editor_scale_val.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_hud_editor_scale_val.add_theme_font_size_override("font_size", 15)
+	_hud_editor_scale_val.add_theme_color_override("font_color", UIThemeHelper.COL_EMERALD)
+	row2.add_child(_hud_editor_scale_val)
+
+	var row3 := HBoxContainer.new()
+	row3.add_theme_constant_override("separation", 8)
+	bv.add_child(row3)
+
+	var op_hdr := Label.new()
+	op_hdr.text = "OPACITY:"
+	op_hdr.custom_minimum_size = Vector2(78, 0)
+	op_hdr.add_theme_font_size_override("font_size", 14)
+	op_hdr.add_theme_color_override("font_color", UIThemeHelper.COL_TEXT_MUTED)
+	row3.add_child(op_hdr)
+
+	var btn_op_dec := Button.new()
+	btn_op_dec.text = "-"
+	btn_op_dec.custom_minimum_size = Vector2(44, 32)
+	UIThemeHelper.style_button(btn_op_dec, false)
+	btn_op_dec.pressed.connect(func() -> void: _nudge_selected_hud_opacity(-0.05))
+	row3.add_child(btn_op_dec)
+
+	_hud_editor_opacity_slider = HSlider.new()
+	_hud_editor_opacity_slider.min_value = 0.25
+	_hud_editor_opacity_slider.max_value = 1.0
+	_hud_editor_opacity_slider.step = 0.05
+	_hud_editor_opacity_slider.value = 1.0
+	_hud_editor_opacity_slider.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_hud_editor_opacity_slider.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_hud_editor_opacity_slider.value_changed.connect(func(v: float) -> void:
+		if _hud_editor_selected_id.is_empty():
+			return
+		var lay: Dictionary = SettingsManager.get_control_layout(_hud_editor_selected_id)
+		SettingsManager.set_control_layout(_hud_editor_selected_id, float(lay["dx"]), float(lay["dy"]), float(lay["scale"]), false, v)
+		_sync_hud_editor_scale_ui()
+		_refresh_hud_editor_handles()
+	)
+	row3.add_child(_hud_editor_opacity_slider)
+
+	var btn_op_inc := Button.new()
+	btn_op_inc.text = "+"
+	btn_op_inc.custom_minimum_size = Vector2(44, 32)
+	UIThemeHelper.style_button(btn_op_inc, false)
+	btn_op_inc.pressed.connect(func() -> void: _nudge_selected_hud_opacity(0.05))
+	row3.add_child(btn_op_inc)
+
+	_hud_editor_opacity_val = Label.new()
+	_hud_editor_opacity_val.text = "100%"
+	_hud_editor_opacity_val.custom_minimum_size = Vector2(62, 0)
+	_hud_editor_opacity_val.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_hud_editor_opacity_val.add_theme_font_size_override("font_size", 15)
+	_hud_editor_opacity_val.add_theme_color_override("font_color", UIThemeHelper.COL_GOLD)
+	row3.add_child(_hud_editor_opacity_val)
+
+	for ctrl_id_v: Variant in _hud_editor_entries.keys():
+		var cid := str(ctrl_id_v)
+		var entry: Dictionary = _hud_editor_entries[cid] as Dictionary
+		var handle := Panel.new()
+		handle.name = "Handle_" + cid
+		handle.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var lbl := Label.new()
+		lbl.name = "Lbl"
+		lbl.text = str(entry["label"])
+		lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		lbl.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		lbl.add_theme_font_size_override("font_size", 13)
+		lbl.add_theme_color_override("font_color", Color(1.0, 1.0, 1.0, 0.96))
+		lbl.add_theme_color_override("font_outline_color", Color(0.0, 0.0, 0.0, 0.92))
+		lbl.add_theme_constant_override("outline_size", 4)
+		handle.add_child(lbl)
+		_hud_editor_overlay.add_child(handle)
+		_hud_editor_overlay.move_child(handle, 1)
+		_hud_editor_handles[cid] = handle
+
+func _open_hud_editor() -> void:
+	if _hud_editor_overlay == null:
+		_init_hud_layout_system()
+	if _hud_editor_overlay == null:
+		return
+	_close_overlays()
+	_hud_editor_saved_vis = {
+		"touch_layer": touch_layer.visible,
+		"driving_hud": driving_hud.visible,
+		"minimap_box": minimap_box.visible,
+		"compass_bar": _compass_bar.visible if _compass_bar != null else true,
+		"top_right_hud": _top_right_hud.visible if _top_right_hud != null else true,
+		"btn_chat": btn_chat.visible if btn_chat != null else true,
+		"btn_inventory": btn_inventory.visible if btn_inventory != null else true,
+		"status_rings_bar": status_rings_bar.visible if status_rings_bar != null else true,
+		"btn_interact": btn_interact.visible,
+		"water_controls": water_controls.visible,
+		"btn_horn_foot": _btn_horn_foot.visible if _btn_horn_foot != null else false,
+		"quick_inv_badge": quick_inv_badge.visible,
+	}
+	_hud_editor_active = true
+	_hud_editor_dragging = false
+	_hud_editor_drag_touch_idx = -1
+	_hud_editor_selected_id = ""
+	_hud_editor_overlay.visible = true
+	var start_mode := "drive" if bool(_hud_editor_saved_vis["driving_hud"]) else "foot"
+	_set_hud_editor_mode(start_mode)
+
+func _close_hud_editor(save_changes: bool) -> void:
+	if save_changes:
+		SettingsManager.save_settings()
+		_show_toast("Posisi, ukuran & opacity kontrol HUD berhasil disimpan!")
+	_hud_editor_active = false
+	_hud_editor_dragging = false
+	_hud_editor_drag_touch_idx = -1
+	if _hud_editor_overlay != null:
+		_hud_editor_overlay.visible = false
+	if not _hud_editor_saved_vis.is_empty():
+		touch_layer.visible = bool(_hud_editor_saved_vis.get("touch_layer", true))
+		driving_hud.visible = bool(_hud_editor_saved_vis.get("driving_hud", false))
+		minimap_box.visible = bool(_hud_editor_saved_vis.get("minimap_box", true))
+		if _compass_bar != null:
+			_compass_bar.visible = bool(_hud_editor_saved_vis.get("compass_bar", true))
+		if _top_right_hud != null:
+			_top_right_hud.visible = bool(_hud_editor_saved_vis.get("top_right_hud", true))
+		if btn_chat != null:
+			btn_chat.visible = bool(_hud_editor_saved_vis.get("btn_chat", true))
+		if btn_inventory != null:
+			btn_inventory.visible = bool(_hud_editor_saved_vis.get("btn_inventory", true))
+		if status_rings_bar != null:
+			status_rings_bar.visible = bool(_hud_editor_saved_vis.get("status_rings_bar", true))
+		btn_interact.visible = bool(_hud_editor_saved_vis.get("btn_interact", false))
+		water_controls.visible = bool(_hud_editor_saved_vis.get("water_controls", false))
+		if _btn_horn_foot != null:
+			_btn_horn_foot.visible = bool(_hud_editor_saved_vis.get("btn_horn_foot", false))
+		quick_inv_badge.visible = bool(_hud_editor_saved_vis.get("quick_inv_badge", true))
+	_apply_all_hud_layouts()
+
+func _set_hud_editor_mode(mode_key: String) -> void:
+	_hud_editor_mode = mode_key
+	var is_foot := (mode_key == "foot")
+	touch_layer.visible = is_foot
+	driving_hud.visible = not is_foot
+	minimap_box.visible = true
+	if _compass_bar != null:
+		_compass_bar.visible = true
+	if _top_right_hud != null:
+		_top_right_hud.visible = true
+	if btn_chat != null:
+		btn_chat.visible = true
+	if btn_inventory != null:
+		btn_inventory.visible = true
+	if status_rings_bar != null:
+		status_rings_bar.visible = true
+	if is_foot:
+		btn_interact.visible = true
+		water_controls.visible = true
+		if _btn_horn_foot != null:
+			_btn_horn_foot.visible = true
+		quick_inv_badge.visible = true
+	UIThemeHelper.style_button(_hud_editor_btn_foot, is_foot)
+	UIThemeHelper.style_button(_hud_editor_btn_drive, not is_foot)
+	_hud_editor_selected_id = ""
+	call_deferred("_refresh_hud_editor_handles")
+	_sync_hud_editor_scale_ui()
+
+func _nudge_selected_hud_scale(delta_s: float) -> void:
+	if _hud_editor_selected_id.is_empty():
+		return
+	var lay: Dictionary = SettingsManager.get_control_layout(_hud_editor_selected_id)
+	var ns := clampf(float(lay["scale"]) + delta_s, 0.55, 1.85)
+	SettingsManager.set_control_layout(_hud_editor_selected_id, float(lay["dx"]), float(lay["dy"]), ns, false, float(lay.get("opacity", 1.0)))
+	_sync_hud_editor_scale_ui()
+	_refresh_hud_editor_handles()
+
+func _nudge_selected_hud_opacity(delta_o: float) -> void:
+	if _hud_editor_selected_id.is_empty():
+		return
+	var lay: Dictionary = SettingsManager.get_control_layout(_hud_editor_selected_id)
+	var no := clampf(float(lay.get("opacity", 1.0)) + delta_o, 0.25, 1.0)
+	SettingsManager.set_control_layout(_hud_editor_selected_id, float(lay["dx"]), float(lay["dy"]), float(lay["scale"]), false, no)
+	_sync_hud_editor_scale_ui()
+	_refresh_hud_editor_handles()
+
+func _sync_hud_editor_scale_ui() -> void:
+	if _hud_editor_selected_id.is_empty() or not _hud_editor_entries.has(_hud_editor_selected_id):
+		if _hud_editor_sel_lbl != null:
+			_hud_editor_sel_lbl.text = "Ketuk & geser kontrol untuk atur posisi"
+		if _hud_editor_scale_slider != null:
+			_hud_editor_scale_slider.set_value_no_signal(1.0)
+			_hud_editor_scale_slider.editable = false
+		if _hud_editor_scale_val != null:
+			_hud_editor_scale_val.text = "--%"
+		if _hud_editor_opacity_slider != null:
+			_hud_editor_opacity_slider.set_value_no_signal(1.0)
+			_hud_editor_opacity_slider.editable = false
+		if _hud_editor_opacity_val != null:
+			_hud_editor_opacity_val.text = "--%"
+		return
+	var entry: Dictionary = _hud_editor_entries[_hud_editor_selected_id] as Dictionary
+	var lay: Dictionary = SettingsManager.get_control_layout(_hud_editor_selected_id)
+	var sc := float(lay["scale"])
+	var op := float(lay.get("opacity", 1.0))
+	if _hud_editor_sel_lbl != null:
+		_hud_editor_sel_lbl.text = "Terpilih: %s" % str(entry["label"])
+	if _hud_editor_scale_slider != null:
+		_hud_editor_scale_slider.editable = true
+		_hud_editor_scale_slider.set_value_no_signal(sc)
+	if _hud_editor_scale_val != null:
+		_hud_editor_scale_val.text = "%d%%" % roundi(sc * 100.0)
+	if _hud_editor_opacity_slider != null:
+		_hud_editor_opacity_slider.editable = true
+		_hud_editor_opacity_slider.set_value_no_signal(op)
+	if _hud_editor_opacity_val != null:
+		_hud_editor_opacity_val.text = "%d%%" % roundi(op * 100.0)
+
+func _refresh_hud_editor_handles() -> void:
+	for ctrl_id_v: Variant in _hud_editor_entries.keys():
+		var cid := str(ctrl_id_v)
+		if not _hud_editor_handles.has(cid):
+			continue
+		var entry: Dictionary = _hud_editor_entries[cid] as Dictionary
+		var node: Control = entry["node"] as Control
+		var handle: Panel = _hud_editor_handles[cid] as Panel
+		var active_mode := (str(entry["mode"]) == _hud_editor_mode)
+		handle.visible = active_mode and node != null and is_instance_valid(node)
+		if not handle.visible:
+			continue
+		var grect := node.get_global_rect()
+		handle.position = grect.position
+		handle.size = grect.size.max(Vector2(44, 44))
+		var is_sel := (cid == _hud_editor_selected_id)
+		var sb := StyleBoxFlat.new()
+		sb.bg_color = Color(0.96, 0.72, 0.14, 0.28) if is_sel else Color(0.14, 0.72, 0.96, 0.16)
+		sb.border_color = UIThemeHelper.COL_GOLD if is_sel else Color(0.45, 0.85, 1.0, 0.85)
+		sb.set_border_width_all(3 if is_sel else 2)
+		sb.set_corner_radius_all(10)
+		handle.add_theme_stylebox_override("panel", sb)
+
+func _pick_hud_handle_at(pt: Vector2) -> String:
+	var best_id := ""
+	var best_area := INF
+	for ctrl_id_v: Variant in _hud_editor_entries.keys():
+		var cid := str(ctrl_id_v)
+		var entry: Dictionary = _hud_editor_entries[cid] as Dictionary
+		if str(entry["mode"]) != _hud_editor_mode:
+			continue
+		var handle: Panel = _hud_editor_handles.get(cid, null) as Panel
+		if handle == null or not handle.visible:
+			continue
+		var r := Rect2(handle.position, handle.size)
+		if r.has_point(pt):
+			var area := r.size.x * r.size.y
+			if area < best_area:
+				best_area = area
+				best_id = cid
+	return best_id
+
+func _handle_hud_editor_input(event: InputEvent) -> void:
+	if _hud_editor_overlay == null:
+		return
+	var tb := _hud_editor_overlay.get_node_or_null("EditorToolbar") as Control
+	var tb_rect := tb.get_global_rect() if tb != null else Rect2()
+
+	if event is InputEventScreenTouch:
+		var st := event as InputEventScreenTouch
+		if st.pressed and not st.canceled:
+			if tb_rect.has_point(st.position):
+				return
+			var picked := _pick_hud_handle_at(st.position)
+			if not picked.is_empty():
+				_hud_editor_selected_id = picked
+				var lay: Dictionary = SettingsManager.get_control_layout(picked)
+				_hud_editor_drag_start_pos = st.position
+				_hud_editor_drag_start_dxy = Vector2(float(lay["dx"]), float(lay["dy"]))
+				_hud_editor_dragging = true
+				_hud_editor_drag_touch_idx = st.index
+				_sync_hud_editor_scale_ui()
+				_refresh_hud_editor_handles()
+				get_viewport().set_input_as_handled()
+		elif st.index == _hud_editor_drag_touch_idx:
+			_hud_editor_dragging = false
+			_hud_editor_drag_touch_idx = -1
+	elif event is InputEventScreenDrag and _hud_editor_dragging:
+		var sd := event as InputEventScreenDrag
+		if sd.index == _hud_editor_drag_touch_idx and not _hud_editor_selected_id.is_empty():
+			var d := sd.position - _hud_editor_drag_start_pos
+			var lay: Dictionary = SettingsManager.get_control_layout(_hud_editor_selected_id)
+			SettingsManager.set_control_layout(_hud_editor_selected_id, _hud_editor_drag_start_dxy.x + d.x, _hud_editor_drag_start_dxy.y + d.y, float(lay["scale"]), false, float(lay.get("opacity", 1.0)))
+			_refresh_hud_editor_handles()
+			get_viewport().set_input_as_handled()
+	elif event is InputEventMouseButton:
+		var mb := event as InputEventMouseButton
+		if mb.device == -1 or mb.button_index != MOUSE_BUTTON_LEFT:
+			return
+		if mb.pressed:
+			if tb_rect.has_point(mb.position):
+				return
+			var picked := _pick_hud_handle_at(mb.position)
+			if not picked.is_empty():
+				_hud_editor_selected_id = picked
+				var lay: Dictionary = SettingsManager.get_control_layout(picked)
+				_hud_editor_drag_start_pos = mb.position
+				_hud_editor_drag_start_dxy = Vector2(float(lay["dx"]), float(lay["dy"]))
+				_hud_editor_dragging = true
+				_sync_hud_editor_scale_ui()
+				_refresh_hud_editor_handles()
+				get_viewport().set_input_as_handled()
+		else:
+			_hud_editor_dragging = false
+	elif event is InputEventMouseMotion and _hud_editor_dragging:
+		var mm := event as InputEventMouseMotion
+		if mm.device == -1 or _hud_editor_selected_id.is_empty():
+			return
+		var d := mm.position - _hud_editor_drag_start_pos
+		var lay: Dictionary = SettingsManager.get_control_layout(_hud_editor_selected_id)
+		SettingsManager.set_control_layout(_hud_editor_selected_id, _hud_editor_drag_start_dxy.x + d.x, _hud_editor_drag_start_dxy.y + d.y, float(lay["scale"]), false, float(lay.get("opacity", 1.0)))
+		_refresh_hud_editor_handles()
+		get_viewport().set_input_as_handled()

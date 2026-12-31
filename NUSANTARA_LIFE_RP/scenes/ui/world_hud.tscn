@@ -261,10 +261,10 @@ layout_mode = 2
 text = ""
 
 [node name="MinimapBox" type="PanelContainer" parent="."]
-offset_left = 24.0
-offset_top = 116.0
-offset_right = 252.0
-offset_bottom = 280.0
+offset_left = 18.0
+offset_top = 14.0
+offset_right = 246.0
+offset_bottom = 178.0
 mouse_default_cursor_shape = 2
 
 [node name="Margin" type="MarginContainer" parent="MinimapBox"]

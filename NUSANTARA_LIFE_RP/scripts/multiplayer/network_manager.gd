@@ -18,6 +18,7 @@ signal voice_packet_received(sender_id: int, mulaw_data: PackedByteArray, range_
 signal medical_distress_received(sender_id: int, sender_name: String, pos: Vector3, reason: String)
 signal medical_revive_received(healer_name: String)
 signal ping_updated(ping_ms: int, source: String)
+signal online_players_changed
 
 enum ConnectionPhase {
 	CHECKING_INITIAL,
@@ -28,6 +29,7 @@ enum ConnectionPhase {
 
 const DEFAULT_PORT := 7777
 const MAX_CLIENTS := 32
+const MAX_PLAYERS := 128
 const CONNECTION_OVERLAY_SCRIPT := "res://scripts/ui/connection_overlay.gd"
 
 const PROBE_URLS: Array[String] = [
@@ -80,6 +82,9 @@ var _enet_reconnect_pending: bool = false
 var _enet_retry_timer: float = 0.0
 var _last_ui_emit_sec: float = -1.0
 var _server_ping_timer: float = 0.0
+var _local_player_id: int = -1
+var _peer_random_ids: Dictionary = {} # peer_id -> unique random player_id (100..999)
+var _id_rng: RandomNumberGenerator = RandomNumberGenerator.new()
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
@@ -97,6 +102,8 @@ func _ready() -> void:
 		status_message = "Online (Dedicated Server)"
 		return
 
+	_id_rng.randomize()
+	_local_player_id = _allocate_unique_player_id(1)
 	_ensure_probe_http()
 	_mount_connection_overlay()
 	_start_internet_probe()
@@ -157,6 +164,119 @@ func _emit_ping_updated() -> void:
 	else:
 		ping_source = "internet"
 	emit_signal("ping_updated", get_ping_ms(), ping_source)
+
+func _allocate_unique_player_id(peer_id: int) -> int:
+	if _peer_random_ids.has(peer_id):
+		return int(_peer_random_ids[peer_id])
+	var used: Dictionary = {}
+	for existing_pid_v: Variant in _peer_random_ids.keys():
+		used[int(_peer_random_ids[existing_pid_v])] = true
+	for r_pid_v: Variant in remote_players.keys():
+		var r_dict: Dictionary = remote_players[r_pid_v] as Dictionary
+		var existing_id := int(r_dict.get("player_id", -1))
+		if existing_id >= 100:
+			used[existing_id] = true
+	if _local_player_id >= 100 and peer_id != (multiplayer.get_unique_id() if is_online() else 1):
+		used[_local_player_id] = true
+	var candidate := 100
+	for _attempt: int in range(64):
+		var pick := _id_rng.randi_range(100, 999)
+		if not used.has(pick):
+			candidate = pick
+			_peer_random_ids[peer_id] = candidate
+			return candidate
+	# Fallback deterministik jika hampir penuh — tetap dijamin unik tanpa tabrakan
+	for linear_id: int in range(100, 1000):
+		if not used.has(linear_id):
+			_peer_random_ids[peer_id] = linear_id
+			return linear_id
+	var overflow_id := 1000
+	while used.has(overflow_id):
+		overflow_id += 1
+	_peer_random_ids[peer_id] = overflow_id
+	return overflow_id
+
+func get_local_player_id() -> int:
+	if _local_player_id < 100:
+		_id_rng.randomize()
+		var my_pid := multiplayer.get_unique_id() if is_online() else 1
+		_local_player_id = _allocate_unique_player_id(my_pid)
+	return _local_player_id
+
+func get_online_player_count() -> int:
+	var count := 0 if _is_headless else 1
+	var my_pid := multiplayer.get_unique_id() if is_online() else 1
+	for pid_v: Variant in remote_players.keys():
+		if not _is_headless and is_online() and int(pid_v) == my_pid:
+			continue
+		count += 1
+	return count
+
+func get_max_players() -> int:
+	return MAX_PLAYERS
+
+func _extract_display_id(peer_id: int, account_id: String = "") -> int:
+	if _peer_random_ids.has(peer_id):
+		return int(_peer_random_ids[peer_id])
+	if remote_players.has(peer_id):
+		var rd := remote_players[peer_id] as Dictionary
+		var assigned := int(rd.get("player_id", -1))
+		if assigned >= 100:
+			return assigned
+	if peer_id == (multiplayer.get_unique_id() if is_online() else 1):
+		return get_local_player_id()
+	if peer_id > 0:
+		return peer_id
+	if not account_id.is_empty():
+		var digits := ""
+		for i: int in range(account_id.length()):
+			var ch := account_id.substr(i, 1)
+			if ch >= "0" and ch <= "9":
+				digits += ch
+		if not digits.is_empty():
+			return maxi(1, int(digits.right(4)))
+	return get_local_player_id()
+
+func get_online_players_list() -> Array[Dictionary]:
+	var result: Array[Dictionary] = []
+	var my_pid: int = 1
+	if is_online():
+		my_pid = multiplayer.get_unique_id()
+	var include_self: bool = not _is_headless
+	if include_self:
+		var my_name := GameManager.current_profile.character_name if GameManager.current_profile != null else "Warga"
+		var my_acc := GameManager.current_profile.account_id if GameManager.current_profile != null else ""
+		var self_id := _extract_display_id(my_pid if is_online() else 0, my_acc) if not is_online() else my_pid
+		result.append({
+			"peer_id": my_pid,
+			"display_id": self_id,
+			"account_id": my_acc,
+			"name": my_name,
+			"ping_ms": get_ping_ms(),
+			"is_self": true,
+			"is_police": RoleplayManager.is_police_officer(),
+			"is_medical": RoleplayManager.is_medical_on_duty(),
+		})
+	for pid_v: Variant in remote_players.keys():
+		var pid := int(pid_v)
+		if include_self and is_online() and pid == my_pid:
+			continue
+		var pd: Dictionary = remote_players[pid_v] as Dictionary
+		var p_acc := str(pd.get("account_id", ""))
+		result.append({
+			"peer_id": pid,
+			"display_id": _extract_display_id(pid, p_acc),
+			"account_id": p_acc,
+			"name": str(pd.get("name", "Warga_%d" % pid)),
+			"ping_ms": int(pd.get("ping_ms", -1)),
+			"is_self": false,
+			"is_police": bool(pd.get("is_police", false)),
+			"is_medical": bool(pd.get("is_medical", false)),
+		})
+	result.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		return int(a["display_id"]) < int(b["display_id"])
+	)
+	return result
 
 func _send_server_ping() -> void:
 	if not is_online() or multiplayer.is_server():
@@ -294,6 +414,9 @@ func _save_safety_checkpoint() -> void:
 		return
 	var tree := get_tree()
 	if tree == null or tree.current_scene == null:
+		return
+	var rt := tree.current_scene.find_child("WorldRuntime", true, false)
+	if rt != null and rt.has_method("is_checkpoint_restored") and not bool(rt.call("is_checkpoint_restored")):
 		return
 	var p := tree.current_scene.find_child("PlayerCharacter", true, false) as PlayerController
 	if p != null and is_instance_valid(p):
@@ -492,10 +615,13 @@ func send_chat_message(msg: String) -> void:
 
 func _build_local_profile_dict() -> Dictionary:
 	var p := GameManager.current_profile
+	var cur_ping := get_ping_ms()
 	if p == null:
-		return {"name": "Warga", "gender": "Pria", "skin": 1, "shirt": 0, "pants": 0, "hair": 0}
+		return {"name": "Warga", "account_id": "", "player_id": get_local_player_id(), "gender": "Pria", "skin": 1, "shirt": 0, "pants": 0, "hair": 0, "ping_ms": cur_ping}
 	return {
 		"name": p.character_name,
+		"account_id": p.account_id,
+		"player_id": get_local_player_id(),
 		"gender": p.gender,
 		"skin": p.skin_tone_index,
 		"shirt": p.shirt_color_index,
@@ -503,6 +629,7 @@ func _build_local_profile_dict() -> Dictionary:
 		"hair": p.hair_style_index,
 		"is_police": RoleplayManager.is_police_officer(),
 		"is_medical": RoleplayManager.is_medical_on_duty(),
+		"ping_ms": cur_ping,
 	}
 
 func _on_connected_to_server() -> void:
@@ -562,7 +689,9 @@ func _on_peer_connected(peer_id: int) -> void:
 
 func _on_peer_disconnected(peer_id: int) -> void:
 	remote_players.erase(peer_id)
+	_peer_random_ids.erase(peer_id)
 	emit_signal("peer_removed", peer_id)
+	emit_signal("online_players_changed")
 	if multiplayer.is_server():
 		rpc_despawn_peer.rpc(peer_id)
 
@@ -571,21 +700,38 @@ func rpc_register_player(profile_dict: Dictionary) -> void:
 	if not multiplayer.is_server():
 		return
 	var sender_id := multiplayer.get_remote_sender_id()
-	remote_players[sender_id] = profile_dict
-	emit_signal("peer_spawned", sender_id, profile_dict)
-	rpc_spawn_peer.rpc(sender_id, profile_dict)
+	var assigned_id := _allocate_unique_player_id(sender_id)
+	var clean_profile := profile_dict.duplicate()
+	clean_profile["player_id"] = assigned_id
+	remote_players[sender_id] = clean_profile
+	rpc_assign_player_id.rpc_id(sender_id, assigned_id)
+	emit_signal("peer_spawned", sender_id, clean_profile)
+	emit_signal("online_players_changed")
+	rpc_spawn_peer.rpc(sender_id, clean_profile)
+
+@rpc("authority", "call_remote", "reliable")
+func rpc_assign_player_id(assigned_id: int) -> void:
+	_local_player_id = assigned_id
+	if is_online():
+		_peer_random_ids[multiplayer.get_unique_id()] = assigned_id
+	emit_signal("online_players_changed")
 
 @rpc("authority", "call_remote", "reliable")
 func rpc_spawn_peer(peer_id: int, profile_dict: Dictionary) -> void:
 	if peer_id == multiplayer.get_unique_id():
 		return
+	var pid_assigned := int(profile_dict.get("player_id", -1))
+	if pid_assigned >= 100:
+		_peer_random_ids[peer_id] = pid_assigned
 	remote_players[peer_id] = profile_dict
 	emit_signal("peer_spawned", peer_id, profile_dict)
+	emit_signal("online_players_changed")
 
 @rpc("authority", "call_remote", "reliable")
 func rpc_despawn_peer(peer_id: int) -> void:
 	remote_players.erase(peer_id)
 	emit_signal("peer_removed", peer_id)
+	emit_signal("online_players_changed")
 
 @rpc("any_peer", "call_remote", "unreliable_ordered")
 func rpc_sync_transform(pos: Vector3, rot_y: float, anim_name: String, in_vehicle: bool, veh_type: int = -1) -> void:
@@ -825,3 +971,33 @@ func rpc_pong(client_msec: int) -> void:
 	var rtt := maxi(1, Time.get_ticks_msec() - client_msec)
 	server_ping_ms = rtt
 	_emit_ping_updated()
+	if is_online() and not multiplayer.is_server():
+		rpc_report_ping.rpc_id(1, rtt)
+
+@rpc("any_peer", "call_remote", "unreliable")
+func rpc_report_ping(ping_ms: int) -> void:
+	if not multiplayer.is_server():
+		return
+	var sender_id := multiplayer.get_remote_sender_id()
+	if not remote_players.has(sender_id):
+		return
+	var safe_ping := clampi(ping_ms, 0, 9999)
+	(remote_players[sender_id] as Dictionary)["ping_ms"] = safe_ping
+	emit_signal("online_players_changed")
+	var ping_map: Dictionary = {}
+	if not _is_headless:
+		ping_map[1] = maxi(1, get_ping_ms())
+	for pid_v: Variant in remote_players.keys():
+		ping_map[int(pid_v)] = int((remote_players[pid_v] as Dictionary).get("ping_ms", -1))
+	rpc_sync_player_pings.rpc(ping_map)
+
+@rpc("authority", "call_remote", "unreliable")
+func rpc_sync_player_pings(ping_map: Dictionary) -> void:
+	var my_pid := multiplayer.get_unique_id()
+	for pid_v: Variant in ping_map.keys():
+		var pid := int(pid_v)
+		if pid == my_pid:
+			continue
+		if remote_players.has(pid):
+			(remote_players[pid] as Dictionary)["ping_ms"] = int(ping_map[pid_v])
+	emit_signal("online_players_changed")

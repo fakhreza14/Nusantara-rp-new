@@ -138,6 +138,8 @@ func _process(delta: float) -> void:
 
 func _go_to_loading() -> void:
 	var auto_enter := GameManager.consume_auto_enter_world_after_update()
+	if auto_enter:
+		GameManager.ensure_session_loaded_for_update()
 	var resume_world := auto_enter and GameManager.is_logged_in and GameManager.current_profile != null
 	var target_scene := GameManager.WORLD_SCENE_PATH if resume_world else GameManager.MAIN_MENU_SCENE_PATH
 	if not ResourceLoader.exists(target_scene):

@@ -70,37 +70,52 @@ func _ready() -> void:
 			_on_police_task_spawned(m_kind, m_pos, m_rew, m_title)
 	call_deferred("_restore_player_checkpoint")
 
+func is_checkpoint_restored() -> bool:
+	return _checkpoint_restored
+
 func _restore_player_checkpoint() -> void:
 	if _checkpoint_restored or _player == null or not is_instance_valid(_player):
 		return
-	_checkpoint_restored = true
 	var cp := GameManager.get_saved_checkpoint()
 	if bool(cp.get("valid", false)):
 		var dest: Vector3 = cp["pos"]
 		var yaw: float = float(cp.get("yaw", 0.0))
-		if is_finite(dest.x) and is_finite(dest.y) and is_finite(dest.z) and dest.length() > 0.05:
+		if is_finite(dest.x) and is_finite(dest.y) and is_finite(dest.z):
 			var safe_pos := dest + Vector3(0.0, 0.25, 0.0)
 			var w3d := _player.get_world_3d()
 			if w3d != null and w3d.direct_space_state != null:
 				var q := PhysicsRayQueryParameters3D.create(dest + Vector3(0.0, 4.0, 0.0), dest - Vector3(0.0, 12.0, 0.0))
+				q.collision_mask = 1
 				q.exclude = [_player.get_rid()]
 				var hit := w3d.direct_space_state.intersect_ray(q)
 				if not hit.is_empty():
 					var hit_y: float = (hit["position"] as Vector3).y
 					safe_pos = Vector3(dest.x, maxf(hit_y + 0.15, dest.y + 0.1), dest.z)
 			_player.teleport_to(safe_pos, yaw)
+			var world_root := get_parent()
+			if world_root != null:
+				var streamer_node := world_root.get_node_or_null("WorldStreamer")
+				if streamer_node != null and streamer_node.has_method("set_follow_target"):
+					streamer_node.call("set_follow_target", _player)
+				var env_node := world_root.get_node_or_null("EnvironmentController")
+				if env_node != null and env_node.has_method("set_follow_target"):
+					env_node.call("set_follow_target", _player)
 			if _player.visual_root != null:
 				_player.visual_root.trigger_spawn_fade(1.25)
-		if GameManager.consume_post_update_flag():
-			_player.emit_signal("attack_feedback", "Update selesai! Posisi karakter dipulihkan di koordinat terakhir.")
+			if GameManager.consume_post_update_flag():
+				_player.emit_signal("attack_feedback", "Update selesai! Posisi karakter dipulihkan di koordinat terakhir.")
+	_checkpoint_restored = true
 
-func _save_current_checkpoint() -> void:
+func _save_current_checkpoint(from_update: bool = false) -> void:
+	# Jangan pernah menimpa checkpoint valid sebelum pemain benar-benar selesai dipulihkan.
+	if not _checkpoint_restored:
+		return
 	if _player == null or not is_instance_valid(_player):
 		return
 	var in_veh := (_active_veh_ref != null and is_instance_valid(_active_veh_ref))
 	var save_pos: Vector3 = _active_veh_ref.global_position if in_veh else _player.global_position
 	var save_yaw: float = _active_veh_ref.global_rotation.y if in_veh else (_player.visual_root.rotation.y if _player.visual_root != null else _player.rotation.y)
-	GameManager.save_checkpoint(save_pos, save_yaw, false)
+	GameManager.save_checkpoint(save_pos, save_yaw, from_update)
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_CLOSE_REQUEST or what == NOTIFICATION_APPLICATION_PAUSED:
@@ -438,12 +453,14 @@ func try_store_vehicle_in_garkot(veh: NusantaraVehicle, garkot_key: String) -> D
 		exit_pos = anchors["exit_pos"] as Vector3
 	if anchors.has("door_face_yaw"):
 		exit_yaw = float(anchors["door_face_yaw"]) + PI
-	if veh.get_driver() != null:
+	var driver: Node3D = veh.get_driver()
+	if driver != null:
 		veh.force_release_driver()
-		if _player != null and is_instance_valid(_player) and _player.get_current_vehicle() == veh and _player.has_method("exit_from_vehicle"):
-			_player.exit_from_vehicle()
-		if _player != null and is_instance_valid(_player) and _player.has_method("abort_exit_and_teleport"):
-			_player.abort_exit_and_teleport(exit_pos, exit_yaw)
+		if _player != null and is_instance_valid(_player) and (_player == driver or _player.get_current_vehicle() == veh):
+			if _player.has_method("exit_from_vehicle"):
+				_player.exit_from_vehicle()
+			if _player.has_method("abort_exit_and_teleport"):
+				_player.abort_exit_and_teleport(exit_pos, exit_yaw)
 	if _spawned_personal_vehicle == veh:
 		_spawned_personal_vehicle = null
 	if _active_veh_ref == veh:
@@ -465,11 +482,12 @@ func _on_garkot_vehicle_spawn(v_type: int, saved_hp: float, saved_fuel: float) -
 			fwd = Vector3(0.0, 0.0, -1.0)
 		else:
 			fwd = fwd.normalized()
+		var base_y := _player.global_position.y
 		spawn_pos = _player.global_position + fwd * 4.8 + Vector3(0.0, 0.55, 0.0)
 		spawn_yaw = atan2(fwd.x, fwd.z)
 		var w3d := _player.get_world_3d()
 		if w3d != null and w3d.direct_space_state != null:
-			var q := PhysicsRayQueryParameters3D.create(spawn_pos + Vector3(0.0, 3.0, 0.0), spawn_pos - Vector3(0.0, 6.0, 0.0))
+			var q := PhysicsRayQueryParameters3D.create(Vector3(spawn_pos.x, base_y + 2.2, spawn_pos.z), Vector3(spawn_pos.x, base_y - 4.0, spawn_pos.z), 1)
 			q.exclude = [_player.get_rid()]
 			var hit := w3d.direct_space_state.intersect_ray(q)
 			if not hit.is_empty():

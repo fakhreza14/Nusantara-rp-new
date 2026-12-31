@@ -111,12 +111,19 @@ func _mount_badge_hud() -> void:
 func restart_to_apply() -> void:
 	var tree := get_tree()
 	if tree != null and tree.current_scene != null and GameManager != null:
+		var rt := tree.current_scene.find_child("WorldRuntime", true, false)
+		var can_save_pos := true
+		if rt != null and rt.has_method("is_checkpoint_restored"):
+			can_save_pos = bool(rt.call("is_checkpoint_restored"))
 		var p := tree.current_scene.find_child("PlayerCharacter", true, false) as PlayerController
 		if p != null and is_instance_valid(p):
-			var veh := p.get_current_vehicle()
-			var save_pos: Vector3 = veh.global_position if (veh != null and is_instance_valid(veh)) else p.global_position
-			var save_yaw: float = veh.global_rotation.y if (veh != null and is_instance_valid(veh)) else (p.visual_root.rotation.y if p.visual_root != null else 0.0)
-			GameManager.save_checkpoint(save_pos, save_yaw, true)
+			if can_save_pos:
+				var veh := p.get_current_vehicle()
+				var save_pos: Vector3 = veh.global_position if (veh != null and is_instance_valid(veh)) else p.global_position
+				var save_yaw: float = veh.global_rotation.y if (veh != null and is_instance_valid(veh)) else (p.visual_root.rotation.y if p.visual_root != null else 0.0)
+				GameManager.save_checkpoint(save_pos, save_yaw, true)
+			else:
+				GameManager.mark_pending_update_resume()
 	if _pending_patch_to_load and FileAccess.file_exists(PATCH_FILE_PATH):
 		if _is_valid_pck_file(PATCH_FILE_PATH, 0) and ProjectSettings.load_resource_pack(PATCH_FILE_PATH, true):
 			var meta := _read_json_file(USER_VERSION_PATH)

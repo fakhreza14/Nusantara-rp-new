@@ -64,6 +64,11 @@ func _ready() -> void:
 func _spawn_new_citizen_if_needed() -> void:
 	if player_char == null:
 		return
+	# Pemain yang sudah punya checkpoint tersimpan wajib kembali ke lokasi terakhir keluar,
+	# termasuk setelah update aplikasi — Taman Kota hanya untuk warga baru.
+	var cp := GameManager.get_saved_checkpoint()
+	if bool(cp.get("valid", false)):
+		return
 	var prof := GameManager.current_profile
 	if prof != null and not prof.has_ktp and not GameManager.is_admin_session():
 		var taman_spawn := Vector3(-80.0, 0.25, -97.6)

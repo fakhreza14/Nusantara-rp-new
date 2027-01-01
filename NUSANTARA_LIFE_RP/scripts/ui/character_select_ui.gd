@@ -390,7 +390,8 @@ func _rebuild_slot_bar() -> void:
 			_rebuild_slot_bar()
 			_rebuild_tab_content()
 			btn_save.text = "TUTUP"
-			_set_status("Berpindah ke Slot %d: %s" % [idx_cap + 1, GameManager.current_profile.character_name])
+			var switched_name: String = GameManager.current_profile.character_name if GameManager.current_profile != null else ("Slot %d" % (idx_cap + 1))
+			_set_status("Berpindah ke Slot %d: %s" % [idx_cap + 1, switched_name])
 		)
 		_slot_row.add_child(b)
 
@@ -415,7 +416,8 @@ func _rebuild_slot_bar() -> void:
 		b_del.pressed.connect(func() -> void:
 			AudioManager.play_ui_click()
 			_confirm_delete_slot = GameManager.active_slot_index
-			_delete_confirm_lbl.text = "Hapus '%s'?" % GameManager.current_profile.character_name
+			var del_name: String = GameManager.current_profile.character_name if GameManager.current_profile != null else ("Slot %d" % (_confirm_delete_slot + 1))
+			_delete_confirm_lbl.text = "Hapus '%s'?" % del_name
 			_delete_confirm_row.visible = true
 		)
 		_slot_row.add_child(b_del)

@@ -1,8 +1,9 @@
 class_name NusantaraEnvironmentController
 extends Node
 
-## Mengatur Siklus Siang-Malam 6-Tahap 24 Jam, Sky Shader Atmosfer + Awan + Bintang,
-## Color Grading Filmic ACES, Cahaya Bulan & Lampu Jalan Malam, serta 5 Cuaca.
+## Mengatur Siklus Siang-Malam 6-Tahap 24 Jam Realtime Indonesia (WIB / UTC+7),
+## Sky Shader Atmosfer + Awan + Bintang, Color Grading Filmic ACES, Cahaya Bulan
+## & Lampu Jalan Malam, serta Cuaca Realtime Indonesia via Open-Meteo API.
 
 signal time_updated(hour_24: float, weather_name: String)
 
@@ -18,10 +19,19 @@ enum WeatherType {
 @export var sun_light: DirectionalLight3D
 @export var bounce_light: DirectionalLight3D
 @export var time_speed_hours_per_sec: float = 0.012
+@export var realtime_clock_enabled: bool = true
+@export var realtime_weather_enabled: bool = true
 
 var current_hour: float = 9.5
 var current_day_index: int = 0
 var current_weather: int = WeatherType.CLEAR
+var current_temperature_c: float = 29.0
+var current_humidity_pct: int = 72
+var current_wind_kmh: float = 8.0
+var current_weather_code: int = -1
+var current_weather_detail: String = "Cerah"
+var has_live_weather: bool = false
+var current_date_dict: Dictionary = {}
 var _materials: NusantaraPBRMaterials = null
 var _ocean_mat: ShaderMaterial = null
 var _rain_particles: GPUParticles3D = null
@@ -31,12 +41,26 @@ var _env: Environment = null
 var _follow_target: Node3D = null
 var _street_pool_lights: Array[OmniLight3D] = []
 var _weather_timer: float = 180.0
+var _weather_refresh_timer: float = 0.0
+var _weather_updated_unix: int = 0
+var _weather_http: HTTPRequest = null
+var _weather_in_flight: bool = false
+var _manual_time_override: bool = false
+var _manual_weather_override: bool = false
 var _light_timer: float = 0.0
 var _lightning_timer: float = 6.0
 var _lightning_flash: float = 0.0
 
 const WORLD_TIME_SAVE_PATH := "user://world_time.cfg"
 const DAY_NAMES := ["SENIN", "SELASA", "RABU", "KAMIS", "JUMAT", "SABTU", "MINGGU"]
+const WEEKDAY_NAMES_ID := ["MINGGU", "SENIN", "SELASA", "RABU", "KAMIS", "JUMAT", "SABTU"]
+const WEEKDAY_SHORT_ID := ["MIN", "SEN", "SEL", "RAB", "KAM", "JUM", "SAB"]
+const MONTH_NAMES_ID := ["", "JAN", "FEB", "MAR", "APR", "MEI", "JUN", "JUL", "AGU", "SEP", "OKT", "NOV", "DES"]
+const INDONESIA_TZ_OFFSET_SEC := 7 * 3600 # WIB (Asia/Jakarta, UTC+7)
+const INDONESIA_TZ_LABEL := "WIB"
+const WEATHER_REFRESH_INTERVAL_SEC := 600.0 # Refresh cuaca tiap 10 menit
+const WEATHER_RETRY_INTERVAL_SEC := 60.0 # Coba ulang tiap 60 detik jika offline
+const OPEN_METEO_URL := "https://api.open-meteo.com/v1/forecast?latitude=-6.2088&longitude=106.8456&current=weather_code,temperature_2m,relative_humidity_2m,wind_speed_10m,is_day&timezone=Asia%2FJakarta"
 
 var _save_timer: float = 0.0
 var _active_biome: String = "city"
@@ -49,6 +73,7 @@ var _last_sky_cov: float = -1.0
 var _last_lightning_pushed: float = -1.0
 var _last_clock_minute_emitted: int = -1
 var _last_weather_emitted: int = -1
+var _last_weather_detail_emitted: String = ""
 
 func set_biome_fog_tint(biome: String) -> void:
 	if _active_biome == biome:
@@ -64,28 +89,56 @@ func setup(mats: NusantaraPBRMaterials, follow: Node3D) -> void:
 		if _env.sky != null and _env.sky.sky_material is ShaderMaterial:
 			_sky_shader_mat = _env.sky.sky_material as ShaderMaterial
 	load_world_time()
+	if realtime_clock_enabled and not _manual_time_override:
+		_sync_realtime_clock()
 	_create_rain_particles()
 	_create_street_pool_lights()
+	_setup_weather_http()
 	_apply_settings_quality()
 	if not SettingsManager.graphics_applied.is_connected(_on_graphics_applied):
 		SettingsManager.graphics_applied.connect(_on_graphics_applied)
-	set_weather(current_weather)
+	_apply_weather(current_weather)
+	_last_clock_minute_emitted = floori(current_hour * 60.0)
+	_last_weather_emitted = current_weather
+	_last_weather_detail_emitted = current_weather_detail
 	emit_signal("time_updated", current_hour, get_weather_label())
+	if realtime_weather_enabled and not _manual_weather_override:
+		fetch_real_indonesia_weather()
 
 func _exit_tree() -> void:
 	save_world_time()
 	if SettingsManager.graphics_applied.is_connected(_on_graphics_applied):
 		SettingsManager.graphics_applied.disconnect(_on_graphics_applied)
+	if _weather_http != null and is_instance_valid(_weather_http):
+		_weather_http.queue_free()
+		_weather_http = null
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_CLOSE_REQUEST or what == NOTIFICATION_APPLICATION_PAUSED or what == NOTIFICATION_APPLICATION_FOCUS_OUT:
 		save_world_time()
+	elif what == NOTIFICATION_APPLICATION_RESUMED or what == NOTIFICATION_APPLICATION_FOCUS_IN:
+		if realtime_clock_enabled and not _manual_time_override:
+			_sync_realtime_clock()
+			_update_lighting()
+			emit_signal("time_updated", current_hour, get_weather_label())
+		if realtime_weather_enabled and not _manual_weather_override:
+			var age_sec := int(Time.get_unix_time_from_system()) - _weather_updated_unix
+			if _weather_updated_unix <= 0 or age_sec >= int(WEATHER_REFRESH_INTERVAL_SEC):
+				fetch_real_indonesia_weather()
 
 func save_world_time() -> void:
 	var cfg := ConfigFile.new()
-	cfg.set_value("world_clock", "hour", current_hour)
-	cfg.set_value("world_clock", "day_index", current_day_index)
+	if not realtime_clock_enabled or _manual_time_override:
+		cfg.set_value("world_clock", "hour", current_hour)
+		cfg.set_value("world_clock", "day_index", current_day_index)
 	cfg.set_value("world_clock", "weather", current_weather)
+	cfg.set_value("world_clock", "weather_detail", current_weather_detail)
+	cfg.set_value("world_clock", "weather_code", current_weather_code)
+	cfg.set_value("world_clock", "temp_c", current_temperature_c)
+	cfg.set_value("world_clock", "humidity_pct", current_humidity_pct)
+	cfg.set_value("world_clock", "wind_kmh", current_wind_kmh)
+	cfg.set_value("world_clock", "weather_updated_unix", _weather_updated_unix)
+	cfg.set_value("world_clock", "has_live_weather", has_live_weather)
 	cfg.set_value("world_clock", "weather_timer", _weather_timer)
 	cfg.save(WORLD_TIME_SAVE_PATH)
 
@@ -93,9 +146,19 @@ func load_world_time() -> void:
 	var cfg := ConfigFile.new()
 	if cfg.load(WORLD_TIME_SAVE_PATH) != OK:
 		return
-	current_hour = clampf(float(cfg.get_value("world_clock", "hour", current_hour)), 0.0, 23.999)
-	current_day_index = posmod(int(cfg.get_value("world_clock", "day_index", current_day_index)), DAY_NAMES.size())
+	if not realtime_clock_enabled:
+		current_hour = clampf(float(cfg.get_value("world_clock", "hour", current_hour)), 0.0, 23.999)
+		current_day_index = posmod(int(cfg.get_value("world_clock", "day_index", current_day_index)), DAY_NAMES.size())
 	current_weather = clampi(int(cfg.get_value("world_clock", "weather", current_weather)), WeatherType.CLEAR, WeatherType.FOG)
+	current_weather_detail = str(cfg.get_value("world_clock", "weather_detail", _default_weather_label(current_weather)))
+	if current_weather_detail.strip_edges().is_empty():
+		current_weather_detail = _default_weather_label(current_weather)
+	current_weather_code = int(cfg.get_value("world_clock", "weather_code", -1))
+	current_temperature_c = clampf(float(cfg.get_value("world_clock", "temp_c", 29.0)), 10.0, 48.0)
+	current_humidity_pct = clampi(int(cfg.get_value("world_clock", "humidity_pct", 72)), 0, 100)
+	current_wind_kmh = maxf(0.0, float(cfg.get_value("world_clock", "wind_kmh", 8.0)))
+	_weather_updated_unix = int(cfg.get_value("world_clock", "weather_updated_unix", 0))
+	has_live_weather = bool(cfg.get_value("world_clock", "has_live_weather", false))
 	_weather_timer = clampf(float(cfg.get_value("world_clock", "weather_timer", _weather_timer)), 15.0, 240.0)
 
 func set_ocean_material(ocean_mat: ShaderMaterial) -> void:
@@ -105,7 +168,143 @@ func set_ocean_material(ocean_mat: ShaderMaterial) -> void:
 func set_follow_target(follow: Node3D) -> void:
 	_follow_target = follow
 
-func set_weather(w_type: int) -> void:
+func _setup_weather_http() -> void:
+	if _weather_http != null and is_instance_valid(_weather_http):
+		return
+	if DisplayServer.get_name().to_lower().contains("headless"):
+		return
+	_weather_http = HTTPRequest.new()
+	_weather_http.name = "IndonesiaWeatherHTTP"
+	_weather_http.use_threads = false
+	_weather_http.timeout = 7.0
+	_weather_http.max_redirects = 3
+	add_child(_weather_http)
+	_weather_http.request_completed.connect(_on_weather_http_completed)
+
+func fetch_real_indonesia_weather() -> void:
+	if not realtime_weather_enabled or _manual_weather_override:
+		return
+	if DisplayServer.get_name().to_lower().contains("headless"):
+		return
+	if _weather_http == null or not is_instance_valid(_weather_http):
+		_setup_weather_http()
+	if _weather_http == null or not _weather_http.is_inside_tree():
+		return
+	if _weather_in_flight:
+		return
+	_weather_in_flight = true
+	_weather_refresh_timer = WEATHER_REFRESH_INTERVAL_SEC
+	var err := _weather_http.request(OPEN_METEO_URL)
+	if err != OK:
+		_weather_in_flight = false
+		_weather_refresh_timer = WEATHER_RETRY_INTERVAL_SEC
+
+func _on_weather_http_completed(result: int, response_code: int, _headers: PackedStringArray, body: PackedByteArray) -> void:
+	_weather_in_flight = false
+	if result != HTTPRequest.RESULT_SUCCESS or response_code < 200 or response_code >= 300 or body.is_empty():
+		_weather_refresh_timer = WEATHER_RETRY_INTERVAL_SEC
+		return
+	var parsed: Variant = JSON.parse_string(body.get_string_from_utf8())
+	if not (parsed is Dictionary):
+		_weather_refresh_timer = WEATHER_RETRY_INTERVAL_SEC
+		return
+	var root: Dictionary = parsed as Dictionary
+	var current_v: Variant = root.get("current", {})
+	if not (current_v is Dictionary):
+		_weather_refresh_timer = WEATHER_RETRY_INTERVAL_SEC
+		return
+	var cur: Dictionary = current_v as Dictionary
+	if not cur.has("weather_code"):
+		_weather_refresh_timer = WEATHER_RETRY_INTERVAL_SEC
+		return
+	var w_code: int = int(cur.get("weather_code", 0))
+	var mapped: Dictionary = map_wmo_weather_code(w_code)
+	var w_type: int = int(mapped.get("type", WeatherType.CLEAR))
+	current_weather_code = w_code
+	current_weather_detail = str(mapped.get("label", _default_weather_label(w_type)))
+	if cur.has("temperature_2m"):
+		current_temperature_c = clampf(float(cur.get("temperature_2m", current_temperature_c)), 10.0, 48.0)
+	if cur.has("relative_humidity_2m"):
+		current_humidity_pct = clampi(int(cur.get("relative_humidity_2m", current_humidity_pct)), 0, 100)
+	if cur.has("wind_speed_10m"):
+		current_wind_kmh = maxf(0.0, float(cur.get("wind_speed_10m", current_wind_kmh)))
+	has_live_weather = true
+	_weather_updated_unix = int(Time.get_unix_time_from_system())
+	_weather_refresh_timer = WEATHER_REFRESH_INTERVAL_SEC
+	if not _manual_weather_override:
+		_apply_weather(w_type)
+		_last_weather_emitted = current_weather
+		_last_weather_detail_emitted = current_weather_detail
+		emit_signal("time_updated", current_hour, get_weather_label())
+	save_world_time()
+
+static func map_wmo_weather_code(code: int) -> Dictionary:
+	match code:
+		0:
+			return {"type": WeatherType.CLEAR, "label": "Cerah"}
+		1:
+			return {"type": WeatherType.CLEAR, "label": "Cerah Berawan"}
+		2:
+			return {"type": WeatherType.CLOUDY, "label": "Berawan"}
+		3:
+			return {"type": WeatherType.CLOUDY, "label": "Mendung"}
+		45, 48:
+			return {"type": WeatherType.FOG, "label": "Kabut"}
+		51, 53, 55, 56, 57:
+			return {"type": WeatherType.RAIN, "label": "Gerimis"}
+		61, 63, 66, 80, 81:
+			return {"type": WeatherType.RAIN, "label": "Hujan Tropis"}
+		65, 67, 82:
+			return {"type": WeatherType.RAIN, "label": "Hujan Lebat"}
+		95, 96, 99:
+			return {"type": WeatherType.STORM, "label": "Badai Petir"}
+		_:
+			if code >= 71 and code <= 77:
+				return {"type": WeatherType.RAIN, "label": "Hujan Dingin"}
+			return {"type": WeatherType.CLOUDY, "label": "Berawan"}
+
+func get_indonesia_datetime() -> Dictionary:
+	var unix_id: int = int(Time.get_unix_time_from_system()) + INDONESIA_TZ_OFFSET_SEC
+	return Time.get_datetime_dict_from_unix_time(unix_id)
+
+func _sync_realtime_clock() -> void:
+	var dt := get_indonesia_datetime()
+	current_date_dict = dt
+	var hh := int(dt.get("hour", 12))
+	var mm := int(dt.get("minute", 0))
+	var ss := int(dt.get("second", 0))
+	var wd := int(dt.get("weekday", 1))
+	current_hour = clampf(float(hh) + (float(mm) / 60.0) + (float(ss) / 3600.0), 0.0, 23.9999)
+	current_day_index = posmod(wd - 1, DAY_NAMES.size())
+
+func set_realtime_mode(enabled: bool) -> void:
+	realtime_clock_enabled = enabled
+	realtime_weather_enabled = enabled
+	_manual_time_override = false
+	_manual_weather_override = false
+	if enabled:
+		_sync_realtime_clock()
+		_update_lighting()
+		emit_signal("time_updated", current_hour, get_weather_label())
+		fetch_real_indonesia_weather()
+
+func is_manual_override_active() -> bool:
+	return _manual_time_override or _manual_weather_override
+
+func is_live_weather_active() -> bool:
+	return has_live_weather and not _manual_weather_override
+
+func set_weather(w_type: int, manual_override: bool = false) -> void:
+	if manual_override:
+		_manual_weather_override = true
+	var clamped := clampi(w_type, WeatherType.CLEAR, WeatherType.FOG)
+	current_weather_detail = _default_weather_label(clamped)
+	_apply_weather(clamped)
+	_last_weather_emitted = current_weather
+	_last_weather_detail_emitted = current_weather_detail
+	emit_signal("time_updated", current_hour, get_weather_label())
+
+func _apply_weather(w_type: int) -> void:
 	current_weather = clampi(w_type, WeatherType.CLEAR, WeatherType.FOG)
 	var is_wet := (current_weather == WeatherType.RAIN or current_weather == WeatherType.STORM)
 	var puddle_str := 1.0 if current_weather == WeatherType.STORM else 0.78
@@ -124,7 +323,9 @@ func set_weather(w_type: int) -> void:
 
 	_update_lighting()
 
-func set_time_hour(hour_val: float) -> void:
+func set_time_hour(hour_val: float, manual_override: bool = false) -> void:
+	if manual_override:
+		_manual_time_override = true
 	current_hour = fmod(hour_val, 24.0)
 	if current_hour < 0.0:
 		current_hour += 24.0
@@ -132,21 +333,59 @@ func set_time_hour(hour_val: float) -> void:
 	emit_signal("time_updated", current_hour, get_weather_label())
 
 func get_day_name() -> String:
+	if current_date_dict.has("weekday") and realtime_clock_enabled and not _manual_time_override:
+		var wd := posmod(int(current_date_dict.get("weekday", 1)), WEEKDAY_NAMES_ID.size())
+		return str(WEEKDAY_NAMES_ID[wd])
 	return str(DAY_NAMES[posmod(current_day_index, DAY_NAMES.size())])
 
-func _process(delta: float) -> void:
-	var prev_hour := current_hour
-	current_hour += time_speed_hours_per_sec * delta
-	if current_hour >= 24.0:
-		current_hour = fmod(current_hour, 24.0)
-		current_day_index = (current_day_index + 1) % DAY_NAMES.size()
-	elif prev_hour > current_hour:
-		current_day_index = (current_day_index + 1) % DAY_NAMES.size()
+func get_day_short_name() -> String:
+	var dt := current_date_dict if current_date_dict.has("weekday") else get_indonesia_datetime()
+	var wd := posmod(int(dt.get("weekday", 1)), WEEKDAY_SHORT_ID.size())
+	return str(WEEKDAY_SHORT_ID[wd])
 
-	_weather_timer -= delta
-	if _weather_timer <= 0.0:
-		_weather_timer = randf_range(140.0, 240.0)
-		set_weather(randi() % 5)
+func get_date_short_text() -> String:
+	var dt := current_date_dict if current_date_dict.has("day") else get_indonesia_datetime()
+	return "%02d/%02d/%04d" % [int(dt.get("day", 1)), int(dt.get("month", 1)), int(dt.get("year", 2027))]
+
+func get_date_full_text() -> String:
+	var dt := current_date_dict if current_date_dict.has("day") else get_indonesia_datetime()
+	var wd := posmod(int(dt.get("weekday", 1)), WEEKDAY_NAMES_ID.size())
+	var mo := clampi(int(dt.get("month", 1)), 1, 12)
+	return "%s, %02d %s %04d" % [str(WEEKDAY_NAMES_ID[wd]), int(dt.get("day", 1)), str(MONTH_NAMES_ID[mo]), int(dt.get("year", 2027))]
+
+func get_temperature_text() -> String:
+	return "%d°C" % roundi(current_temperature_c)
+
+func get_timezone_label() -> String:
+	return INDONESIA_TZ_LABEL
+
+func get_weather_summary_text() -> String:
+	if has_live_weather and not _manual_weather_override:
+		return "%s • %d°C" % [get_weather_label().to_upper(), roundi(current_temperature_c)]
+	return get_weather_label().to_upper()
+
+func _process(delta: float) -> void:
+	if realtime_clock_enabled and not _manual_time_override:
+		_sync_realtime_clock()
+	else:
+		var prev_hour := current_hour
+		current_hour += time_speed_hours_per_sec * delta
+		if current_hour >= 24.0:
+			current_hour = fmod(current_hour, 24.0)
+			current_day_index = (current_day_index + 1) % DAY_NAMES.size()
+		elif prev_hour > current_hour:
+			current_day_index = (current_day_index + 1) % DAY_NAMES.size()
+
+	if realtime_weather_enabled and not _manual_weather_override:
+		_weather_refresh_timer -= delta
+		if _weather_refresh_timer <= 0.0 and not _weather_in_flight:
+			fetch_real_indonesia_weather()
+	else:
+		_weather_timer -= delta
+		if _weather_timer <= 0.0:
+			_weather_timer = randf_range(140.0, 240.0)
+			if not _manual_weather_override:
+				set_weather(randi() % 5, false)
 
 	if current_weather == WeatherType.STORM:
 		_lightning_timer -= delta
@@ -170,7 +409,7 @@ func _process(delta: float) -> void:
 	_update_street_pool_lights()
 
 	_save_timer += delta
-	if _save_timer >= 30.0:
+	if _save_timer >= 60.0:
 		_save_timer = 0.0
 		save_world_time()
 
@@ -179,13 +418,14 @@ func _process(delta: float) -> void:
 		_light_timer = 0.0
 		_update_lighting()
 		var cur_min := floori(current_hour * 60.0)
-		if cur_min != _last_clock_minute_emitted or current_weather != _last_weather_emitted:
+		if cur_min != _last_clock_minute_emitted or current_weather != _last_weather_emitted or current_weather_detail != _last_weather_detail_emitted:
 			_last_clock_minute_emitted = cur_min
 			_last_weather_emitted = current_weather
+			_last_weather_detail_emitted = current_weather_detail
 			emit_signal("time_updated", current_hour, get_weather_label())
 
-func get_weather_label() -> String:
-	match current_weather:
+func _default_weather_label(w_type: int) -> String:
+	match w_type:
 		WeatherType.CLOUDY:
 			return "Berawan"
 		WeatherType.RAIN:
@@ -196,6 +436,11 @@ func get_weather_label() -> String:
 			return "Kabut"
 		_:
 			return "Cerah"
+
+func get_weather_label() -> String:
+	if not current_weather_detail.strip_edges().is_empty():
+		return current_weather_detail
+	return _default_weather_label(current_weather)
 
 func get_time_stage_label() -> String:
 	if current_hour >= 5.0 and current_hour < 7.0:

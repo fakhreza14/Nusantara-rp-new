@@ -664,7 +664,11 @@ func start_job(job_id: String) -> Dictionary:
 
 	var wp_list: Array = MISSION_WAYPOINTS
 	if SIDE_JOB_WAYPOINTS.has(job_id):
-		wp_list = SIDE_JOB_WAYPOINTS[job_id] as Array
+		var side_wps: Variant = SIDE_JOB_WAYPOINTS[job_id]
+		if side_wps is Array and not (side_wps as Array).is_empty():
+			wp_list = side_wps as Array
+	if wp_list.is_empty():
+		return {"ok": false, "error": "Rute misi belum tersedia."}
 	var wp: Dictionary = wp_list[randi() % wp_list.size()] as Dictionary
 	active_mission = {
 		"job_id": job_id,

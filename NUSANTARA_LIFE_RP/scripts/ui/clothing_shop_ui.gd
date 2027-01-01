@@ -1143,11 +1143,15 @@ func _on_save_pressed() -> void:
 		return
 
 	var real_p := GameManager.current_profile
+	if real_p == null:
+		_feedback_lbl.add_theme_color_override("font_color", Color(0.96, 0.36, 0.36))
+		_feedback_lbl.text = "Profil karakter belum aktif."
+		return
 	var total_cost := 0
 	for it: Dictionary in pending:
 		if not bool(it["owned"]):
 			total_cost += int(it["price"])
-	if real_p != null and total_cost > 0 and (real_p.cash + real_p.bank_balance) < total_cost:
+	if total_cost > 0 and (real_p.cash + real_p.bank_balance) < total_cost:
 		_feedback_lbl.add_theme_color_override("font_color", Color(0.96, 0.36, 0.36))
 		_feedback_lbl.text = "Saldo kurang (%s)!" % GameManager.format_rupiah(total_cost)
 		return
@@ -1163,7 +1167,8 @@ func _on_save_pressed() -> void:
 			_feedback_lbl.text = str(res.get("error", "Gagal menyimpan."))
 			break
 	if ok_all:
-		_draft_profile = GameManager.current_profile.duplicate_profile()
+		if GameManager.current_profile != null:
+			_draft_profile = GameManager.current_profile.duplicate_profile()
 		_feedback_lbl.add_theme_color_override("font_color", EMERALD)
 		_feedback_lbl.text = "Berhasil disimpan!" if total_cost == 0 else "Pembelian & penampilan tersimpan!"
 		_refresh_all()

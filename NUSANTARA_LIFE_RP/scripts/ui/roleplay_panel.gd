@@ -1013,6 +1013,20 @@ func _build_admin_tab() -> void:
 			emit_signal("admin_command_requested", "SET_TIME", {"hour": 22.0})
 			_set_feedback("Waktu diubah ke 22:00 WIB.", true)
 	)
+	_add_dual_card_row(
+		"Mode Realtime Indonesia",
+		"Kembalikan jam, tanggal, dan cuaca ke waktu & cuaca asli Indonesia (WIB).",
+		"SYNC REALTIME",
+		true,
+		func() -> void:
+			emit_signal("admin_command_requested", "RESET_REALTIME", {})
+			_set_feedback("Sinkronisasi jam WIB & cuaca asli Indonesia diaktifkan.", true),
+		"CUACA ASLI",
+		true,
+		func() -> void:
+			emit_signal("admin_command_requested", "RESET_REALTIME", {})
+			_set_feedback("Memuat ulang cuaca realtime Indonesia.", true)
+	)
 
 	# 7. Teleport Landmark Admin
 	_add_section_header("7. TELEPORT ADMIN", UIThemeHelper.COL_GOLD)

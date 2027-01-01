@@ -423,8 +423,11 @@ func _discover_saved_slots_local() -> Array[Dictionary]:
 			prof.pants_color_index = int(pcfg.get_value(sec_name, "pants_color_index", 0))
 			prof.hair_style_index = int(pcfg.get_value(sec_name, "hair_style_index", 0))
 			prof.cash = int(pcfg.get_value(sec_name, "cash", 500000))
+			prof.dirty_money = maxi(0, int(pcfg.get_value(sec_name, "dirty_money", 0)))
 			prof.bank_balance = int(pcfg.get_value(sec_name, "bank_balance", 2500000))
 			prof.job_title = str(pcfg.get_value(sec_name, "job_title", "Warga Baru"))
+			var mm_fam := str(pcfg.get_value(sec_name, "family_name", "Non-Family")).strip_edges()
+			prof.family_name = mm_fam if not mm_fam.is_empty() else "Non-Family"
 			prof.level = int(pcfg.get_value(sec_name, "level", 1))
 			prof.is_guest = uname.to_lower().begins_with("tamu_")
 			prof.is_admin = (uname.to_lower() == ADMIN_USERNAME and bool(pcfg.get_value(sec_name, "is_admin", false)))

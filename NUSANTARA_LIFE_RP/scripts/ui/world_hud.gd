@@ -179,13 +179,24 @@ var _tr_signal_ctrl: Control = null
 var _tr_ping_lbl: Label = null
 var _tr_id_lbl: Label = null
 var _tr_datetime_lbl: Label = null
+var _tr_weather_lbl: Label = null
 var _tr_players_lbl: Label = null
 var _tr_cash_lbl: Label = null
+var _tr_bank_lbl: Label = null
 var _tr_dirty_lbl: Label = null
 var _tr_job_lbl: Label = null
 var _tr_family_lbl: Label = null
 var _tr_last_ping: int = -999
 var _tr_last_clock_key: String = ""
+var _tr_last_weather_key: String = ""
+var _tr_last_id: int = -999
+var _tr_last_players_key: String = ""
+var _tr_last_cash: int = -999999
+var _tr_last_bank: int = -999999
+var _tr_last_dirty: int = -999999
+var _tr_last_job: String = ""
+var _tr_last_family: String = ""
+var _tr_last_has_profile: bool = false
 var _map_hub_modal: PanelContainer = null
 var _map_hub_sub_lbl: Label = null
 var _minimap_tap_btn: Button = null
@@ -1080,6 +1091,8 @@ func _debit_cash(amount: int) -> bool:
 		return false
 	GameManager.current_profile.cash -= amount
 	GameManager.save_profile()
+	if RoleplayManager != null and RoleplayManager.has_signal("economy_updated"):
+		RoleplayManager.emit_signal("economy_updated")
 	_refresh_profile_bar()
 	return true
 
@@ -1357,12 +1370,35 @@ func _process(delta: float) -> void:
 		_refresh_clock_ui(_env_ctrl.current_hour, _env_ctrl.get_weather_label())
 	_refresh_top_right_hud(false)
 
+func _get_indonesia_dt_safe() -> Dictionary:
+	if _env_ctrl != null and _env_ctrl.has_method("get_indonesia_datetime"):
+		var v: Variant = _env_ctrl.call("get_indonesia_datetime")
+		if v is Dictionary:
+			return v as Dictionary
+	var unix_id: int = int(Time.get_unix_time_from_system()) + (7 * 3600)
+	return Time.get_datetime_dict_from_unix_time(unix_id)
+
+func _get_weather_summary_safe(weather_name: String) -> String:
+	if _env_ctrl != null and _env_ctrl.has_method("get_weather_summary_text"):
+		return str(_env_ctrl.call("get_weather_summary_text"))
+	return weather_name.to_upper()
+
+func _get_date_full_safe() -> String:
+	if _env_ctrl != null and _env_ctrl.has_method("get_date_full_text"):
+		return str(_env_ctrl.call("get_date_full_text"))
+	var dt := _get_indonesia_dt_safe()
+	var wdays := ["MINGGU", "SENIN", "SELASA", "RABU", "KAMIS", "JUMAT", "SABTU"]
+	var wd := posmod(int(dt.get("weekday", 1)), wdays.size())
+	return "%s, %02d/%02d/%04d" % [str(wdays[wd]), int(dt.get("day", 1)), int(dt.get("month", 1)), int(dt.get("year", 2027))]
+
 func _on_time_updated(hour_24: float, weather_name: String) -> void:
 	var hh := floori(hour_24)
 	var mm := floori((hour_24 - float(hh)) * 60.0)
 	var stage: String = _env_ctrl.get_time_stage_label() if _env_ctrl != null else ""
-	district_time_lbl.text = "%s • %02d:%02d (%s) • %s" % [_current_district, hh, mm, stage, weather_name]
+	var w_txt: String = _get_weather_summary_safe(weather_name)
+	district_time_lbl.text = "%s • %02d:%02d WIB (%s) • %s" % [_current_district, hh, mm, stage, w_txt]
 	_refresh_clock_ui(hour_24, weather_name)
+	_refresh_top_right_hud(false)
 
 func _refresh_clock_ui(hour_24: float, weather_name: String) -> void:
 	var total_sec := floori(hour_24 * 3600.0)
@@ -1384,11 +1420,12 @@ func _refresh_clock_ui(hour_24: float, weather_name: String) -> void:
 		elif stage == "Siang":
 			phase_col = Color(0.98, 0.86, 0.42)
 		clock_phase_lbl.add_theme_color_override("font_color", phase_col)
-	var day_n: String = _env_ctrl.get_day_name() if _env_ctrl != null else "SENIN"
-	var sub_key := "%s|%s" % [day_n, weather_name]
+	var date_txt: String = _get_date_full_safe()
+	var w_summary: String = _get_weather_summary_safe(weather_name)
+	var sub_key := "%s|%s" % [date_txt, w_summary]
 	if sub_key != _last_clock_weather:
 		_last_clock_weather = sub_key
-		clock_sub_lbl.text = "%s • %s" % [day_n, weather_name.to_upper()]
+		clock_sub_lbl.text = "%s • %s" % [date_txt, w_summary]
 	var target_y := minimap_box.position.y + minimap_box.size.y + 6.0
 	if absf(target_y - _last_clock_y) > 0.5:
 		_last_clock_y = target_y
@@ -1407,7 +1444,7 @@ func _refresh_profile_bar() -> void:
 		cash_lbl.text = GameManager.format_rupiah(GameManager.current_profile.cash)
 	else:
 		player_name_lbl.text = "Warga Nusantara"
-		cash_lbl.text = "Rp 500.000"
+		cash_lbl.text = "Rp 0"
 	if _shop_cash_lbl != null and GameManager.current_profile != null:
 		_shop_cash_lbl.text = "Saldo Tunai Anda: " + GameManager.format_rupiah(GameManager.current_profile.cash)
 	if _clothing_shop_modal != null and _clothing_shop_modal.visible:
@@ -3392,12 +3429,18 @@ func _on_admin_command_requested(cmd: String, payload: Dictionary) -> void:
 				_show_toast("[ADMIN] Tidak ada kendaraan dalam radius 20m.")
 		"SET_WEATHER":
 			if _env_ctrl != null:
-				_env_ctrl.set_weather(int(payload.get("weather", 0)))
-				_show_toast("[ADMIN] Cuaca diperbarui.")
+				_env_ctrl.set_weather(int(payload.get("weather", 0)), true)
+				_show_toast("[ADMIN] Cuaca manual diaktifkan (gunakan Sync Realtime untuk cuaca asli).")
 		"SET_TIME":
 			if _env_ctrl != null:
-				_env_ctrl.set_time_hour(float(payload.get("hour", 9.5)))
-				_show_toast("[ADMIN] Waktu dunia diperbarui.")
+				_env_ctrl.set_time_hour(float(payload.get("hour", 9.5)), true)
+				_show_toast("[ADMIN] Waktu manual diaktifkan (gunakan Sync Realtime untuk jam WIB asli).")
+		"RESET_REALTIME":
+			if _env_ctrl != null and _env_ctrl.has_method("set_realtime_mode"):
+				_env_ctrl.call("set_realtime_mode", true)
+				_show_toast("[ADMIN] Kembali ke jam WIB & cuaca asli Indonesia!")
+			else:
+				_show_toast("[ADMIN] Mode realtime belum tersedia di versi ini.")
 		"TELEPORT_REGION":
 			if _open_world != null:
 				var label_r := _open_world.teleport_to_region(str(payload.get("region", "city")))
@@ -4413,8 +4456,8 @@ func _setup_modern_top_hud() -> void:
 		_top_right_hud.offset_left = -460.0
 		_top_right_hud.offset_right = -16.0
 		_top_right_hud.offset_top = 12.0
-		_top_right_hud.offset_bottom = 320.0
-		_top_right_hud.add_theme_constant_override("separation", 7)
+		_top_right_hud.offset_bottom = 368.0
+		_top_right_hud.add_theme_constant_override("separation", 6)
 
 		var row_top := HBoxContainer.new()
 		row_top.alignment = BoxContainer.ALIGNMENT_END
@@ -4466,19 +4509,27 @@ func _setup_modern_top_hud() -> void:
 		brand_badge.add_child(br_lbl)
 		row_top.add_child(brand_badge)
 
-		var r_dt := _make_stat_row("01/01/2026 • 12:00", Color(0.96, 0.98, 1.0, 1.0), "◷", Color(0.96, 0.30, 0.32), 21)
+		var r_dt := _make_stat_row("01/01/2027 • 12:00 WIB", Color(0.96, 0.98, 1.0, 1.0), "◷", Color(0.96, 0.30, 0.32), 20)
 		_top_right_hud.add_child(r_dt[0])
 		_tr_datetime_lbl = r_dt[1] as Label
+
+		var r_wt := _make_stat_row("SIANG • CERAH", Color(0.98, 0.88, 0.46, 1.0), "☀", Color(0.98, 0.72, 0.22), 19)
+		_top_right_hud.add_child(r_wt[0])
+		_tr_weather_lbl = r_wt[1] as Label
 
 		var r_pl := _make_stat_row("1/128 Players", Color(0.96, 0.98, 1.0, 1.0), "●", Color(0.96, 0.30, 0.32), 21)
 		_top_right_hud.add_child(r_pl[0])
 		_tr_players_lbl = r_pl[1] as Label
 
-		var r_cash := _make_stat_row("Rp 500.000", Color(0.96, 0.99, 0.97, 1.0), "$", Color(0.24, 0.94, 0.62), 22)
+		var r_cash := _make_stat_row("Rp 0", Color(0.96, 0.99, 0.97, 1.0), "$", Color(0.24, 0.94, 0.62), 22)
 		_top_right_hud.add_child(r_cash[0])
 		_tr_cash_lbl = r_cash[1] as Label
 
-		var r_dirty := _make_stat_row("Rp 0", Color(1.0, 0.28, 0.28, 1.0), "!", Color(0.98, 0.22, 0.24), 22)
+		var r_bank := _make_stat_row("Rp 0", Color(0.76, 0.92, 1.0, 1.0), "B", Color(0.26, 0.72, 0.98), 20)
+		_top_right_hud.add_child(r_bank[0])
+		_tr_bank_lbl = r_bank[1] as Label
+
+		var r_dirty := _make_stat_row("Rp 0", Color(1.0, 0.28, 0.28, 1.0), "!", Color(0.98, 0.22, 0.24), 21)
 		_top_right_hud.add_child(r_dirty[0])
 		_tr_dirty_lbl = r_dirty[1] as Label
 
@@ -4610,36 +4661,79 @@ func _refresh_top_right_hud(force_all: bool) -> void:
 		if _tr_signal_ctrl != null:
 			_tr_signal_ctrl.queue_redraw()
 
-	var dt := Time.get_datetime_dict_from_system()
-	var clock_key := "%02d/%02d/%04d • %02d:%02d" % [int(dt.get("day", 1)), int(dt.get("month", 1)), int(dt.get("year", 2026)), int(dt.get("hour", 12)), int(dt.get("minute", 0))]
+	var dt := _get_indonesia_dt_safe()
+	var wshort := ["MIN", "SEN", "SEL", "RAB", "KAM", "JUM", "SAB"]
+	var wd_s: String = str(wshort[posmod(int(dt.get("weekday", 1)), wshort.size())])
+	var hh_show: int = int(dt.get("hour", 12))
+	var mm_show: int = int(dt.get("minute", 0))
+	if _env_ctrl != null and _env_ctrl.has_method("is_manual_override_active") and bool(_env_ctrl.call("is_manual_override_active")):
+		var ov_total := floori(_env_ctrl.current_hour * 60.0)
+		hh_show = posmod(ov_total / 60, 24)
+		mm_show = posmod(ov_total, 60)
+	var clock_key := "%s, %02d/%02d/%04d • %02d:%02d WIB" % [wd_s, int(dt.get("day", 1)), int(dt.get("month", 1)), int(dt.get("year", 2027)), hh_show, mm_show]
 	if force_all or clock_key != _tr_last_clock_key:
 		_tr_last_clock_key = clock_key
 		if _tr_datetime_lbl != null:
 			_tr_datetime_lbl.text = clock_key
 
-	if force_all:
+	if _tr_weather_lbl != null:
+		var stage_txt: String = _env_ctrl.get_time_stage_label() if _env_ctrl != null else "Siang"
+		var w_lbl: String = _env_ctrl.get_weather_label() if _env_ctrl != null else "Cerah"
+		var w_sum: String = _get_weather_summary_safe(w_lbl)
+		var wt_key := "%s • %s" % [stage_txt.to_upper(), w_sum]
+		if force_all or wt_key != _tr_last_weather_key:
+			_tr_last_weather_key = wt_key
+			_tr_weather_lbl.text = wt_key
+			var wt_col := Color(0.98, 0.88, 0.46, 1.0)
+			if stage_txt == "Malam":
+				wt_col = Color(0.62, 0.80, 1.0, 1.0)
+			elif stage_txt == "Sore" or stage_txt == "Senja" or stage_txt == "Fajar":
+				wt_col = Color(1.0, 0.68, 0.42, 1.0)
+			if w_lbl.contains("Hujan") or w_lbl.contains("Badai") or w_lbl.contains("Gerimis"):
+				wt_col = Color(0.56, 0.84, 1.0, 1.0)
+			_tr_weather_lbl.add_theme_color_override("font_color", wt_col)
+
+	var local_id := _safe_get_local_player_id()
+	if force_all or local_id != _tr_last_id:
+		_tr_last_id = local_id
 		if _tr_id_lbl != null:
-			_tr_id_lbl.text = "%d" % _safe_get_local_player_id()
+			_tr_id_lbl.text = "%d" % local_id
+
+	var players_key := "%d/%d Players" % [_safe_get_online_player_count(), _safe_get_max_players()]
+	if force_all or players_key != _tr_last_players_key:
+		_tr_last_players_key = players_key
 		if _tr_players_lbl != null:
-			_tr_players_lbl.text = "%d/%d Players" % [_safe_get_online_player_count(), _safe_get_max_players()]
-		if GameManager.current_profile != null:
-			if _tr_cash_lbl != null:
-				_tr_cash_lbl.text = GameManager.format_rupiah(GameManager.current_profile.cash)
-			if _tr_dirty_lbl != null:
-				_tr_dirty_lbl.text = GameManager.format_rupiah(_safe_get_dirty_money())
-			if _tr_job_lbl != null:
-				_tr_job_lbl.text = GameManager.current_profile.job_title
-			if _tr_family_lbl != null:
-				_tr_family_lbl.text = _safe_get_family_name()
-		else:
-			if _tr_cash_lbl != null:
-				_tr_cash_lbl.text = "Rp 500.000"
-			if _tr_dirty_lbl != null:
-				_tr_dirty_lbl.text = "Rp 0"
-			if _tr_job_lbl != null:
-				_tr_job_lbl.text = "Warga Baru"
-			if _tr_family_lbl != null:
-				_tr_family_lbl.text = "Non-Family"
+			_tr_players_lbl.text = players_key
+
+	var has_prof := (GameManager != null and GameManager.current_profile != null)
+	var cash_val: int = maxi(0, GameManager.current_profile.cash) if has_prof else 0
+	var bank_val: int = maxi(0, GameManager.current_profile.bank_balance) if has_prof else 0
+	var dirty_val: int = maxi(0, _safe_get_dirty_money()) if has_prof else 0
+	var job_val: String = GameManager.current_profile.job_title if has_prof else "Warga Baru"
+	var fam_val: String = _safe_get_family_name() if has_prof else "Non-Family"
+	var prof_changed := (has_prof != _tr_last_has_profile)
+	_tr_last_has_profile = has_prof
+
+	if force_all or prof_changed or cash_val != _tr_last_cash:
+		_tr_last_cash = cash_val
+		if _tr_cash_lbl != null:
+			_tr_cash_lbl.text = GameManager.format_rupiah(cash_val)
+	if force_all or prof_changed or bank_val != _tr_last_bank:
+		_tr_last_bank = bank_val
+		if _tr_bank_lbl != null:
+			_tr_bank_lbl.text = GameManager.format_rupiah(bank_val)
+	if force_all or prof_changed or dirty_val != _tr_last_dirty:
+		_tr_last_dirty = dirty_val
+		if _tr_dirty_lbl != null:
+			_tr_dirty_lbl.text = GameManager.format_rupiah(dirty_val)
+	if force_all or prof_changed or job_val != _tr_last_job:
+		_tr_last_job = job_val
+		if _tr_job_lbl != null:
+			_tr_job_lbl.text = job_val
+	if force_all or prof_changed or fam_val != _tr_last_family:
+		_tr_last_family = fam_val
+		if _tr_family_lbl != null:
+			_tr_family_lbl.text = fam_val
 
 # ==============================================================================
 # HUB MENU MAPS (BUKA PETA / ROLEPLAY / PENGATURAN / LOGOUT)

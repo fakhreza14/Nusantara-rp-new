@@ -253,6 +253,8 @@ var _fainted_last_cd_sec: int = -1
 
 var _spawn_fade_rect: ColorRect = null
 var _spawn_fade_tween: Tween = null
+var _fps_badge_panel: PanelContainer = null
+var _hud_shop_hidden: bool = false
 
 const CHAT_REST_TOP := 258.0
 const CHAT_HIDDEN_TOP := -260.0
@@ -302,6 +304,8 @@ func _ready() -> void:
 	_trigger_screen_spawn_fade(0.75, 1.15)
 	GameManager.android_back_pressed.connect(_on_android_back)
 	GameManager.profile_updated.connect(_on_profile_updated)
+	if SettingsManager.has_signal("graphics_applied"):
+		SettingsManager.graphics_applied.connect(_on_graphics_settings_changed)
 	call_deferred("_init_hud_layout_system")
 
 func _exit_tree() -> void:
@@ -321,6 +325,8 @@ func _exit_tree() -> void:
 		NetworkManager.ping_updated.disconnect(_on_network_ping_updated)
 	if SettingsManager.has_signal("hud_layout_changed") and SettingsManager.hud_layout_changed.is_connected(_apply_all_hud_layouts):
 		SettingsManager.hud_layout_changed.disconnect(_apply_all_hud_layouts)
+	if SettingsManager.has_signal("graphics_applied") and SettingsManager.graphics_applied.is_connected(_on_graphics_settings_changed):
+		SettingsManager.graphics_applied.disconnect(_on_graphics_settings_changed)
 	if RoleplayManager.economy_updated.is_connected(_refresh_profile_bar):
 		RoleplayManager.economy_updated.disconnect(_refresh_profile_bar)
 	if RoleplayManager.mission_updated.is_connected(_on_mission_updated):
@@ -1299,12 +1305,7 @@ func _process(delta: float) -> void:
 		return
 	_hud_tick = 0.0
 
-	fps_lbl.visible = SettingsManager.show_fps_counter
-	if SettingsManager.show_fps_counter:
-		var cur_fps := Engine.get_frames_per_second()
-		if cur_fps != _last_fps_shown:
-			_last_fps_shown = cur_fps
-			fps_lbl.text = "%d FPS" % cur_fps
+	_refresh_fps_badge(false)
 	_refresh_ping_label()
 	_last_ping_retry_timer += 0.10
 	if _last_ping_retry_timer >= 6.0:
@@ -1860,6 +1861,7 @@ func _close_overlays() -> void:
 		_sweeper_depot_modal.visible = false
 
 func _set_shop_hud_hidden(hidden: bool) -> void:
+	_hud_shop_hidden = hidden
 	var in_veh := (_active_vehicle != null and is_instance_valid(_active_vehicle))
 	top_bar.visible = false
 	clock_badge.visible = false
@@ -1877,6 +1879,24 @@ func _set_shop_hud_hidden(hidden: bool) -> void:
 	touch_layer.visible = (not hidden) and (not in_veh)
 	if _hud_doc_row != null:
 		_hud_doc_row.visible = (not hidden) and RoleplayManager.has_sim()
+	_refresh_fps_badge(true)
+
+func _on_graphics_settings_changed(_preset_q: int) -> void:
+	_refresh_fps_badge(true)
+
+func _refresh_fps_badge(force_update: bool) -> void:
+	var show_fps := SettingsManager.show_fps_counter and not _hud_shop_hidden
+	if _fps_badge_panel != null:
+		_fps_badge_panel.visible = show_fps
+	if fps_lbl != null:
+		fps_lbl.visible = show_fps
+		if show_fps:
+			var cur_fps := Engine.get_frames_per_second()
+			if force_update or cur_fps != _last_fps_shown:
+				_last_fps_shown = cur_fps
+				fps_lbl.text = "%d FPS" % cur_fps
+				var fps_col := Color(0.18, 0.94, 0.56) if cur_fps >= 50 else (Color(0.98, 0.78, 0.22) if cur_fps >= 28 else Color(0.98, 0.34, 0.34))
+				fps_lbl.add_theme_color_override("font_color", fps_col)
 
 func _on_android_back() -> void:
 	if _fainted_ui_active:
@@ -4425,6 +4445,43 @@ func _setup_modern_top_hud() -> void:
 		btn_inventory.custom_minimum_size = Vector2(54, 54)
 		btn_inventory.visible = true
 		btn_inventory.tooltip_text = "Inventory"
+
+	# 1b. Lepaskan indikator FPS dari TopBar (yang disembunyikan) ke badge floating mandiri
+	if fps_lbl != null and _fps_badge_panel == null:
+		_fps_badge_panel = PanelContainer.new()
+		_fps_badge_panel.name = "FpsBadgeFloating"
+		_fps_badge_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var fps_sb := StyleBoxFlat.new()
+		fps_sb.bg_color = Color(0.05, 0.08, 0.12, 0.76)
+		fps_sb.border_color = Color(1.0, 1.0, 1.0, 0.22)
+		fps_sb.set_border_width_all(1)
+		fps_sb.set_corner_radius_all(8)
+		fps_sb.content_margin_left = 10
+		fps_sb.content_margin_right = 10
+		fps_sb.content_margin_top = 4
+		fps_sb.content_margin_bottom = 4
+		_fps_badge_panel.add_theme_stylebox_override("panel", fps_sb)
+		_fps_badge_panel.anchor_left = 0.0
+		_fps_badge_panel.anchor_top = 0.0
+		_fps_badge_panel.anchor_right = 0.0
+		_fps_badge_panel.anchor_bottom = 0.0
+		_fps_badge_panel.offset_left = 158.0
+		_fps_badge_panel.offset_top = 256.0
+		_fps_badge_panel.offset_right = 258.0
+		_fps_badge_panel.offset_bottom = 294.0
+		add_child(_fps_badge_panel)
+		if under_idx >= 0:
+			move_child(_fps_badge_panel, clampi(dim_overlay.get_index(), 0, get_child_count() - 1))
+		if fps_lbl.get_parent() != null:
+			fps_lbl.get_parent().remove_child(fps_lbl)
+		fps_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		fps_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		fps_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		fps_lbl.add_theme_font_size_override("font_size", 17)
+		fps_lbl.add_theme_color_override("font_outline_color", Color(0.0, 0.0, 0.0, 0.9))
+		fps_lbl.add_theme_constant_override("outline_size", 2)
+		_fps_badge_panel.add_child(fps_lbl)
+		_refresh_fps_badge(true)
 
 	# 2. Kompas GPS horizontal di tengah atas (diperbesar agar jelas & mudah dibaca)
 	if _compass_bar == null:

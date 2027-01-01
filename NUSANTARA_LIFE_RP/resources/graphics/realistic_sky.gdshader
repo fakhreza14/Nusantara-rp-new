@@ -17,6 +17,7 @@ uniform float cloud_coverage : hint_range(0.0, 1.0) = 0.48;
 uniform float overcast_blend : hint_range(0.0, 1.0) = 0.0;
 uniform float storm_darkness : hint_range(0.0, 1.0) = 0.0;
 uniform float lightning_flash : hint_range(0.0, 2.0) = 0.0;
+uniform int sky_quality = 1;
 
 float hash21(vec2 p) {
 	p = fract(p * vec2(123.34, 456.21));
@@ -35,10 +36,13 @@ float noise2(vec2 p) {
 	return mix(mix(a, b, u.x), mix(c, d, u.x), u.y);
 }
 
-float fbm(vec2 p) {
+float fbm_q(vec2 p, int octaves) {
 	float v = 0.0;
 	float amp = 0.5;
 	for (int i = 0; i < 4; i++) {
+		if (i >= octaves) {
+			break;
+		}
 		v += amp * noise2(p);
 		p *= 2.04;
 		amp *= 0.5;
@@ -99,15 +103,16 @@ void sky() {
 
 	// Awan Kumulus Tropis Berlapis + Rim Pencahayaan & Kilat Petir
 	if (up > 0.02) {
+		int cloud_oct = (sky_quality <= 0) ? 2 : ((sky_quality == 1) ? 3 : 4);
 		vec2 cloud_uv = dir.xz / (up + 0.16);
 		float speed_m = mix(1.0, 2.2, storm_darkness);
 		vec2 drift = vec2(TIME * 0.011 * speed_m, TIME * 0.005 * speed_m);
-		float n1 = fbm(cloud_uv * 0.62 + drift);
+		float n1 = fbm_q(cloud_uv * 0.62 + drift, cloud_oct);
 		float cov = clamp(cloud_coverage + overcast_blend * 0.28, 0.0, 0.95);
 		float low_thresh = 1.0 - cov;
-		float n2 = 0.0;
-		if (n1 * 0.72 + 0.28 > low_thresh) {
-			n2 = fbm(cloud_uv * 1.48 - drift * 0.65);
+		float n2 = 0.5;
+		if (sky_quality >= 1 && n1 * 0.72 + 0.28 > low_thresh) {
+			n2 = fbm_q(cloud_uv * 1.48 - drift * 0.65, (sky_quality >= 2) ? 3 : 2);
 		}
 		float density = smoothstep(low_thresh, 0.86, n1 * 0.72 + n2 * 0.28);
 		float fade_horizon = smoothstep(0.02, 0.20, up);
@@ -119,10 +124,10 @@ void sky() {
 		vec3 cloud_shadow = mix(vec3(0.52, 0.60, 0.68), vec3(0.05, 0.07, 0.13), night_blend);
 		cloud_shadow = mix(cloud_shadow, vec3(0.14, 0.16, 0.21), storm_darkness * 0.85);
 
-		float shade = smoothstep(0.32, 0.84, n2);
+		float shade = smoothstep(0.32, 0.84, (sky_quality >= 1) ? n2 : n1);
 		vec3 cloud_col = mix(cloud_shadow, cloud_lit, shade);
 
-		if (LIGHT0_ENABLED) {
+		if (LIGHT0_ENABLED && sky_quality >= 1) {
 			float sun_rim = pow(max(dot(dir, normalize(LIGHT0_DIRECTION)), 0.0), 8.0) * (1.0 - smoothstep(0.30, 0.82, density));
 			vec3 rim_tint = mix(vec3(1.0, 0.95, 0.86), vec3(1.0, 0.62, 0.30), golden_blend);
 			cloud_col += rim_tint * sun_rim * 0.45 * (1.0 - night_blend) * (1.0 - overcast_blend * 0.75);

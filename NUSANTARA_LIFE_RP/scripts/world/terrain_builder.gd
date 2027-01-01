@@ -18,17 +18,17 @@ static func add_mountain_range(
 	n_ridge.seed = seed_val
 	n_ridge.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
 	n_ridge.fractal_type = FastNoiseLite.FRACTAL_RIDGED
-	n_ridge.fractal_octaves = 5
+	n_ridge.fractal_octaves = 4
 	n_ridge.frequency = 0.0082
 
 	var n_detail := FastNoiseLite.new()
 	n_detail.seed = seed_val + 91
 	n_detail.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
-	n_detail.fractal_octaves = 3
+	n_detail.fractal_octaves = 2
 	n_detail.frequency = 0.030
 
-	var seg_x: int = 48
-	var seg_z: int = 34
+	var seg_x: int = 30
+	var seg_z: int = 22
 	var stride: int = seg_x + 1
 	var verts: Array[Vector3] = []
 	var uvs: Array[Vector2] = []
@@ -126,6 +126,7 @@ static func add_mountain_range(
 	var mi := MeshInstance3D.new()
 	mi.mesh = mesh
 	mi.material_override = mats.get_rock_mountain()
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	mi.visibility_range_end = lod_end
 	body.add_child(mi)
 
@@ -152,8 +153,8 @@ static func add_rolling_hill(
 	n.fractal_octaves = 3
 	n.frequency = 0.022
 
-	var seg_x: int = 22
-	var seg_z: int = 18
+	var seg_x: int = 14
+	var seg_z: int = 12
 	var stride: int = seg_x + 1
 	var verts: Array[Vector3] = []
 	var uvs: Array[Vector2] = []
@@ -205,6 +206,7 @@ static func add_rolling_hill(
 	var mi := MeshInstance3D.new()
 	mi.mesh = mesh
 	mi.material_override = mats.get_rock_mountain()
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	mi.visibility_range_end = 1100.0
 	body.add_child(mi)
 
@@ -225,8 +227,8 @@ static func make_boulder_mesh(seed_val: int = 441, base_radius: float = 1.0) -> 
 	var sph := SphereMesh.new()
 	sph.radius = base_radius
 	sph.height = base_radius * 1.45
-	sph.radial_segments = 10
-	sph.rings = 6
+	sph.radial_segments = 8
+	sph.rings = 5
 
 	var mdt := MeshDataTool.new()
 	var am := ArrayMesh.new()

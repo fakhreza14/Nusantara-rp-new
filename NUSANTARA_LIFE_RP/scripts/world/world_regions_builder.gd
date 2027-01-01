@@ -632,7 +632,7 @@ static func _build_desa_rimba(world: Node3D, streamer: NusantaraWorldStreamer, m
 
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 31007
-	for _i in range(560):
+	for _i in range(380):
 		var tx: float = rng.randf_range(-4450.0, -1660.0)
 		var tz: float = rng.randf_range(-1280.0, 1280.0)
 		if absf(tz + 20.0) < 20.0 or absf(tx - cx) < 20.0:
@@ -643,17 +643,17 @@ static func _build_desa_rimba(world: Node3D, streamer: NusantaraWorldStreamer, m
 			continue
 		var sc: float = rng.randf_range(0.95, 2.15)
 		var tb := Basis(Vector3.UP, rng.randf_range(0.0, TAU)).scaled(Vector3(sc, sc * rng.randf_range(0.9, 1.35), sc))
-		batch.add_instance("RainforestTrunks", trunk_m, bark_mat, Transform3D(tb, Vector3(tx, 3.2 * sc, tz)), 1100.0, false)
-		batch.add_instance("RainforestCanopies", canopy_m, leaf_mat, Transform3D(tb, Vector3(tx, 7.6 * sc, tz)), 1450.0, false)
+		batch.add_instance("RainforestTrunks", trunk_m, bark_mat, Transform3D(tb, Vector3(tx, 3.2 * sc, tz)), 750.0, false)
+		batch.add_instance("RainforestCanopies", canopy_m, leaf_mat, Transform3D(tb, Vector3(tx, 7.6 * sc, tz)), 980.0, false)
 
-	for _b in range(90):
+	for _b in range(60):
 		var bx: float = rng.randf_range(-4100.0, -1720.0)
 		var bz: float = rng.randf_range(-1150.0, 1150.0)
 		if absf(bz + 20.0) < 22.0 or absf(bx - cx) < 120.0:
 			continue
 		var bsc: float = rng.randf_range(0.9, 2.8)
 		var bb := Basis(Vector3.UP, rng.randf_range(0.0, TAU)).scaled(Vector3(bsc * 1.2, bsc * 0.75, bsc))
-		batch.add_instance("ForestRocks", boulder_m, rock_mat, Transform3D(bb, Vector3(bx, -0.2, bz)), 850.0, false)
+		batch.add_instance("ForestRocks", boulder_m, rock_mat, Transform3D(bb, Vector3(bx, -0.2, bz)), 560.0, false)
 
 	batch.flush(rf, "BatchedForestNature")
 	streamer.register_chunk("REGION_FOREST", rf, Vector3(cx, 0.0, 0.0), 900.0, 1100.0)
@@ -739,13 +739,13 @@ static func _build_kota_oasis(world: Node3D, streamer: NusantaraWorldStreamer, m
 
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 65123
-	for _d in range(52):
+	for _d in range(38):
 		var dx: float = rng.randf_range(1740.0, 4600.0)
 		var dz: float = rng.randf_range(-1240.0, 1240.0)
 		if absf(dz + 20.0) < 55.0 or absf(dx - cx) < 165.0 or Vector2(dx - 2945.0, dz + 255.0).length() < 110.0:
 			continue
 		var dsc: float = rng.randf_range(1.1, 2.8)
-		batch.add_instance("DesertDunes", dune_m, sand_mat, Transform3D(Basis.IDENTITY.scaled(Vector3(dsc * 1.4, rng.randf_range(0.65, 1.3), dsc)), Vector3(dx, -2.2, dz)), 2200.0, false)
+		batch.add_instance("DesertDunes", dune_m, sand_mat, Transform3D(Basis.IDENTITY.scaled(Vector3(dsc * 1.4, rng.randf_range(0.65, 1.3), dsc)), Vector3(dx, -2.2, dz)), 1800.0, false)
 
 	for _m in range(18):
 		var mx: float = rng.randf_range(1900.0, 4550.0)
@@ -753,9 +753,9 @@ static func _build_kota_oasis(world: Node3D, streamer: NusantaraWorldStreamer, m
 		if absf(mz + 20.0) < 75.0 or absf(mx - cx) < 220.0 or Vector2(mx - 2945.0, mz + 255.0).length() < 140.0:
 			continue
 		var msc: float = rng.randf_range(0.9, 2.2)
-		batch.add_instance("RedMesas", mesa_m, mesa_mat, Transform3D(Basis(Vector3.UP, rng.randf_range(0.0, TAU)).scaled(Vector3(msc * 1.3, msc * rng.randf_range(0.9, 1.6), msc)), Vector3(mx, 22.0 * msc, mz)), 3000.0, false)
+		batch.add_instance("RedMesas", mesa_m, mesa_mat, Transform3D(Basis(Vector3.UP, rng.randf_range(0.0, TAU)).scaled(Vector3(msc * 1.3, msc * rng.randf_range(0.9, 1.6), msc)), Vector3(mx, 22.0 * msc, mz)), 2400.0, false)
 
-	for _c in range(210):
+	for _c in range(140):
 		var kx: float = rng.randf_range(1690.0, 4500.0)
 		var kz: float = rng.randf_range(-1240.0, 1240.0)
 		if absf(kz + 20.0) < 20.0 or absf(kx - cx) < 120.0 or Vector2(kx - 2945.0, kz + 255.0).length() < 80.0:
@@ -763,11 +763,11 @@ static func _build_kota_oasis(world: Node3D, streamer: NusantaraWorldStreamer, m
 		var ksc: float = rng.randf_range(0.8, 1.55)
 		var rot_y: float = rng.randf_range(0.0, TAU)
 		var base_b := Basis(Vector3.UP, rot_y).scaled(Vector3(ksc, ksc, ksc))
-		batch.add_instance("CactusTrunk", cac_trunk, cactus_mat, Transform3D(base_b, Vector3(kx, 2.3 * ksc, kz)), 680.0, false)
+		batch.add_instance("CactusTrunk", cac_trunk, cactus_mat, Transform3D(base_b, Vector3(kx, 2.3 * ksc, kz)), 520.0, false)
 		var arm_l := Basis(Vector3.UP, rot_y) * Basis(Vector3.FORWARD, 0.35)
-		batch.add_instance("CactusArmL", cac_arm, cactus_mat, Transform3D(arm_l.scaled(Vector3(ksc, ksc, ksc)), Vector3(kx, 2.5 * ksc, kz) + Basis(Vector3.UP, rot_y) * Vector3(-0.78 * ksc, 0.0, 0.0)), 520.0, false)
+		batch.add_instance("CactusArmL", cac_arm, cactus_mat, Transform3D(arm_l.scaled(Vector3(ksc, ksc, ksc)), Vector3(kx, 2.5 * ksc, kz) + Basis(Vector3.UP, rot_y) * Vector3(-0.78 * ksc, 0.0, 0.0)), 380.0, false)
 		var arm_r := Basis(Vector3.UP, rot_y) * Basis(Vector3.FORWARD, -0.35)
-		batch.add_instance("CactusArmR", cac_arm, cactus_mat, Transform3D(arm_r.scaled(Vector3(ksc, ksc, ksc)), Vector3(kx, 2.9 * ksc, kz) + Basis(Vector3.UP, rot_y) * Vector3(0.78 * ksc, 0.0, 0.0)), 520.0, false)
+		batch.add_instance("CactusArmR", cac_arm, cactus_mat, Transform3D(arm_r.scaled(Vector3(ksc, ksc, ksc)), Vector3(kx, 2.9 * ksc, kz) + Basis(Vector3.UP, rot_y) * Vector3(0.78 * ksc, 0.0, 0.0)), 380.0, false)
 
 	batch.flush(ds, "BatchedDesertProps")
 	streamer.register_chunk("REGION_DESERT", ds, Vector3(cx, 0.0, 0.0), 900.0, 1100.0)
@@ -869,7 +869,7 @@ static func _build_pegunungan_nusantara(world: Node3D, streamer: NusantaraWorldS
 	var pine_mat := mats.get_pine_foliage()
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 81045
-	for _p in range(360):
+	for _p in range(240):
 		var tx: float = rng.randf_range(-1900.0, 1900.0)
 		var tz: float = rng.randf_range(-3400.0, -1430.0)
 		if absf(tx) < 24.0 or absf(tz + 1400.0) < 20.0 or absf(tz + 4200.0) < 20.0:
@@ -880,8 +880,8 @@ static func _build_pegunungan_nusantara(world: Node3D, streamer: NusantaraWorldS
 			continue
 		var sc: float = rng.randf_range(0.85, 1.85)
 		var tb := Basis(Vector3.UP, rng.randf_range(0.0, TAU)).scaled(Vector3(sc, sc, sc))
-		batch.add_instance("PineTrunks", trunk_m, bark_mat, Transform3D(tb, Vector3(tx, 2.75 * sc, tz)), 1100.0, false)
-		batch.add_instance("PineNeedles", cone_m, pine_mat, Transform3D(tb, Vector3(tx, 8.6 * sc, tz)), 1500.0, false)
+		batch.add_instance("PineTrunks", trunk_m, bark_mat, Transform3D(tb, Vector3(tx, 2.75 * sc, tz)), 750.0, false)
+		batch.add_instance("PineNeedles", cone_m, pine_mat, Transform3D(tb, Vector3(tx, 8.6 * sc, tz)), 1050.0, false)
 	batch.flush(mt, "BatchedAlpinePines")
 
 	streamer.register_chunk("REGION_MOUNTAIN", mt, Vector3(0.0, 0.0, -1560.0), 1150.0, 1380.0)

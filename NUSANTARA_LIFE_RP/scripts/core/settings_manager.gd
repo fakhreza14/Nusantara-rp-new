@@ -111,7 +111,8 @@ func load_settings() -> void:
 	var preset := GraphicsPresets.get_preset_data(quality_preset)
 	render_scale = float(cfg.get_value("graphics", "render_scale", preset["render_scale"]))
 	dynamic_resolution = bool(cfg.get_value("graphics", "dynamic_resolution", true))
-	target_fps = int(cfg.get_value("graphics", "target_fps", preset["target_fps"]))
+	var raw_fps := int(cfg.get_value("graphics", "target_fps", preset["target_fps"]))
+	target_fps = 30 if raw_fps <= 30 else 60
 	show_fps_counter = bool(cfg.get_value("graphics", "show_fps_counter", true))
 	hud_control_layout.clear()
 	if cfg.has_section("hud_layout"):

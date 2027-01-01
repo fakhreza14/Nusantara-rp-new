@@ -69,7 +69,7 @@ func _make_asphalt_textures() -> Dictionary:
 	var n_puddle := FastNoiseLite.new()
 	n_puddle.seed = 9031
 	n_puddle.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
-	n_puddle.fractal_octaves = 3
+	n_puddle.fractal_octaves = 2 if OS.get_name() == "Android" else 3
 	n_puddle.frequency = 0.024
 
 	for y in range(sz):
@@ -131,7 +131,8 @@ func _make_facade_textures(wall_col: Color, glass_col: Color, cols: int, rows: i
 	rng.seed = int(wall_col.to_rgba32()) ^ (cols * 131 + rows * 47)
 
 	# Tekstur butiran beton halus di seluruh dinding luar
-	for i in range(2400):
+	var grain_count := 1000 if OS.get_name() == "Android" else 2400
+	for i in range(grain_count):
 		var px := rng.randi_range(0, w - 1)
 		var py := rng.randi_range(0, h - 1)
 		var d := rng.randf_range(-0.04, 0.04)
@@ -192,31 +193,36 @@ func _make_facade_textures(wall_col: Color, glass_col: Color, cols: int, rows: i
 	}
 
 func _make_paving_texture(base_a: Color, base_b: Color) -> ImageTexture:
-	var w := 256
+	var is_android := OS.get_name() == "Android"
+	var w := 128 if is_android else 256
 	var img := Image.create(w, w, false, Image.FORMAT_RGBA8)
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 8812
 	img.fill(base_a)
-	for i in range(3600):
+	var dots := 1200 if is_android else 3600
+	for i in range(dots):
 		var px := rng.randi_range(0, w - 1)
 		var py := rng.randi_range(0, w - 1)
 		var d := rng.randf_range(-0.06, 0.06)
 		img.set_pixel(px, py, base_a.lightened(d) if d > 0.0 else base_a.darkened(-d))
-	for y in range(0, w, 32):
+	var step := 16 if is_android else 32
+	for y in range(0, w, step):
 		img.fill_rect(Rect2i(0, y, w, 2), base_b)
-	for x in range(0, w, 32):
+	for x in range(0, w, step):
 		img.fill_rect(Rect2i(x, 0, 2, w), base_b)
 	return ImageTexture.create_from_image(img)
 
 func _make_foliage_cluster_texture(col_dark: Color, col_light: Color) -> ImageTexture:
-	var sz := 192
+	var is_android := OS.get_name() == "Android"
+	var sz := 128 if is_android else 192
 	var img := Image.create(sz, sz, false, Image.FORMAT_RGBA8)
 	img.fill(Color(0, 0, 0, 0))
 	var rng := RandomNumberGenerator.new()
 	rng.seed = int(col_dark.to_rgba32()) ^ 9123
 
 	# Gambar puluhan helai daun bervariasi dengan alpha bersih untuk daun tropis realistis
-	for i in range(135):
+	var leaf_count := 85 if is_android else 135
+	for i in range(leaf_count):
 		var cx := rng.randf_range(0.18, 0.82) * sz
 		var cy := rng.randf_range(0.18, 0.82) * sz
 		var dist_center := Vector2(cx - sz * 0.5, cy - sz * 0.5).length() / (sz * 0.45)
@@ -246,7 +252,7 @@ func _make_foliage_cluster_texture(col_dark: Color, col_light: Color) -> ImageTe
 	return ImageTexture.create_from_image(img)
 
 func _make_grass_tuft_texture() -> ImageTexture:
-	var sz := 128
+	var sz := 96 if OS.get_name() == "Android" else 128
 	var img := Image.create(sz, sz, false, Image.FORMAT_RGBA8)
 	img.fill(Color(0, 0, 0, 0))
 	var rng := RandomNumberGenerator.new()
@@ -727,9 +733,33 @@ func set_rain_wetness(wet: bool, puddle_strength: float = 1.0) -> void:
 		m.roughness = lerpf(0.75, 0.22, puddle_strength) if wet else 0.92
 		m.metallic = lerpf(0.0, 0.34, puddle_strength) if wet else 0.0
 
+func get_emissive_beacon() -> StandardMaterial3D:
+	return _get_or_create("aviation_beacon_red", func() -> StandardMaterial3D:
+		var m := StandardMaterial3D.new()
+		m.albedo_color = Color(0.95, 0.14, 0.12)
+		m.emission_enabled = true
+		m.emission = Color(1.0, 0.18, 0.12)
+		m.emission_energy_multiplier = 2.8
+		return m
+	)
+
+func get_window_glass(tint: Color) -> StandardMaterial3D:
+	var key := "civic_glass_" + tint.to_html(false)
+	return _get_or_create(key, func() -> StandardMaterial3D:
+		var g := StandardMaterial3D.new()
+		g.albedo_color = Color(tint.r, tint.g, tint.b, 0.28)
+		g.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		g.roughness = 0.08
+		g.metallic = 0.18
+		g.cull_mode = BaseMaterial3D.CULL_DISABLED
+		return g
+	)
+
 func set_night_windows(intensity: float) -> void:
+	var enable_emis := intensity > 0.015
 	for m in _window_emissive_mats:
-		m.emission_energy_multiplier = intensity * 0.92
+		m.emission_enabled = enable_emis
+		m.emission_energy_multiplier = intensity * 0.92 if enable_emis else 0.0
 	for b in _night_bulb_mats:
 		b.emission_energy_multiplier = 0.14 + intensity * 2.65
 
@@ -751,13 +781,18 @@ func set_storm_wind(wind_mult: float) -> void:
 
 func apply_quality_tier(quality: int) -> void:
 	var allow_normals := (quality >= GraphicsPresets.Quality.MEDIUM)
-	var filt := BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC if quality >= GraphicsPresets.Quality.MEDIUM else BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	var filt := BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC if quality >= GraphicsPresets.Quality.HIGH else BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	for m: StandardMaterial3D in _cache.values():
 		if m == null:
 			continue
 		if m.normal_texture != null:
 			m.normal_enabled = allow_normals
 		m.texture_filter = filt
+	var fol_q := 0 if quality <= GraphicsPresets.Quality.LOW else (1 if quality == GraphicsPresets.Quality.MEDIUM else 2)
+	for sm_v: Variant in _mat_cache.values():
+		var sm := sm_v as ShaderMaterial
+		if sm != null:
+			sm.set_shader_parameter("foliage_quality", fol_q)
 
 func _get_or_create(key: String, factory: Callable) -> StandardMaterial3D:
 	if _cache.has(key):

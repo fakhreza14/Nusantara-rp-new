@@ -80,6 +80,27 @@ static func add_box_occluder(parent: Node3D, occ_name: String, pos: Vector3, box
 	parent.add_child(occ)
 	return occ
 
+static var _box_mesh_cache: Dictionary = {}
+static var _box_shape_cache: Dictionary = {}
+
+static func _get_cached_box_mesh(box_size: Vector3) -> BoxMesh:
+	var key := "%.3f_%.3f_%.3f" % [box_size.x, box_size.y, box_size.z]
+	if _box_mesh_cache.has(key):
+		return _box_mesh_cache[key] as BoxMesh
+	var m := BoxMesh.new()
+	m.size = box_size
+	_box_mesh_cache[key] = m
+	return m
+
+static func _get_cached_box_shape(box_size: Vector3) -> BoxShape3D:
+	var key := "%.3f_%.3f_%.3f" % [box_size.x, box_size.y, box_size.z]
+	if _box_shape_cache.has(key):
+		return _box_shape_cache[key] as BoxShape3D
+	var s := BoxShape3D.new()
+	s.size = box_size
+	_box_shape_cache[key] = s
+	return s
+
 static func add_solid_box(
 	parent: Node3D,
 	box_name: String,
@@ -98,15 +119,11 @@ static func add_solid_box(
 	body.rotation_degrees = rot_deg
 
 	var col := CollisionShape3D.new()
-	var shape := BoxShape3D.new()
-	shape.size = box_size
-	col.shape = shape
+	col.shape = _get_cached_box_shape(box_size)
 	body.add_child(col)
 
 	var mi := MeshInstance3D.new()
-	var mesh := BoxMesh.new()
-	mesh.size = box_size
-	mi.mesh = mesh
+	mi.mesh = _get_cached_box_mesh(box_size)
 	mi.material_override = mat
 	if not cast_shadows:
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -130,9 +147,7 @@ static func add_mesh_only_box(
 ) -> MeshInstance3D:
 	var mi := MeshInstance3D.new()
 	mi.name = box_name
-	var mesh := BoxMesh.new()
-	mesh.size = box_size
-	mi.mesh = mesh
+	mi.mesh = _get_cached_box_mesh(box_size)
 	mi.material_override = mat
 	mi.position = pos
 	mi.rotation_degrees = rot_deg
@@ -203,11 +218,15 @@ static func add_skyscraper(
 	add_mesh_only_box(root, "MechPenthouse", Vector3(tw * 0.20, height + 5.65, -td * 0.18), Vector3(tw * 0.22, 1.6, td * 0.22), frame_mat, 240.0, Vector3.ZERO, false)
 	add_mesh_only_box(root, "Spire", Vector3(0, height + 9.2, 0), Vector3(0.44, 9.2, 0.44), trim_mat, 260.0, Vector3.ZERO, false)
 
-	var beacon_mat := StandardMaterial3D.new()
-	beacon_mat.albedo_color = Color(0.95, 0.14, 0.12)
-	beacon_mat.emission_enabled = true
-	beacon_mat.emission = Color(1.0, 0.18, 0.12)
-	beacon_mat.emission_energy_multiplier = 2.8
+	var beacon_mat: StandardMaterial3D
+	if mats != null and mats.has_method("get_emissive_beacon"):
+		beacon_mat = mats.get_emissive_beacon()
+	else:
+		beacon_mat = StandardMaterial3D.new()
+		beacon_mat.albedo_color = Color(0.95, 0.14, 0.12)
+		beacon_mat.emission_enabled = true
+		beacon_mat.emission = Color(1.0, 0.18, 0.12)
+		beacon_mat.emission_energy_multiplier = 2.8
 	add_mesh_only_box(root, "AviationBeacon", Vector3(0, height + 13.8, 0), Vector3(0.46, 0.42, 0.46), beacon_mat, 300.0, Vector3.ZERO, false)
 
 static func add_urban_building(
@@ -1676,7 +1695,7 @@ static func add_vehicle_dealer(
 	var gold := mats.get_simple(Color(0.96, 0.72, 0.14), 0.28, 0.74)
 	var steel := mats.get_simple(Color(0.32, 0.36, 0.42), 0.35, 0.72)
 
-	add_mesh_only_box(root, "ShowroomApron", Vector3(0.0, -0.02, 3.0), Vector3(24.0, 0.16, 17.0), apron_mat, 240.0, Vector3.ZERO, false)
+	add_mesh_only_box(root, "ShowroomApron", Vector3(0.0, -0.07, 3.0), Vector3(24.0, 0.16, 17.0), apron_mat, 240.0, Vector3.ZERO, false)
 	add_solid_box(root, "BackOffice", Vector3(0.0, 2.25, -4.6), Vector3(20.0, 4.70, 3.6), navy, 260.0, Vector3.ZERO, false)
 	add_mesh_only_box(root, "CanopyRoof", Vector3(0.0, 4.65, 2.0), Vector3(22.0, 0.36, 11.2), conc, 260.0, Vector3.ZERO, false)
 	add_mesh_only_box(root, "GoldFascia", Vector3(0.0, 4.55, 7.62), Vector3(22.2, 0.56, 0.24), gold, 240.0, Vector3.ZERO, false)

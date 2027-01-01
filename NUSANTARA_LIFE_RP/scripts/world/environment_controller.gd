@@ -73,6 +73,8 @@ var _last_sky_cov: float = -1.0
 var _last_lightning_pushed: float = -1.0
 var _last_clock_minute_emitted: int = -1
 var _last_weather_emitted: int = -1
+var _last_pool_pos: Vector3 = Vector3(1e9, 0.0, 1e9)
+var _last_rain_pos: Vector3 = Vector3(1e9, 0.0, 1e9)
 var _last_weather_detail_emitted: String = ""
 
 func set_biome_fog_tint(biome: String) -> void:
@@ -365,9 +367,7 @@ func get_weather_summary_text() -> String:
 	return get_weather_label().to_upper()
 
 func _process(delta: float) -> void:
-	if realtime_clock_enabled and not _manual_time_override:
-		_sync_realtime_clock()
-	else:
+	if not (realtime_clock_enabled and not _manual_time_override):
 		var prev_hour := current_hour
 		current_hour += time_speed_hours_per_sec * delta
 		if current_hour >= 24.0:
@@ -404,7 +404,10 @@ func _process(delta: float) -> void:
 			_sky_shader_mat.set_shader_parameter("lightning_flash", 0.0)
 
 	if _rain_particles != null and _rain_particles.is_inside_tree() and _follow_target != null and _rain_particles.emitting:
-		_rain_particles.global_position = _follow_target.global_position + Vector3(0, 14.0, 0)
+		var rp := _follow_target.global_position
+		if rp.distance_squared_to(_last_rain_pos) > 0.25:
+			_last_rain_pos = rp
+			_rain_particles.global_position = rp + Vector3(0, 14.0, 0)
 
 	_update_street_pool_lights()
 
@@ -416,6 +419,8 @@ func _process(delta: float) -> void:
 	_light_timer += delta
 	if _light_timer >= 0.50:
 		_light_timer = 0.0
+		if realtime_clock_enabled and not _manual_time_override:
+			_sync_realtime_clock()
 		_update_lighting()
 		var cur_min := floori(current_hour * 60.0)
 		if cur_min != _last_clock_minute_emitted or current_weather != _last_weather_emitted or current_weather_detail != _last_weather_detail_emitted:
@@ -638,6 +643,9 @@ func _update_street_pool_lights() -> void:
 	if not is_instance_valid(l0) or not l0.visible:
 		return
 	var p := _follow_target.global_position
+	if p.distance_squared_to(_last_pool_pos) < 0.25:
+		return
+	_last_pool_pos = p
 	if l0.is_inside_tree():
 		l0.global_position = Vector3(p.x - 4.0, p.y + 5.8, p.z - 6.0)
 	if is_instance_valid(l1) and l1.is_inside_tree():
@@ -646,9 +654,10 @@ func _update_street_pool_lights() -> void:
 func _create_rain_particles() -> void:
 	_rain_particles = GPUParticles3D.new()
 	_rain_particles.name = "TropicalRainParticles"
-	_rain_particles.amount = 340
+	_rain_particles.amount = 130
 	_rain_particles.lifetime = 0.75
 	_rain_particles.emitting = false
+	_rain_particles.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
 	_rain_process_mat = ParticleProcessMaterial.new()
 	_rain_process_mat.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX
@@ -665,6 +674,7 @@ func _create_rain_particles() -> void:
 	var drop_mat := StandardMaterial3D.new()
 	drop_mat.albedo_color = Color(0.76, 0.86, 0.96, 0.45)
 	drop_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	drop_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	drop.material = drop_mat
 	_rain_particles.draw_pass_1 = drop
 
@@ -676,13 +686,13 @@ func _sync_rain_density() -> void:
 	if _rain_particles == null:
 		return
 	var q := SettingsManager.quality_preset
-	var base_amt := 80
+	var base_amt := 60
 	if q == GraphicsPresets.Quality.MEDIUM:
-		base_amt = 180
+		base_amt = 130
 	elif q == GraphicsPresets.Quality.HIGH:
-		base_amt = 320
+		base_amt = 240
 	elif q >= GraphicsPresets.Quality.ULTRA:
-		base_amt = 460
+		base_amt = 360
 	if current_weather == WeatherType.STORM:
 		base_amt = int(float(base_amt) * 1.25)
 	_rain_particles.amount = base_amt
@@ -697,6 +707,9 @@ func _apply_settings_quality() -> void:
 		return
 	var q := SettingsManager.quality_preset
 	var preset := GraphicsPresets.get_preset_data(q)
+	if _sky_shader_mat != null:
+		var sky_q := 0 if q <= GraphicsPresets.Quality.LOW else (1 if q == GraphicsPresets.Quality.MEDIUM else 2)
+		_sky_shader_mat.set_shader_parameter("sky_quality", sky_q)
 	_env.glow_enabled = bool(preset["glow_enabled"])
 	_env.glow_intensity = 0.34 if q <= GraphicsPresets.Quality.MEDIUM else 0.42
 	_env.glow_bloom = 0.13 if q <= GraphicsPresets.Quality.MEDIUM else 0.16

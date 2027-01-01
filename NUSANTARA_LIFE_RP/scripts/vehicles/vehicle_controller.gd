@@ -204,7 +204,10 @@ func _refresh_enter_prompt() -> void:
 	if not plate_number.is_empty():
 		vname = "%s [%s]" % [vname, plate_number]
 	if is_locked:
-		_interact_trigger.prompt_label = "[TERKUNCI] " + vname
+		if bool(get_meta("is_dealer_display", false)):
+			_interact_trigger.prompt_label = "Lihat Dealer — " + vname
+		else:
+			_interact_trigger.prompt_label = "[TERKUNCI] " + vname
 	else:
 		_interact_trigger.prompt_label = "Naik " + vname
 
@@ -301,6 +304,7 @@ func _make_particle_node(p_name: String, amt: int, life: float, col: Color, size
 	gp.lifetime = life
 	gp.emitting = false
 	gp.visible = false
+	gp.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
 	var pm := ParticleProcessMaterial.new()
 	pm.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX
@@ -952,7 +956,7 @@ func _physics_process(delta: float) -> void:
 			var anti_roll := float(_spec.get("anti_roll", 2000.0))
 			if anti_roll > 0.0:
 				var roll_vel := angular_velocity.dot(global_transform.basis.z)
-				apply_torque(global_transform.basis.z * (-local_roll * anti_roll - roll_vel * anti_roll * 0.16) * delta * 60.0)
+				apply_torque(global_transform.basis.z * (-local_roll * anti_roll - roll_vel * anti_roll * 0.16))
 			if cur_speed > 8.0:
 				apply_central_force(Vector3.DOWN * cur_speed * 36.0)
 
@@ -962,7 +966,12 @@ func _physics_process(delta: float) -> void:
 			var wh := wb["wheel"] as VehicleWheel3D
 			var piv := wb["pivot"] as Node3D
 			if wh != null and piv != null:
-				piv.position = wh.transform.origin
+				var wp := wh.position
+				var hub_y := wp.y - wh.wheel_rest_length
+				if wh.is_in_contact():
+					var cp_local := to_local(wh.get_contact_point())
+					hub_y = clampf(cp_local.y + wh.wheel_radius, wp.y - wh.wheel_rest_length - wh.suspension_travel, wp.y + wh.suspension_travel * 0.35)
+				piv.position = Vector3(wp.x, hub_y, wp.z)
 				piv.rotation = Vector3(0.0, wh.steering if bool(wb["is_front"]) else 0.0, 0.0)
 
 	if _driver == null:
@@ -1221,4 +1230,4 @@ func _stabilize_motorcycle(delta: float, local_roll: float) -> void:
 	var speed := linear_velocity.length()
 	var desired_lean := -_steer_input * clampf(speed * 0.045, 0.0, 0.42) if _driver != null else 0.0
 	var roll_err := desired_lean - local_roll
-	apply_torque(global_transform.basis.z * (roll_err * 950.0 - angular_velocity.dot(global_transform.basis.z) * 140.0) * delta * 60.0)
+	apply_torque(global_transform.basis.z * (roll_err * 950.0 - angular_velocity.dot(global_transform.basis.z) * 140.0))

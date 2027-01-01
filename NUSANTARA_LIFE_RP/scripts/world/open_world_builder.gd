@@ -110,8 +110,10 @@ func _refresh_reflection_probes_after_boot() -> void:
 	for probe_name: String in ["ReflectionProbe", "ReflectionProbeCoastal"]:
 		var probe: ReflectionProbe = get_node_or_null(probe_name) as ReflectionProbe
 		if probe != null:
-			probe.enable_shadows = (ref_q >= 2 and probe_name == "ReflectionProbe")
-			probe.update_mode = ReflectionProbe.UPDATE_ALWAYS
+			var want_active := (probe_name == "ReflectionProbe") or (ref_q >= 2)
+			probe.visible = want_active
+			probe.enable_shadows = (ref_q >= 3 and probe_name == "ReflectionProbe")
+			probe.update_mode = ReflectionProbe.UPDATE_ALWAYS if want_active else ReflectionProbe.UPDATE_ONCE
 	await get_tree().process_frame
 	await get_tree().process_frame
 	await get_tree().process_frame
@@ -134,9 +136,10 @@ func _apply_nature_quality(preset_q: int) -> void:
 	for probe_name: String in ["ReflectionProbe", "ReflectionProbeCoastal"]:
 		var probe: ReflectionProbe = get_node_or_null(probe_name) as ReflectionProbe
 		if probe != null:
-			probe.visible = (ref_q > 0)
-			probe.intensity = 0.0 if ref_q == 0 else (1.02 if ref_q == 1 else 1.18)
-			probe.enable_shadows = (ref_q >= 2 and probe_name == "ReflectionProbe")
+			var want_vis := (ref_q > 0) and ((probe_name == "ReflectionProbe") or (ref_q >= 2))
+			probe.visible = want_vis
+			probe.intensity = 0.0 if not want_vis else (0.95 if ref_q == 1 else 1.12)
+			probe.enable_shadows = (ref_q >= 3 and probe_name == "ReflectionProbe")
 	var grass_dist: float = SettingsManager.get_grass_distance()
 	for gm: MultiMeshInstance3D in _grass_batches:
 		if is_instance_valid(gm):
@@ -664,8 +667,8 @@ func _build_coastal_district() -> void:
 	water_mesh.name = "OceanSurface"
 	var plane := PlaneMesh.new()
 	plane.size = Vector2(840, 290)
-	plane.subdivide_width = 28
-	plane.subdivide_depth = 18
+	plane.subdivide_width = 20
+	plane.subdivide_depth = 12
 	water_mesh.mesh = plane
 	_ocean_shader_mat = ShaderMaterial.new()
 	_ocean_shader_mat.shader = OCEAN_SHADER
@@ -673,6 +676,7 @@ func _build_coastal_district() -> void:
 	_ocean_shader_mat.set_shader_parameter("water_quality", SettingsManager.get_water_quality())
 	water_mesh.material_override = _ocean_shader_mat
 	water_mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	water_mesh.visibility_range_end = 1150.0
 	water_mesh.position = Vector3(0, WATER_LEVEL, 300)
 	c.add_child(water_mesh)
 
@@ -694,7 +698,7 @@ func _build_coastal_district() -> void:
 
 	# Dermaga Kayu & Ramp Penghubung mulus dari tepi CoastalBoulevard (tanpa memblokir aspal)
 	var pier_wood := materials.get_simple(Color(0.45, 0.30, 0.17), 0.84)
-	NusantaraDistrictHelper.add_solid_box(c, "PierRamp", Vector3(0, 0.18, 154.7), Vector3(6.5, 0.18, 4.0), pier_wood, 220.0, Vector3(-5.8, 0, 0))
+	NusantaraDistrictHelper.add_solid_box(c, "PierRamp", Vector3(0, 0.18, 154.7), Vector3(6.5, 0.18, 4.0), pier_wood, 220.0, Vector3(-5.8, 0, 0), false)
 	NusantaraDistrictHelper.add_solid_box(c, "PierDeck", Vector3(0, 0.35, 182.5), Vector3(6.5, 0.22, 52), pier_wood)
 	for pz: int in [160, 172, 184, 196, 206]:
 		NusantaraDistrictHelper.add_solid_box(c, "PierPilingL_%d" % pz, Vector3(-2.9, -1.2, float(pz)), Vector3(0.35, 3.8, 0.35), pier_wood, 150.0, Vector3.ZERO, false)
@@ -954,6 +958,8 @@ func _build_world_vehicles() -> void:
 		veh.rotation_degrees = Vector3(0, float(s["yaw"]), 0)
 		veh.is_locked = true
 		veh.owner_id = ""
+		if role == "dealer":
+			veh.set_meta("is_dealer_display", true)
 		garage.add_child(veh)
 		veh.set_locked(true)
 		if role == "police":
@@ -1146,5 +1152,9 @@ func _spawn_dealer_sports_deferred(garage: Node3D) -> void:
 	veh.rotation_degrees = Vector3(0.0, 0.0, 0.0)
 	veh.is_locked = true
 	veh.owner_id = ""
+	veh.set_meta("is_dealer_display", true)
 	garage.add_child(veh)
 	veh.set_locked(true)
+	var rt := get_node_or_null("WorldRuntime")
+	if rt != null and rt.has_method("_connect_vehicle_signals"):
+		rt.call("_connect_vehicle_signals", veh)

@@ -2139,7 +2139,7 @@ static func _bind_glb_materials(ext_inst: Node3D, paint_mat: StandardMaterial3D,
 					mi.set_surface_override_material(si, headlight_mat)
 			elif mat_name in glass_tokens:
 				# Ganti material kaca glTF (yang pbr: null agar tidak putih pekat)
-				if "headlight" in parent_low or "light" in parent_low or mat_name == "roughglass":
+				if "headlight" in parent_low or "light" in parent_low or "bumper" in parent_low or "tail" in parent_low or mat_name == "roughglass":
 					mi.set_surface_override_material(si, clear_lens)
 				else:
 					mi.set_surface_override_material(si, tinted_glass)
@@ -2235,7 +2235,7 @@ static func _setup_custom_glb_vehicle(
 			wheel.suspension_max_force = float(spec["susp_max_force"])
 			wheel.damping_compression = float(spec["damping_comp"])
 			wheel.damping_relaxation = float(spec["damping_relax"])
-			wheel.wheel_roll_influence = 0.20
+			wheel.wheel_roll_influence = 0.14 if str(spec.get("id", "")) == "sports" else 0.20
 
 			# Pindahkan mesh roda asli GT-R ke dalam VehicleWheel3D dengan titik poros tepat di tengah ban
 			var spin_holder := Node3D.new()
@@ -2262,7 +2262,7 @@ static func _setup_custom_glb_vehicle(
 						b_parent.remove_child(bn)
 					var brake_pivot := Node3D.new()
 					brake_pivot.name = "BrakePivot_" + slot.to_upper()
-					brake_pivot.position = wheel.position
+					brake_pivot.position = w_center
 					bn.transform = Transform3D(b_rel.basis, b_rel.origin - w_center)
 					brake_pivot.add_child(bn)
 					body.add_child(brake_pivot)
@@ -2270,6 +2270,7 @@ static func _setup_custom_glb_vehicle(
 						"wheel": wheel,
 						"pivot": brake_pivot,
 						"is_front": is_front,
+						"rest_hub_y": w_center.y,
 					})
 	else:
 		wheels = _build_wheels(body, spec)

@@ -680,6 +680,8 @@ func trigger_interact() -> void:
 					_begin_enter_vehicle(veh)
 				elif veh.is_owned_by(acc_id):
 					emit_signal("info_interact_triggered", "KENDARAAN TERKUNCI", "Mobil pribadi Anda sedang terkunci! Buka kunci lewat Smartphone → Kunci Mobil atau Panel Roleplay → Tab Garasi.")
+				elif bool(veh.get_meta("is_dealer_display", false)):
+					emit_signal("info_interact_triggered", "DEALER KENDARAAN NUSANTARA", "Buka katalog Dealer untuk membeli kendaraan ini.|OPEN_RP_PROPERTY")
 				else:
 					emit_signal("info_interact_triggered", "KENDARAAN TERKUNCI", "Kendaraan ini terkunci dan bukan milik Anda. Beli kendaraan pribadi di Dealer Nusantara untuk mengendarai.")
 

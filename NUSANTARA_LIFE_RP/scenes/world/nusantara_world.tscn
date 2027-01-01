@@ -13,7 +13,7 @@ shader = ExtResource("7_sky")
 
 [sub_resource type="Sky" id="Sky_world"]
 sky_material = SubResource("ShaderMaterial_sky")
-process_mode = 2
+process_mode = 1
 radiance_size = 1
 
 [sub_resource type="Environment" id="Environment_nusantara"]
@@ -55,7 +55,7 @@ shadow_bias = 0.02
 shadow_normal_bias = 1.2
 directional_shadow_mode = 1
 directional_shadow_blend_splits = false
-directional_shadow_max_distance = 120.0
+directional_shadow_max_distance = 72.0
 
 [node name="SkyBounceLight" type="DirectionalLight3D" parent="."]
 transform = Transform3D(0.848, 0.35, -0.40, 0, 0.75, -0.66, 0.53, -0.56, -0.64, 0, 35, 0)

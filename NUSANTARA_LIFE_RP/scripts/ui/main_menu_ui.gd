@@ -310,6 +310,8 @@ func _process(delta: float) -> void:
 		if fps != _last_fps_shown:
 			_last_fps_shown = fps
 			fps_label.text = "%d FPS" % fps
+			var fps_col := Color(0.18, 0.94, 0.56) if fps >= 50 else (Color(0.98, 0.78, 0.22) if fps >= 28 else Color(0.98, 0.34, 0.34))
+			fps_label.add_theme_color_override("font_color", fps_col)
 	_refresh_ping_label()
 
 func _refresh_ping_label() -> void:

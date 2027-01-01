@@ -41,25 +41,33 @@ void vertex() {
 	float deep_fade = clamp(v_shore_dist / 16.0, 0.15, 1.0);
 	float t = TIME * wave_speed;
 
-	// 3 lapis gelombang arah silang (Gerstner-inspired swell + chop)
+	// Gelombang arah silang (hemat trig di preset LOW)
 	float p1 = wp.x * 0.075 + wp.z * 0.145 - t * 1.15;
-	float p2 = -wp.x * 0.13 + wp.z * 0.22 - t * 1.48;
-	float p3 = wp.x * 0.26 - wp.z * 0.36 + t * 1.85;
-
 	float h1 = sin(p1) * 0.56;
-	float h2 = sin(p2) * 0.30;
-	float h3 = cos(p3) * 0.14;
-	float surf_roll = sin(wp.z * 0.42 - t * 2.1 + sin(wp.x * 0.08) * 1.5) * (1.0 - smoothstep(0.0, 22.0, v_shore_dist)) * 0.28;
+	float h2 = 0.0;
+	float h3 = 0.0;
+	float dx = cos(p1) * 0.075 * 0.56;
+	float dz = cos(p1) * 0.145 * 0.56;
+	if (water_quality >= 1) {
+		float p2 = -wp.x * 0.13 + wp.z * 0.22 - t * 1.48;
+		float p3 = wp.x * 0.26 - wp.z * 0.36 + t * 1.85;
+		h2 = sin(p2) * 0.30;
+		h3 = cos(p3) * 0.14;
+		dx += -cos(p2) * 0.13 * 0.30 - sin(p3) * 0.26 * 0.14;
+		dz += cos(p2) * 0.22 * 0.30 + sin(p3) * 0.36 * 0.14;
+	}
+	float surf_roll = (water_quality >= 1) ? sin(wp.z * 0.42 - t * 2.1 + sin(wp.x * 0.08) * 1.5) * (1.0 - smoothstep(0.0, 22.0, v_shore_dist)) * 0.28 : 0.0;
 
 	v_wave = (h1 + h2 + h3 + surf_roll) * wave_height * deep_fade;
 	VERTEX.y += v_wave;
 
 	// Sedikit dorongan horizontal agar puncak ombak lebih tajam realistis
-	VERTEX.z += cos(p1) * 0.12 * deep_fade;
+	if (water_quality >= 1) {
+		VERTEX.z += cos(p1) * 0.12 * deep_fade;
+	}
 
-	float dx = (cos(p1) * 0.075 * 0.56 - cos(p2) * 0.13 * 0.30 - sin(p3) * 0.26 * 0.14) * wave_height * deep_fade;
-	float dz = (cos(p1) * 0.145 * 0.56 + cos(p2) * 0.22 * 0.30 + sin(p3) * 0.36 * 0.14) * wave_height * deep_fade;
-	NORMAL = normalize(vec3(-dx, 1.0, -dz));
+	float d_scale = wave_height * deep_fade;
+	NORMAL = normalize(vec3(-dx * d_scale, 1.0, -dz * d_scale));
 }
 
 void fragment() {
@@ -91,7 +99,8 @@ void fragment() {
 		NORMAL = normalize(mix(NORMAL, micro_n, 0.52));
 
 		// Subsurface scattering warna toska saat puncak ombak ditembus cahaya matahari
-		float crest_sss = smoothstep(0.04, 0.22, v_wave) * (0.45 + 0.55 * clamp(dot(normalize(sun_dir), -VIEW), 0.0, 1.0));
+		vec3 sun_n = normalize(sun_dir);
+		float crest_sss = smoothstep(0.04, 0.22, v_wave) * (0.45 + 0.55 * clamp(dot(sun_n, -VIEW), 0.0, 1.0));
 		base_col = mix(base_col, sss_color.rgb, clamp(crest_sss * 0.42, 0.0, 0.55));
 
 		// Pantulan Schlick Fresnel langit tropis
@@ -113,7 +122,7 @@ void fragment() {
 		water_col = mix(water_col, vec3(0.88, 0.92, 0.95), total_foam * 0.82);
 
 		// Kilau specular matahari di atas riak air
-		vec3 half_v = normalize(normalize(sun_dir) + VIEW);
+		vec3 half_v = normalize(sun_n + VIEW);
 		float spec_pow = mix(180.0, 24.0, total_foam);
 		float sun_glint = pow(max(dot(NORMAL, half_v), 0.0), spec_pow);
 		water_col += vec3(1.0, 0.94, 0.80) * sun_glint * (1.0 - total_foam * 0.7) * 0.85;

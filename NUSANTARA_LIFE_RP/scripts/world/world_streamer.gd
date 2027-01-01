@@ -8,7 +8,7 @@ signal district_changed(district_name: String)
 
 const STREAM_IN_RADIUS := 340.0
 const STREAM_OUT_RADIUS := 430.0
-const MIN_CORE_IN_RADIUS := 175.0
+const MIN_CORE_IN_RADIUS := 140.0
 
 var _chunks: Array[Dictionary] = []
 var _player_ref: Node3D = null
@@ -29,7 +29,7 @@ func _exit_tree() -> void:
 func _compute_stream_scale(preset_q: int) -> float:
 	match preset_q:
 		GraphicsPresets.Quality.LOW:
-			return 0.52
+			return 0.45
 		GraphicsPresets.Quality.MEDIUM:
 			return 0.72
 		GraphicsPresets.Quality.HIGH:
@@ -72,7 +72,7 @@ func get_current_district() -> String:
 
 func _process(delta: float) -> void:
 	_check_timer += delta
-	if _check_timer >= 0.25:
+	if _check_timer >= 0.35:
 		_check_timer = 0.0
 		_update_streaming()
 

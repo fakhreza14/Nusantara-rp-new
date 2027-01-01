@@ -591,8 +591,12 @@ func _build_assets_tab() -> void:
 					"BUKA KUNCI" if is_locked else "KUNCI MOBIL",
 					is_locked,
 					func() -> void:
-						RoleplayManager.toggle_owned_vehicle_lock(v_type)
-						_set_feedback("%s sekarang %s." % [str(v["name"]), "TERBUKA" if is_locked else "TERKUNCI"], true)
+						var lres := RoleplayManager.toggle_owned_vehicle_lock(v_type)
+						if bool(lres.get("ok", false)):
+							var now_locked := bool(lres.get("locked", not is_locked))
+							_set_feedback("%s sekarang %s." % [str(v["name"]), "TERKUNCI" if now_locked else "TERBUKA"], true)
+						else:
+							_set_feedback(str(lres.get("error", "Gagal mengubah kunci kendaraan.")), false)
 						_rebuild_content(),
 					"PANGGIL",
 					true,

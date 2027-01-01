@@ -30,6 +30,7 @@ var _job_sweeper_ref: NusantaraVehicle = null
 var _completing_job_vehicle: bool = false
 var _checkpoint_timer: float = 0.0
 var _checkpoint_restored: bool = false
+var _last_saved_pos: Vector3 = Vector3(1e9, 0.0, 1e9)
 
 func _ready() -> void:
 	if not player_path.is_empty():
@@ -179,7 +180,7 @@ func _restore_player_checkpoint() -> void:
 			_player.teleport_to(taman_spawn, 0.0)
 	_checkpoint_restored = true
 
-func _save_current_checkpoint(from_update: bool = false) -> void:
+func _save_current_checkpoint(from_update: bool = false, force: bool = true) -> void:
 	# Jangan pernah menimpa checkpoint valid sebelum pemain selesai dipulihkan atau saat sesi belum termuat.
 	if not _checkpoint_restored:
 		return
@@ -189,6 +190,9 @@ func _save_current_checkpoint(from_update: bool = false) -> void:
 		return
 	var in_veh := (_active_veh_ref != null and is_instance_valid(_active_veh_ref))
 	var save_pos: Vector3 = _active_veh_ref.global_position if in_veh else _player.global_position
+	if not force and not from_update and save_pos.distance_squared_to(_last_saved_pos) < 4.0:
+		return
+	_last_saved_pos = save_pos
 	var save_yaw: float = _active_veh_ref.global_rotation.y if in_veh else (_player.visual_root.rotation.y if _player.visual_root != null else _player.rotation.y)
 	if GameManager.has_method("save_checkpoint"):
 		GameManager.call("save_checkpoint", save_pos, save_yaw, from_update)
@@ -451,18 +455,34 @@ func _find_clear_vehicle_spawn(origin: Vector3) -> Vector3:
 	return origin + Vector3(0.0, 0.55, 3.8)
 
 func _on_spawn_owned_vehicle(v_type: int) -> void:
+	var acc_id: String = GameManager.current_profile.account_id if GameManager.current_profile != null else ""
 	var in_veh := (_active_veh_ref != null and is_instance_valid(_active_veh_ref))
+	if in_veh and int(_active_veh_ref.vehicle_type) == v_type and _active_veh_ref.is_owned_by(acc_id):
+		return
 	var origin := _active_veh_ref.global_position if in_veh else (_player.global_position if _player != null else Vector3.ZERO)
 	if _spawned_personal_vehicle != null and is_instance_valid(_spawned_personal_vehicle):
 		if _spawned_personal_vehicle.get_driver() == null:
 			_spawned_personal_vehicle.queue_free()
 			_spawned_personal_vehicle = null
+	var spawn_pos := _find_clear_vehicle_spawn(origin)
+	var spawn_yaw := 0.0
+	if _player != null and _player.visual_root != null:
+		var fwd := -_player.visual_root.global_transform.basis.z
+		fwd.y = 0.0
+		if fwd.length_squared() > 0.001:
+			spawn_yaw = atan2(fwd.x, fwd.z)
+	# Jika pemain membeli / memanggil kendaraan dari dalam area Dealer Nusantara, munculkan rapi di jalur keluar depan showroom
+	var dealer_center := Vector3(204.0, 0.0, -80.5)
+	if Vector2(origin.x - dealer_center.x, origin.z - dealer_center.z).length() <= 24.0:
+		spawn_pos = Vector3(204.0, 0.45, -67.5)
+		spawn_yaw = 0.0
 	var veh := VEHICLE_SCENE.instantiate() as NusantaraVehicle
 	veh.vehicle_type = v_type as NusantaraVehicleSpecs.VehicleType
-	veh.owner_id = GameManager.current_profile.account_id if GameManager.current_profile != null else ""
+	veh.owner_id = acc_id
 	veh.plate_number = RoleplayManager.get_owned_vehicle_plate(v_type)
 	veh.is_locked = RoleplayManager.is_owned_vehicle_locked(v_type)
-	veh.position = _find_clear_vehicle_spawn(origin)
+	veh.position = spawn_pos
+	veh.rotation = Vector3(0.0, spawn_yaw, 0.0)
 	var parent_node: Node = get_parent().get_node_or_null("WorldVehicles")
 	if parent_node == null:
 		parent_node = get_parent()
@@ -888,6 +908,6 @@ func _process(delta: float) -> void:
 			NetworkManager.send_local_transform(current_pos, current_yaw, anim_name, in_veh, veh_type)
 
 	_checkpoint_timer += delta
-	if _checkpoint_timer >= 5.0:
+	if _checkpoint_timer >= 15.0:
 		_checkpoint_timer = 0.0
-		_save_current_checkpoint()
+		_save_current_checkpoint(false, false)

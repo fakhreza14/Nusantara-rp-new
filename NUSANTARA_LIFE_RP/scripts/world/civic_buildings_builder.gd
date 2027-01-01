@@ -48,6 +48,8 @@ static func _add_interior_light(parent: Node3D, l_name: String, local_pos: Vecto
 	parent.add_child(light)
 
 static func _make_window_glass(mats: NusantaraPBRMaterials, tint: Color) -> StandardMaterial3D:
+	if mats != null and mats.has_method("get_window_glass"):
+		return mats.get_window_glass(tint)
 	var g := StandardMaterial3D.new()
 	g.albedo_color = Color(tint.r, tint.g, tint.b, 0.28)
 	g.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA

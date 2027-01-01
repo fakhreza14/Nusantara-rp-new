@@ -190,6 +190,18 @@ var _map_hub_modal: PanelContainer = null
 var _map_hub_sub_lbl: Label = null
 var _minimap_tap_btn: Button = null
 var _map_hub_last_open_ms: int = 0
+var _fallback_ping_http: HTTPRequest = null
+var _fallback_ping_in_flight: bool = false
+var _fallback_ping_start_msec: int = 0
+var _fallback_ping_ms: int = -1
+var _fallback_ping_timer: float = 0.0
+var _fallback_ping_url_idx: int = 0
+var _last_ping_retry_timer: float = 0.0
+const _FALLBACK_PING_URLS: Array[String] = [
+	"https://clients3.google.com/generate_204",
+	"https://www.gstatic.com/generate_204",
+	"https://cp.cloudflare.com/generate_204",
+]
 
 var _hud_editor_overlay: Control = null
 var _hud_editor_active: bool = false
@@ -270,8 +282,11 @@ func _ready() -> void:
 	_refresh_profile_bar()
 	_refresh_ping_label()
 	_refresh_top_right_hud(true)
-	if NetworkManager.has_method("ensure_ping_refresh") and NetworkManager.get_ping_ms() <= 0:
-		NetworkManager.ensure_ping_refresh()
+	if _safe_get_ping_ms() <= 0:
+		if NetworkManager.has_method("ensure_ping_refresh"):
+			NetworkManager.call("ensure_ping_refresh")
+		else:
+			_start_fallback_ping_probe()
 	_close_overlays()
 	_trigger_screen_spawn_fade(0.75, 1.15)
 	GameManager.android_back_pressed.connect(_on_android_back)
@@ -311,17 +326,17 @@ func _exit_tree() -> void:
 		RoleplayManager.sim_updated.disconnect(_refresh_doc_hud_buttons)
 	if RoleplayManager.document_shared.is_connected(_on_document_shared):
 		RoleplayManager.document_shared.disconnect(_on_document_shared)
-	if RoleplayManager.bus_job_updated.is_connected(_on_bus_job_updated):
+	if RoleplayManager.has_signal("bus_job_updated") and RoleplayManager.bus_job_updated.is_connected(_on_bus_job_updated):
 		RoleplayManager.bus_job_updated.disconnect(_on_bus_job_updated)
-	if RoleplayManager.bus_job_failed.is_connected(_on_bus_job_failed):
+	if RoleplayManager.has_signal("bus_job_failed") and RoleplayManager.bus_job_failed.is_connected(_on_bus_job_failed):
 		RoleplayManager.bus_job_failed.disconnect(_on_bus_job_failed)
-	if RoleplayManager.sweeper_job_updated.is_connected(_on_sweeper_job_updated):
+	if RoleplayManager.has_signal("sweeper_job_updated") and RoleplayManager.sweeper_job_updated.is_connected(_on_sweeper_job_updated):
 		RoleplayManager.sweeper_job_updated.disconnect(_on_sweeper_job_updated)
-	if RoleplayManager.sweeper_job_failed.is_connected(_on_sweeper_job_failed):
+	if RoleplayManager.has_signal("sweeper_job_failed") and RoleplayManager.sweeper_job_failed.is_connected(_on_sweeper_job_failed):
 		RoleplayManager.sweeper_job_failed.disconnect(_on_sweeper_job_failed)
-	if RoleplayManager.vehicle_insurance_changed.is_connected(_on_vehicle_insurance_changed):
+	if RoleplayManager.has_signal("vehicle_insurance_changed") and RoleplayManager.vehicle_insurance_changed.is_connected(_on_vehicle_insurance_changed):
 		RoleplayManager.vehicle_insurance_changed.disconnect(_on_vehicle_insurance_changed)
-	if RoleplayManager.garkot_storage_changed.is_connected(_on_garkot_storage_changed):
+	if RoleplayManager.has_signal("garkot_storage_changed") and RoleplayManager.garkot_storage_changed.is_connected(_on_garkot_storage_changed):
 		RoleplayManager.garkot_storage_changed.disconnect(_on_garkot_storage_changed)
 
 	if InventoryManager.inventory_changed.is_connected(_refresh_quick_inv_badge):
@@ -569,12 +584,18 @@ func _connect_controls() -> void:
 	RoleplayManager.ktp_updated.connect(_refresh_doc_hud_buttons)
 	RoleplayManager.sim_updated.connect(_refresh_doc_hud_buttons)
 	RoleplayManager.document_shared.connect(_on_document_shared)
-	RoleplayManager.bus_job_updated.connect(_on_bus_job_updated)
-	RoleplayManager.bus_job_failed.connect(_on_bus_job_failed)
-	RoleplayManager.sweeper_job_updated.connect(_on_sweeper_job_updated)
-	RoleplayManager.sweeper_job_failed.connect(_on_sweeper_job_failed)
-	RoleplayManager.vehicle_insurance_changed.connect(_on_vehicle_insurance_changed)
-	RoleplayManager.garkot_storage_changed.connect(_on_garkot_storage_changed)
+	if RoleplayManager.has_signal("bus_job_updated"):
+		RoleplayManager.bus_job_updated.connect(_on_bus_job_updated)
+	if RoleplayManager.has_signal("bus_job_failed"):
+		RoleplayManager.bus_job_failed.connect(_on_bus_job_failed)
+	if RoleplayManager.has_signal("sweeper_job_updated"):
+		RoleplayManager.sweeper_job_updated.connect(_on_sweeper_job_updated)
+	if RoleplayManager.has_signal("sweeper_job_failed"):
+		RoleplayManager.sweeper_job_failed.connect(_on_sweeper_job_failed)
+	if RoleplayManager.has_signal("vehicle_insurance_changed"):
+		RoleplayManager.vehicle_insurance_changed.connect(_on_vehicle_insurance_changed)
+	if RoleplayManager.has_signal("garkot_storage_changed"):
+		RoleplayManager.garkot_storage_changed.connect(_on_garkot_storage_changed)
 	if NetworkManager.has_signal("ping_updated") and not NetworkManager.ping_updated.is_connected(_on_network_ping_updated):
 		NetworkManager.ping_updated.connect(_on_network_ping_updated)
 
@@ -1272,6 +1293,18 @@ func _process(delta: float) -> void:
 			_last_fps_shown = cur_fps
 			fps_lbl.text = "%d FPS" % cur_fps
 	_refresh_ping_label()
+	_last_ping_retry_timer += 0.10
+	if _last_ping_retry_timer >= 6.0:
+		_last_ping_retry_timer = 0.0
+		if NetworkManager.has_method("ensure_ping_refresh") and _safe_get_ping_ms() <= 0:
+			NetworkManager.call("ensure_ping_refresh")
+		if _safe_get_ping_ms() <= 0 or not NetworkManager.has_method("get_ping_ms"):
+			_start_fallback_ping_probe()
+	elif not NetworkManager.has_method("get_ping_ms"):
+		_fallback_ping_timer += 0.10
+		if _fallback_ping_timer >= 6.0:
+			_fallback_ping_timer = 0.0
+			_start_fallback_ping_probe()
 
 	if _player != null:
 		var in_veh := (_active_vehicle != null and is_instance_valid(_active_vehicle))
@@ -1316,7 +1349,7 @@ func _process(delta: float) -> void:
 		_current_foot_garkot_key = "" if driving_hud.visible else gk_key
 		if driving_hud.visible:
 			driving_hud.set_near_spbu(_is_near_spbu(pos))
-			driving_hud.set_near_garkot(gk_key, RoleplayManager.get_garkot_name(gk_key) if not gk_key.is_empty() else "")
+			driving_hud.set_near_garkot(gk_key, _safe_get_garkot_name(gk_key) if not gk_key.is_empty() else "")
 		if _btn_horn_foot != null and not _hud_editor_active:
 			_btn_horn_foot.visible = (not driving_hud.visible) and (not _fainted_ui_active) and (not _current_foot_garkot_key.is_empty()) and (not _is_any_overlay_open())
 
@@ -1382,13 +1415,112 @@ func _refresh_profile_bar() -> void:
 	_refresh_doc_hud_buttons()
 	_refresh_top_right_hud(true)
 
+func _safe_get_ping_ms() -> int:
+	var p := -1
+	if NetworkManager != null:
+		if NetworkManager.has_method("get_ping_ms"):
+			p = int(NetworkManager.call("get_ping_ms"))
+		elif "last_ping_ms" in NetworkManager:
+			p = int(NetworkManager.get("last_ping_ms"))
+	if p <= 0 and _fallback_ping_ms > 0:
+		p = _fallback_ping_ms
+	return p
+
+func _safe_is_internet_online() -> bool:
+	if NetworkManager != null:
+		if NetworkManager.has_method("is_online_ready"):
+			return bool(NetworkManager.call("is_online_ready"))
+		if "is_internet_online" in NetworkManager:
+			return bool(NetworkManager.get("is_internet_online"))
+	return _fallback_ping_ms > 0
+
+func _safe_is_mp_online() -> bool:
+	if NetworkManager != null and NetworkManager.has_method("is_online"):
+		return bool(NetworkManager.call("is_online"))
+	return false
+
+func _safe_get_local_player_id() -> int:
+	if NetworkManager != null and NetworkManager.has_method("get_local_player_id"):
+		return int(NetworkManager.call("get_local_player_id"))
+	return 100
+
+func _safe_get_online_player_count() -> int:
+	if NetworkManager != null and NetworkManager.has_method("get_online_player_count"):
+		return int(NetworkManager.call("get_online_player_count"))
+	return 1
+
+func _safe_get_max_players() -> int:
+	if NetworkManager != null and NetworkManager.has_method("get_max_players"):
+		return int(NetworkManager.call("get_max_players"))
+	return 128
+
+func _safe_get_dirty_money() -> int:
+	if RoleplayManager != null and RoleplayManager.has_method("get_dirty_money"):
+		return int(RoleplayManager.call("get_dirty_money"))
+	if GameManager != null and GameManager.current_profile != null and "dirty_money" in GameManager.current_profile:
+		return maxi(0, int(GameManager.current_profile.get("dirty_money")))
+	return 0
+
+func _safe_get_family_name() -> String:
+	if RoleplayManager != null and RoleplayManager.has_method("get_family_name"):
+		return str(RoleplayManager.call("get_family_name"))
+	return "Non-Family"
+
+func _safe_get_garkot_name(key: String) -> String:
+	if RoleplayManager != null and RoleplayManager.has_method("get_garkot_name"):
+		return str(RoleplayManager.call("get_garkot_name", key))
+	if NusantaraWorldRegions.GARKOT_LOTS.has(key):
+		var lot: Dictionary = NusantaraWorldRegions.GARKOT_LOTS[key]
+		return str(lot.get("name", "Garasi Kota"))
+	return "Garasi Kota"
+
+func _safe_get_garkot_summary_list() -> Array[Dictionary]:
+	if RoleplayManager != null and RoleplayManager.has_method("get_garkot_summary_list"):
+		var raw: Variant = RoleplayManager.call("get_garkot_summary_list")
+		if raw is Array:
+			var out: Array[Dictionary] = []
+			for item: Variant in raw:
+				if item is Dictionary:
+					out.append(item as Dictionary)
+			return out
+	return []
+
+func _start_fallback_ping_probe() -> void:
+	if _fallback_ping_in_flight or DisplayServer.get_name().contains("headless"):
+		return
+	if _fallback_ping_http == null or not is_instance_valid(_fallback_ping_http):
+		_fallback_ping_http = HTTPRequest.new()
+		_fallback_ping_http.name = "FallbackPingHTTP"
+		_fallback_ping_http.process_mode = Node.PROCESS_MODE_ALWAYS
+		_fallback_ping_http.use_threads = false
+		_fallback_ping_http.timeout = 3.5
+		_fallback_ping_http.max_redirects = 2
+		_fallback_ping_http.request_completed.connect(_on_fallback_ping_completed)
+		add_child(_fallback_ping_http)
+	var url := _FALLBACK_PING_URLS[_fallback_ping_url_idx % _FALLBACK_PING_URLS.size()]
+	_fallback_ping_url_idx = (_fallback_ping_url_idx + 1) % _FALLBACK_PING_URLS.size()
+	var final_url := "%s?t=%d" % [url, Time.get_ticks_msec()]
+	_fallback_ping_in_flight = true
+	_fallback_ping_start_msec = Time.get_ticks_msec()
+	var err := _fallback_ping_http.request(final_url, PackedStringArray(["Cache-Control: no-cache"]), HTTPClient.METHOD_GET)
+	if err != OK:
+		_fallback_ping_in_flight = false
+
+func _on_fallback_ping_completed(result: int, response_code: int, _headers: PackedStringArray, _body: PackedByteArray) -> void:
+	_fallback_ping_in_flight = false
+	if result == HTTPRequest.RESULT_SUCCESS and response_code >= 200 and response_code < 400:
+		_fallback_ping_ms = maxi(1, Time.get_ticks_msec() - _fallback_ping_start_msec)
+		_last_ping_shown = -999
+		_tr_last_ping = -999
+		_refresh_ping_label()
+
 func _on_network_ping_updated(_ping_ms: int, _src: String) -> void:
 	_last_ping_shown = -999
 	_tr_last_ping = -999
 	_refresh_ping_label()
 
 func _refresh_ping_label() -> void:
-	var ping_ms: int = NetworkManager.get_ping_ms() if NetworkManager.has_method("get_ping_ms") else NetworkManager.last_ping_ms
+	var ping_ms: int = _safe_get_ping_ms()
 	if ping_ms == _last_ping_shown:
 		return
 	_last_ping_shown = ping_ms
@@ -2007,18 +2139,19 @@ func _build_combat_and_phone_ui() -> void:
 	_btn_horn_foot.name = "BtnGarasiKota"
 	_btn_horn_foot.visible = false
 	_btn_horn_foot.text = "GARASI KOTA"
-	_btn_horn_foot.custom_minimum_size = Vector2(188.0, 56.0)
+	_btn_horn_foot.custom_minimum_size = Vector2(224.0, 60.0)
 	_btn_horn_foot.anchor_left = 0.5
 	_btn_horn_foot.anchor_right = 0.5
 	_btn_horn_foot.anchor_top = 1.0
 	_btn_horn_foot.anchor_bottom = 1.0
-	_btn_horn_foot.offset_left = -94.0
-	_btn_horn_foot.offset_right = 94.0
-	_btn_horn_foot.offset_top = -172.0
-	_btn_horn_foot.offset_bottom = -116.0
+	# Posisikan tepat DI ATAS BtnInteract (-182..-102) agar tidak pernah bertumpuk di layar sentuh!
+	_btn_horn_foot.offset_left = -112.0
+	_btn_horn_foot.offset_right = 112.0
+	_btn_horn_foot.offset_top = -256.0
+	_btn_horn_foot.offset_bottom = -196.0
 	_btn_horn_foot.tooltip_text = "Buka Garasi Kota [H]"
-	_btn_horn_foot.add_theme_font_size_override("font_size", 17)
-	var gk_btn_sb := UIThemeHelper.make_panel_style(Color(0.05, 0.24, 0.16, 0.94), Color(0.16, 0.90, 0.56, 1.0), 14, 2)
+	_btn_horn_foot.add_theme_font_size_override("font_size", 18)
+	var gk_btn_sb := UIThemeHelper.make_panel_style(Color(0.05, 0.24, 0.16, 0.96), Color(0.16, 0.90, 0.56, 1.0), 14, 2)
 	gk_btn_sb.content_margin_left = 18
 	gk_btn_sb.content_margin_right = 18
 	gk_btn_sb.content_margin_top = 10
@@ -2033,9 +2166,15 @@ func _build_combat_and_phone_ui() -> void:
 	_btn_horn_foot.add_theme_stylebox_override("pressed", gk_btn_hov)
 	_btn_horn_foot.add_theme_color_override("font_color", Color(0.88, 1.0, 0.94, 1.0))
 	_btn_horn_foot.pressed.connect(func() -> void:
-		if not _current_foot_garkot_key.is_empty():
-			AudioManager.play_ui_click()
-			_open_garkot_modal(_current_foot_garkot_key)
+		AudioManager.play_ui_click()
+		var target_key := _current_foot_garkot_key
+		if target_key.is_empty() and _player != null and is_instance_valid(_player):
+			target_key = NusantaraWorldRegions.find_garkot_at(_player.global_position)
+		if target_key.is_empty():
+			_show_toast("Dekati area Garasi Kota untuk membuka garasi.")
+			return
+		_current_foot_garkot_key = target_key
+		_open_garkot_modal(target_key)
 	)
 	$TouchLayer.add_child(_btn_horn_foot)
 	MultiTouchButtonHelper.attach(_btn_horn_foot)
@@ -2606,15 +2745,19 @@ func _open_garkot_modal(garkot_key: String) -> void:
 	_active_garkot_key = garkot_key if NusantaraWorldRegions.GARKOT_LOTS.has(garkot_key) else "pusat"
 	_close_overlays()
 	dim_overlay.visible = true
-	var gname := RoleplayManager.get_garkot_name(_active_garkot_key).to_upper()
+	var gname := _safe_get_garkot_name(_active_garkot_key).to_upper()
 	if _garkot_title_lbl != null:
 		_garkot_title_lbl.text = "GARASI: %s" % gname
 	if _garkot_store_btn != null:
 		_garkot_store_btn.text = "SIMPAN KENDARAAN TERDEKAT KE %s" % gname
 	if _garkot_feedback_lbl != null:
-		_garkot_feedback_lbl.text = ""
+		if not RoleplayManager.has_method("get_garkot_summary_list"):
+			_garkot_feedback_lbl.text = "Tutup penuh & buka ulang aplikasi agar data garasi terbaru aktif."
+			_garkot_feedback_lbl.add_theme_color_override("font_color", Color(1.0, 0.78, 0.32))
+		else:
+			_garkot_feedback_lbl.text = ""
 	# Pilih tab default otomatis berdasarkan isi kendaraan
-	var items := RoleplayManager.get_garkot_summary_list()
+	var items := _safe_get_garkot_summary_list()
 	var c_saya := 0
 	var c_ins := 0
 	for it: Dictionary in items:
@@ -2632,9 +2775,12 @@ func _open_garkot_modal(garkot_key: String) -> void:
 		_garkot_modal.visible = true
 
 func _handle_garkot_store_nearest() -> void:
-	if _runtime == null:
+	if _runtime == null or not _runtime.has_method("try_store_nearest_owned_vehicle"):
+		if _garkot_feedback_lbl != null:
+			_garkot_feedback_lbl.text = "Fitur simpan kendaraan memerlukan restart penuh aplikasi."
+			_garkot_feedback_lbl.add_theme_color_override("font_color", Color(1.0, 0.72, 0.36))
 		return
-	var res: Dictionary = _runtime.try_store_nearest_owned_vehicle(_active_garkot_key)
+	var res: Dictionary = _runtime.call("try_store_nearest_owned_vehicle", _active_garkot_key) as Dictionary
 	if bool(res.get("ok", false)):
 		_garkot_active_tab = "saya"
 		if _garkot_feedback_lbl != null:
@@ -2661,7 +2807,7 @@ func _rebuild_garkot_table() -> void:
 		var bank_v := GameManager.current_profile.bank_balance if GameManager.current_profile != null else 0
 		_garkot_money_lbl.text = ("TUNAI: %s • BANK: %s" % [GameManager.format_rupiah(cash_v), GameManager.format_rupiah(bank_v)]).to_upper()
 
-	var items := RoleplayManager.get_garkot_summary_list()
+	var items := _safe_get_garkot_summary_list()
 	var list_saya: Array[Dictionary] = []
 	var list_lain: Array[Dictionary] = []
 	var list_ins: Array[Dictionary] = []
@@ -2830,7 +2976,12 @@ func _rebuild_garkot_table() -> void:
 		_garkot_list_box.add_child(row_card)
 
 func _handle_garkot_claim_insurance(v_type: int, depot_key: String) -> void:
-	var res := RoleplayManager.claim_insured_vehicle(v_type, depot_key)
+	if not RoleplayManager.has_method("claim_insured_vehicle"):
+		if _garkot_feedback_lbl != null:
+			_garkot_feedback_lbl.text = "Tutup penuh & buka ulang aplikasi untuk menebus asuransi."
+			_garkot_feedback_lbl.add_theme_color_override("font_color", Color(1.0, 0.44, 0.40))
+		return
+	var res: Dictionary = RoleplayManager.call("claim_insured_vehicle", v_type, depot_key) as Dictionary
 	if not bool(res.get("ok", false)):
 		if _garkot_feedback_lbl != null:
 			_garkot_feedback_lbl.text = str(res.get("error", "Gagal menebus kendaraan dari asuransi."))
@@ -2840,7 +2991,12 @@ func _handle_garkot_claim_insurance(v_type: int, depot_key: String) -> void:
 	_show_toast("%s berhasil ditebus (%s)! Silakan ambil di %s." % [str(res.get("name", "Kendaraan")), GameManager.format_rupiah(int(res.get("fee", 0))), str(res.get("depot_name", "Asuransi"))])
 
 func _handle_garkot_retrieve(v_type: int) -> void:
-	var res := RoleplayManager.retrieve_vehicle_from_garkot(v_type)
+	if not RoleplayManager.has_method("retrieve_vehicle_from_garkot"):
+		if _garkot_feedback_lbl != null:
+			_garkot_feedback_lbl.text = "Tutup penuh & buka ulang aplikasi untuk mengeluarkan kendaraan."
+			_garkot_feedback_lbl.add_theme_color_override("font_color", Color(1.0, 0.44, 0.40))
+		return
+	var res: Dictionary = RoleplayManager.call("retrieve_vehicle_from_garkot", v_type) as Dictionary
 	if not bool(res.get("ok", false)):
 		if _garkot_feedback_lbl != null:
 			_garkot_feedback_lbl.text = str(res.get("error", "Gagal mengeluarkan kendaraan."))
@@ -2951,7 +3107,11 @@ func _rebuild_insurance_list() -> void:
 		_insurance_list_box.add_child(card)
 
 func _handle_claim_vehicle(v_type: int) -> void:
-	var res := RoleplayManager.claim_insured_vehicle(v_type, _active_insurance_depot)
+	if not RoleplayManager.has_method("claim_insured_vehicle"):
+		if _insurance_feedback_lbl != null:
+			_insurance_feedback_lbl.text = "Tutup penuh & buka ulang aplikasi untuk klaim asuransi."
+		return
+	var res: Dictionary = RoleplayManager.call("claim_insured_vehicle", v_type, _active_insurance_depot) as Dictionary
 	if not bool(res.get("ok", false)):
 		if _insurance_feedback_lbl != null:
 			_insurance_feedback_lbl.text = str(res.get("error", "Klaim gagal."))
@@ -4262,7 +4422,7 @@ func _setup_modern_top_hud() -> void:
 		row_top.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		_top_right_hud.add_child(row_top)
 
-		_tr_status_lbl = _make_outlined_label("24/7 ONLINE", 17, Color(0.24, 0.96, 0.62, 1.0), HORIZONTAL_ALIGNMENT_RIGHT)
+		_tr_status_lbl = _make_outlined_label("MEMERIKSA...", 16, Color(0.98, 0.78, 0.24, 1.0), HORIZONTAL_ALIGNMENT_RIGHT)
 		row_top.add_child(_tr_status_lbl)
 
 		_tr_signal_ctrl = Control.new()
@@ -4394,14 +4554,14 @@ func _on_compass_draw() -> void:
 func _on_signal_bars_draw() -> void:
 	if _tr_signal_ctrl == null:
 		return
-	var ping_ms: int = NetworkManager.get_ping_ms()
-	var is_on := NetworkManager.is_online_ready()
+	var ping_ms: int = _safe_get_ping_ms()
+	var is_on := _safe_is_internet_online() or ping_ms > 0
 	var active_bars := 0
 	var bar_col := Color(0.64, 0.70, 0.80, 0.9)
 	if is_on:
 		if ping_ms <= 0:
-			active_bars = 3
-			bar_col = Color(0.24, 0.94, 0.62, 1.0)
+			active_bars = 2
+			bar_col = Color(0.98, 0.78, 0.24, 1.0)
 		elif ping_ms <= 80:
 			active_bars = 4
 			bar_col = Color(0.20, 0.92, 0.56, 1.0)
@@ -4427,12 +4587,20 @@ func _on_top_hud_network_changed() -> void:
 func _refresh_top_right_hud(force_all: bool) -> void:
 	if _top_right_hud == null:
 		return
-	var is_on := NetworkManager.is_online_ready()
+	var ping_ms := _safe_get_ping_ms()
+	var is_net_on := _safe_is_internet_online() or ping_ms > 0
+	var is_mp_on := _safe_is_mp_online()
 	if _tr_status_lbl != null:
-		_tr_status_lbl.text = "24/7 ONLINE" if is_on else "OFFLINE"
-		_tr_status_lbl.add_theme_color_override("font_color", Color(0.24, 0.96, 0.62, 1.0) if is_on else Color(0.96, 0.32, 0.32, 1.0))
+		if is_mp_on:
+			_tr_status_lbl.text = "MP ONLINE"
+			_tr_status_lbl.add_theme_color_override("font_color", Color(0.24, 0.96, 0.62, 1.0))
+		elif is_net_on:
+			_tr_status_lbl.text = "NET OK • MP OFF"
+			_tr_status_lbl.add_theme_color_override("font_color", Color(0.98, 0.78, 0.24, 1.0))
+		else:
+			_tr_status_lbl.text = "OFFLINE"
+			_tr_status_lbl.add_theme_color_override("font_color", Color(0.96, 0.32, 0.32, 1.0))
 
-	var ping_ms := NetworkManager.get_ping_ms()
 	if force_all or ping_ms != _tr_last_ping:
 		_tr_last_ping = ping_ms
 		if _tr_ping_lbl != null:
@@ -4451,18 +4619,18 @@ func _refresh_top_right_hud(force_all: bool) -> void:
 
 	if force_all:
 		if _tr_id_lbl != null:
-			_tr_id_lbl.text = "%d" % NetworkManager.get_local_player_id()
+			_tr_id_lbl.text = "%d" % _safe_get_local_player_id()
 		if _tr_players_lbl != null:
-			_tr_players_lbl.text = "%d/%d Players" % [NetworkManager.get_online_player_count(), NetworkManager.get_max_players()]
+			_tr_players_lbl.text = "%d/%d Players" % [_safe_get_online_player_count(), _safe_get_max_players()]
 		if GameManager.current_profile != null:
 			if _tr_cash_lbl != null:
 				_tr_cash_lbl.text = GameManager.format_rupiah(GameManager.current_profile.cash)
 			if _tr_dirty_lbl != null:
-				_tr_dirty_lbl.text = GameManager.format_rupiah(RoleplayManager.get_dirty_money())
+				_tr_dirty_lbl.text = GameManager.format_rupiah(_safe_get_dirty_money())
 			if _tr_job_lbl != null:
 				_tr_job_lbl.text = GameManager.current_profile.job_title
 			if _tr_family_lbl != null:
-				_tr_family_lbl.text = RoleplayManager.get_family_name()
+				_tr_family_lbl.text = _safe_get_family_name()
 		else:
 			if _tr_cash_lbl != null:
 				_tr_cash_lbl.text = "Rp 500.000"
@@ -4587,6 +4755,9 @@ func _build_map_hub_modal() -> void:
 	v.add_child(b_close)
 
 func _save_logout_checkpoint() -> void:
+	if _runtime != null and is_instance_valid(_runtime) and _runtime.has_method("is_checkpoint_restored"):
+		if not bool(_runtime.call("is_checkpoint_restored")):
+			return
 	if _runtime != null and is_instance_valid(_runtime) and _runtime.has_method("_save_current_checkpoint"):
 		_runtime.call("_save_current_checkpoint", false)
 		return
@@ -4594,7 +4765,8 @@ func _save_logout_checkpoint() -> void:
 		var veh := _player.get_current_vehicle() if _player.has_method("get_current_vehicle") else null
 		var save_pos: Vector3 = veh.global_position if (veh != null and is_instance_valid(veh)) else _player.global_position
 		var save_yaw: float = veh.global_rotation.y if (veh != null and is_instance_valid(veh)) else (_player.visual_root.rotation.y if _player.visual_root != null else _player.rotation.y)
-		GameManager.save_checkpoint(save_pos, save_yaw, false)
+		if GameManager.has_method("save_checkpoint"):
+			GameManager.save_checkpoint(save_pos, save_yaw, false)
 
 func _open_map_hub() -> void:
 	if _map_hub_modal == null:
@@ -4605,10 +4777,12 @@ func _open_map_hub() -> void:
 		_player.set_move_input(Vector2.ZERO)
 	if _map_hub_sub_lbl != null:
 		var nm := GameManager.current_profile.character_name if GameManager.current_profile != null else "Warga"
-		_map_hub_sub_lbl.text = "%s  •  ID #%d  •  %s" % [nm, NetworkManager.get_local_player_id(), RoleplayManager.get_family_name()]
-	dim_overlay.visible = true
-	_bring_overlay_to_front(_map_hub_modal)
-	_map_hub_modal.visible = true
+		_map_hub_sub_lbl.text = "%s  •  ID #%d  •  %s" % [nm, _safe_get_local_player_id(), _safe_get_family_name()]
+	if dim_overlay != null:
+		dim_overlay.visible = true
+	if _map_hub_modal != null:
+		_bring_overlay_to_front(_map_hub_modal)
+		_map_hub_modal.visible = true
 
 # ==============================================================================
 # EDITOR TATA LETAK, UKURAN & OPACITY KONTROL HUD

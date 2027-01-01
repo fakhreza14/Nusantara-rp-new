@@ -1613,7 +1613,7 @@ func add_dirty_money(amount: int) -> bool:
 	if GameManager.current_profile == null or amount <= 0:
 		return false
 	GameManager.current_profile.dirty_money = maxi(0, GameManager.current_profile.dirty_money + amount)
-	GameManager.save_current_profile()
+	GameManager.save_profile()
 	emit_signal("economy_updated")
 	return true
 
@@ -1629,7 +1629,7 @@ func launder_dirty_money(amount: int, fee_rate: float = 0.15) -> Dictionary:
 	var received := maxi(0, clean_amt - fee)
 	GameManager.current_profile.dirty_money -= clean_amt
 	GameManager.current_profile.cash += received
-	GameManager.save_current_profile()
+	GameManager.save_profile()
 	emit_signal("economy_updated")
 	return {"ok": true, "laundered": clean_amt, "fee": fee, "received": received}
 
@@ -1644,7 +1644,7 @@ func set_family_name(new_family: String) -> void:
 		return
 	var fam := new_family.strip_edges()
 	GameManager.current_profile.family_name = fam if not fam.is_empty() else "Non-Family"
-	GameManager.save_current_profile()
+	GameManager.save_profile()
 	emit_signal("economy_updated")
 
 func save_assets() -> void:

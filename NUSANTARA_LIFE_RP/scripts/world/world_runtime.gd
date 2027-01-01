@@ -51,10 +51,14 @@ func _ready() -> void:
 	RoleplayManager.mission_updated.connect(_on_mission_updated)
 	RoleplayManager.police_task_spawned.connect(_on_police_task_spawned)
 	RoleplayManager.vehicle_purchase_spawn_requested.connect(_on_spawn_owned_vehicle)
-	RoleplayManager.vehicle_insurance_claim_spawn_requested.connect(_on_claim_insurance_spawn)
-	RoleplayManager.garkot_vehicle_spawn_requested.connect(_on_garkot_vehicle_spawn)
-	RoleplayManager.vehicle_lock_changed.connect(_on_vehicle_lock_changed)
-	RoleplayManager.admin_all_vehicles_lock_requested.connect(set_all_vehicles_locked)
+	if RoleplayManager.has_signal("vehicle_insurance_claim_spawn_requested"):
+		RoleplayManager.vehicle_insurance_claim_spawn_requested.connect(_on_claim_insurance_spawn)
+	if RoleplayManager.has_signal("garkot_vehicle_spawn_requested"):
+		RoleplayManager.garkot_vehicle_spawn_requested.connect(_on_garkot_vehicle_spawn)
+	if RoleplayManager.has_signal("vehicle_lock_changed"):
+		RoleplayManager.vehicle_lock_changed.connect(_on_vehicle_lock_changed)
+	if RoleplayManager.has_signal("admin_all_vehicles_lock_requested"):
+		RoleplayManager.admin_all_vehicles_lock_requested.connect(set_all_vehicles_locked)
 	RoleplayManager.duty_changed.connect(_on_duty_changed)
 	GameManager.session_changed.connect(_on_session_changed)
 	_bind_all_existing_vehicles()
@@ -73,10 +77,73 @@ func _ready() -> void:
 func is_checkpoint_restored() -> bool:
 	return _checkpoint_restored
 
+func _find_sec_ci(cfg: ConfigFile, want: String) -> String:
+	var low := want.to_lower()
+	for sec: String in cfg.get_sections():
+		if sec.to_lower() == low:
+			return sec
+	return ""
+
+func _read_checkpoint_disk_fallback() -> Dictionary:
+	var cfg := ConfigFile.new()
+	if cfg.load("user://player_profile.cfg") != OK:
+		return {"valid": false}
+	var candidates: Array[String] = []
+	if GameManager != null and GameManager.current_profile != null:
+		var u0 := GameManager.current_profile.username.strip_edges()
+		if not u0.is_empty():
+			candidates.append(u0)
+	var u_upd := str(cfg.get_value("session", "last_update_username", "")).strip_edges()
+	if not u_upd.is_empty() and not candidates.has(u_upd):
+		candidates.append(u_upd)
+	var u_last := str(cfg.get_value("session", "last_username", "")).strip_edges()
+	if not u_last.is_empty() and not candidates.has(u_last):
+		candidates.append(u_last)
+	for uname: String in candidates:
+		var csec := _find_sec_ci(cfg, "checkpoint_" + uname)
+		if not csec.is_empty() and bool(cfg.get_value(csec, "valid", false)):
+			var px := float(cfg.get_value(csec, "x", 0.0))
+			var py := float(cfg.get_value(csec, "y", 0.0))
+			var pz := float(cfg.get_value(csec, "z", 0.0))
+			var yaw := float(cfg.get_value(csec, "yaw", 0.0))
+			if is_finite(px) and is_finite(py) and is_finite(pz) and absf(px) < 4850.0 and absf(pz) < 4850.0 and py > -5.0:
+				return {"valid": true, "pos": Vector3(px, py, pz), "yaw": yaw}
+		var psec := _find_sec_ci(cfg, "profile_" + uname)
+		if not psec.is_empty() and bool(cfg.get_value(psec, "has_checkpoint", false)):
+			var ppx := float(cfg.get_value(psec, "checkpoint_pos_x", 0.0))
+			var ppy := float(cfg.get_value(psec, "checkpoint_pos_y", 0.0))
+			var ppz := float(cfg.get_value(psec, "checkpoint_pos_z", 0.0))
+			var pyaw := float(cfg.get_value(psec, "checkpoint_yaw", 0.0))
+			if is_finite(ppx) and is_finite(ppy) and is_finite(ppz) and absf(ppx) < 4850.0 and absf(ppz) < 4850.0 and ppy > -5.0:
+				return {"valid": true, "pos": Vector3(ppx, ppy, ppz), "yaw": pyaw}
+	var scfg := ConfigFile.new()
+	if scfg.load("user://character_slots.cfg") == OK:
+		for uname: String in candidates:
+			var ssec := _find_sec_ci(scfg, "slots_" + uname)
+			if not ssec.is_empty():
+				var parsed: Variant = JSON.parse_string(str(scfg.get_value(ssec, "items_json", "[]")))
+				if parsed is Array and (parsed as Array).size() > 0:
+					var arr := parsed as Array
+					var a_idx := clampi(int(scfg.get_value(ssec, "active_index", 0)), 0, arr.size() - 1)
+					if arr[a_idx] is Dictionary:
+						var d := arr[a_idx] as Dictionary
+						if bool(d.get("has_checkpoint", false)):
+							var spx := float(d.get("checkpoint_pos_x", 0.0))
+							var spy := float(d.get("checkpoint_pos_y", 0.0))
+							var spz := float(d.get("checkpoint_pos_z", 0.0))
+							var syaw := float(d.get("checkpoint_yaw", 0.0))
+							if is_finite(spx) and is_finite(spy) and is_finite(spz) and absf(spx) < 4850.0 and absf(spz) < 4850.0 and spy > -5.0:
+								return {"valid": true, "pos": Vector3(spx, spy, spz), "yaw": syaw}
+	return {"valid": false}
+
 func _restore_player_checkpoint() -> void:
 	if _checkpoint_restored or _player == null or not is_instance_valid(_player):
 		return
-	var cp := GameManager.get_saved_checkpoint()
+	var cp: Dictionary = {"valid": false}
+	if GameManager != null and GameManager.has_method("get_saved_checkpoint"):
+		cp = GameManager.call("get_saved_checkpoint") as Dictionary
+	if not bool(cp.get("valid", false)):
+		cp = _read_checkpoint_disk_fallback()
 	if bool(cp.get("valid", false)):
 		var dest: Vector3 = cp["pos"]
 		var yaw: float = float(cp.get("yaw", 0.0))
@@ -102,20 +169,29 @@ func _restore_player_checkpoint() -> void:
 					env_node.call("set_follow_target", _player)
 			if _player.visual_root != null:
 				_player.visual_root.trigger_spawn_fade(1.25)
-			if GameManager.consume_post_update_flag():
+			if GameManager != null and GameManager.has_method("consume_post_update_flag") and bool(GameManager.call("consume_post_update_flag")):
 				_player.emit_signal("attack_feedback", "Update selesai! Posisi karakter dipulihkan di koordinat terakhir.")
+	else:
+		# Tidak ada checkpoint valid -> pastikan karakter tidak pernah berada di tengah jalan lama (0, 0.35, 2)
+		var road_dist := Vector2(_player.global_position.x, _player.global_position.z - 2.0).length()
+		if road_dist < 1.5:
+			var taman_spawn := Vector3(-80.0, 0.25, -97.6)
+			_player.teleport_to(taman_spawn, 0.0)
 	_checkpoint_restored = true
 
 func _save_current_checkpoint(from_update: bool = false) -> void:
-	# Jangan pernah menimpa checkpoint valid sebelum pemain benar-benar selesai dipulihkan.
+	# Jangan pernah menimpa checkpoint valid sebelum pemain selesai dipulihkan atau saat sesi belum termuat.
 	if not _checkpoint_restored:
+		return
+	if GameManager == null or GameManager.current_profile == null:
 		return
 	if _player == null or not is_instance_valid(_player):
 		return
 	var in_veh := (_active_veh_ref != null and is_instance_valid(_active_veh_ref))
 	var save_pos: Vector3 = _active_veh_ref.global_position if in_veh else _player.global_position
 	var save_yaw: float = _active_veh_ref.global_rotation.y if in_veh else (_player.visual_root.rotation.y if _player.visual_root != null else _player.rotation.y)
-	GameManager.save_checkpoint(save_pos, save_yaw, from_update)
+	if GameManager.has_method("save_checkpoint"):
+		GameManager.call("save_checkpoint", save_pos, save_yaw, from_update)
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_CLOSE_REQUEST or what == NOTIFICATION_APPLICATION_PAUSED or what == NOTIFICATION_APPLICATION_FOCUS_OUT:
@@ -186,13 +262,13 @@ func _exit_tree() -> void:
 		RoleplayManager.police_task_spawned.disconnect(_on_police_task_spawned)
 	if RoleplayManager.vehicle_purchase_spawn_requested.is_connected(_on_spawn_owned_vehicle):
 		RoleplayManager.vehicle_purchase_spawn_requested.disconnect(_on_spawn_owned_vehicle)
-	if RoleplayManager.vehicle_insurance_claim_spawn_requested.is_connected(_on_claim_insurance_spawn):
+	if RoleplayManager.has_signal("vehicle_insurance_claim_spawn_requested") and RoleplayManager.vehicle_insurance_claim_spawn_requested.is_connected(_on_claim_insurance_spawn):
 		RoleplayManager.vehicle_insurance_claim_spawn_requested.disconnect(_on_claim_insurance_spawn)
-	if RoleplayManager.garkot_vehicle_spawn_requested.is_connected(_on_garkot_vehicle_spawn):
+	if RoleplayManager.has_signal("garkot_vehicle_spawn_requested") and RoleplayManager.garkot_vehicle_spawn_requested.is_connected(_on_garkot_vehicle_spawn):
 		RoleplayManager.garkot_vehicle_spawn_requested.disconnect(_on_garkot_vehicle_spawn)
-	if RoleplayManager.vehicle_lock_changed.is_connected(_on_vehicle_lock_changed):
+	if RoleplayManager.has_signal("vehicle_lock_changed") and RoleplayManager.vehicle_lock_changed.is_connected(_on_vehicle_lock_changed):
 		RoleplayManager.vehicle_lock_changed.disconnect(_on_vehicle_lock_changed)
-	if RoleplayManager.admin_all_vehicles_lock_requested.is_connected(set_all_vehicles_locked):
+	if RoleplayManager.has_signal("admin_all_vehicles_lock_requested") and RoleplayManager.admin_all_vehicles_lock_requested.is_connected(set_all_vehicles_locked):
 		RoleplayManager.admin_all_vehicles_lock_requested.disconnect(set_all_vehicles_locked)
 	if RoleplayManager.duty_changed.is_connected(_on_duty_changed):
 		RoleplayManager.duty_changed.disconnect(_on_duty_changed)
@@ -443,7 +519,9 @@ func try_store_vehicle_in_garkot(veh: NusantaraVehicle, garkot_key: String) -> D
 	var acc_id: String = GameManager.current_profile.account_id if GameManager.current_profile != null else ""
 	if not veh.is_owned_by(acc_id) and not GameManager.is_admin_session():
 		return {"ok": false, "error": "Hanya kendaraan pribadi milik Anda yang dapat disimpan di Garkot."}
-	var res := RoleplayManager.store_vehicle_in_garkot(int(veh.vehicle_type), garkot_key, veh.get_health(), veh.get_fuel())
+	if not RoleplayManager.has_method("store_vehicle_in_garkot"):
+		return {"ok": false, "error": "Tutup penuh & buka ulang aplikasi agar fitur simpan Garkot aktif."}
+	var res: Dictionary = RoleplayManager.call("store_vehicle_in_garkot", int(veh.vehicle_type), garkot_key, veh.get_health(), veh.get_fuel()) as Dictionary
 	if not bool(res.get("ok", false)):
 		return res
 	var exit_pos: Vector3 = veh.global_position + Vector3(2.2, 0.25, 0.0)

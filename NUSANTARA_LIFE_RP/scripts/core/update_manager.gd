@@ -117,13 +117,14 @@ func restart_to_apply() -> void:
 			can_save_pos = bool(rt.call("is_checkpoint_restored"))
 		var p := tree.current_scene.find_child("PlayerCharacter", true, false) as PlayerController
 		if p != null and is_instance_valid(p):
-			if can_save_pos:
-				var veh := p.get_current_vehicle()
+			if can_save_pos and GameManager.has_method("save_checkpoint"):
+				var veh := p.get_current_vehicle() if p.has_method("get_current_vehicle") else null
 				var save_pos: Vector3 = veh.global_position if (veh != null and is_instance_valid(veh)) else p.global_position
 				var save_yaw: float = veh.global_rotation.y if (veh != null and is_instance_valid(veh)) else (p.visual_root.rotation.y if p.visual_root != null else 0.0)
-				GameManager.save_checkpoint(save_pos, save_yaw, true)
-			else:
-				GameManager.mark_pending_update_resume()
+				GameManager.call("save_checkpoint", save_pos, save_yaw, true)
+			elif GameManager.has_method("mark_pending_update_resume"):
+				GameManager.call("mark_pending_update_resume")
+	var loaded_patch_now := false
 	if _pending_patch_to_load and FileAccess.file_exists(PATCH_FILE_PATH):
 		if _is_valid_pck_file(PATCH_FILE_PATH, 0) and ProjectSettings.load_resource_pack(PATCH_FILE_PATH, true):
 			var meta := _read_json_file(USER_VERSION_PATH)
@@ -134,6 +135,7 @@ func restart_to_apply() -> void:
 			if not m_ver.is_empty():
 				current_version = m_ver
 			patch_loaded_from_disk = true
+			loaded_patch_now = true
 		else:
 			_remove_cached_patch()
 	_pending_patch_to_load = false
@@ -144,6 +146,8 @@ func restart_to_apply() -> void:
 	_check_watchdog_timer = 0.0
 	_next_poll_timer = BACKGROUND_CHECK_INTERVAL_SEC
 	_set_state(UpdateState.IDLE)
+	if loaded_patch_now:
+		emit_signal("update_status_changed", "Patch terpasang! Tutup penuh & buka ulang aplikasi jika fitur inti belum berubah.", 100.0, false)
 	if GameManager != null:
 		GameManager.current_state = GameManager.GameState.BOOT
 	if tree != null:

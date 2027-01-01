@@ -61,25 +61,47 @@ func _ready() -> void:
 	_spawn_new_citizen_if_needed()
 	_refresh_reflection_probes_after_boot()
 
+func _has_disk_checkpoint_fallback() -> bool:
+	var cfg := ConfigFile.new()
+	if cfg.load("user://player_profile.cfg") != OK:
+		return false
+	var target_user := ""
+	if GameManager != null and GameManager.current_profile != null:
+		target_user = GameManager.current_profile.username.strip_edges()
+	if target_user.is_empty():
+		target_user = str(cfg.get_value("session", "last_update_username", "")).strip_edges()
+	if target_user.is_empty():
+		target_user = str(cfg.get_value("session", "last_username", "")).strip_edges()
+	if target_user.is_empty():
+		return false
+	var low := target_user.to_lower()
+	for sec: String in cfg.get_sections():
+		if sec.to_lower() == ("checkpoint_" + low) and bool(cfg.get_value(sec, "valid", false)):
+			return true
+		if sec.to_lower() == ("profile_" + low) and bool(cfg.get_value(sec, "has_checkpoint", false)):
+			return true
+	return false
+
 func _spawn_new_citizen_if_needed() -> void:
 	if player_char == null:
 		return
 	# Pemain yang sudah punya checkpoint tersimpan wajib kembali ke lokasi terakhir keluar,
-	# termasuk setelah update aplikasi — Taman Kota hanya untuk warga baru.
-	var cp := GameManager.get_saved_checkpoint()
-	if bool(cp.get("valid", false)):
+	# termasuk setelah update aplikasi — Taman Kota hanya fallback aman jika benar-benar belum ada checkpoint.
+	if GameManager != null and GameManager.has_method("get_saved_checkpoint"):
+		var cp: Dictionary = GameManager.call("get_saved_checkpoint") as Dictionary
+		if bool(cp.get("valid", false)):
+			return
+	if _has_disk_checkpoint_fallback():
 		return
-	var prof := GameManager.current_profile
-	if prof != null and not prof.has_ktp and not GameManager.is_admin_session():
-		var taman_spawn := Vector3(-80.0, 0.25, -97.6)
-		if player_char.has_method("teleport_to"):
-			player_char.teleport_to(taman_spawn, 0.0)
-		else:
-			player_char.global_position = taman_spawn
-		if streamer != null:
-			streamer.set_follow_target(player_char)
-		if env_ctrl != null:
-			env_ctrl.set_follow_target(player_char)
+	var taman_spawn := Vector3(-80.0, 0.25, -97.6)
+	if player_char.has_method("teleport_to"):
+		player_char.teleport_to(taman_spawn, 0.0)
+	else:
+		player_char.global_position = taman_spawn
+	if streamer != null:
+		streamer.set_follow_target(player_char)
+	if env_ctrl != null:
+		env_ctrl.set_follow_target(player_char)
 
 func _refresh_reflection_probes_after_boot() -> void:
 	var ref_q: int = int(GraphicsPresets.get_preset_data(SettingsManager.quality_preset).get("reflection_quality", 0))

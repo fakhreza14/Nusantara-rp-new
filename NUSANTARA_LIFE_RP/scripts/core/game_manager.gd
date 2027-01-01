@@ -972,7 +972,14 @@ func save_checkpoint(pos: Vector3, yaw: float, from_update: bool = false) -> voi
 		return
 	var cfg := ConfigFile.new()
 	cfg.load(PROFILE_SAVE_PATH)
-	var uname := current_profile.username if current_profile != null else "guest"
+	var uname := current_profile.username.strip_edges() if current_profile != null else ""
+	if uname.is_empty():
+		if from_update:
+			uname = str(cfg.get_value("session", "last_update_username", "")).strip_edges()
+			if uname.is_empty():
+				uname = str(cfg.get_value("session", "last_username", "")).strip_edges()
+		if uname.is_empty():
+			return
 	var sec := "checkpoint_" + uname
 	cfg.set_value(sec, "valid", true)
 	cfg.set_value(sec, "x", pos.x)
@@ -1004,47 +1011,61 @@ func save_checkpoint(pos: Vector3, yaw: float, from_update: bool = false) -> voi
 		_save_slots_for_user(uname)
 
 func get_saved_checkpoint() -> Dictionary:
-	var uname := current_profile.username if current_profile != null else "guest"
 	var cfg := ConfigFile.new()
-	if cfg.load(PROFILE_SAVE_PATH) == OK:
-		var sec := _find_section_case_insensitive(cfg, "checkpoint_" + uname)
-		if not sec.is_empty() and bool(cfg.get_value(sec, "valid", false)):
-			var px := float(cfg.get_value(sec, "x", 0.0))
-			var py := float(cfg.get_value(sec, "y", 0.0))
-			var pz := float(cfg.get_value(sec, "z", 0.0))
-			var yaw := float(cfg.get_value(sec, "yaw", 0.0))
-			if is_finite(px) and is_finite(py) and is_finite(pz) and absf(px) < 4850.0 and absf(pz) < 4850.0 and py > -5.0:
-				return {"valid": true, "pos": Vector3(px, py, pz), "yaw": yaw}
-		var psec := _find_section_case_insensitive(cfg, "profile_" + uname)
-		if not psec.is_empty() and bool(cfg.get_value(psec, "has_checkpoint", false)):
-			var ppx := float(cfg.get_value(psec, "checkpoint_pos_x", 0.0))
-			var ppy := float(cfg.get_value(psec, "checkpoint_pos_y", 0.0))
-			var ppz := float(cfg.get_value(psec, "checkpoint_pos_z", 0.0))
-			var pyaw := float(cfg.get_value(psec, "checkpoint_yaw", 0.0))
-			if is_finite(ppx) and is_finite(ppy) and is_finite(ppz) and absf(ppx) < 4850.0 and absf(ppz) < 4850.0 and ppy > -5.0:
-				return {"valid": true, "pos": Vector3(ppx, ppy, ppz), "yaw": pyaw}
+	var has_cfg := (cfg.load(PROFILE_SAVE_PATH) == OK)
+	var candidates: Array[String] = []
+	if current_profile != null:
+		var u0 := current_profile.username.strip_edges()
+		if not u0.is_empty():
+			candidates.append(u0)
+	if has_cfg:
+		var u_upd := str(cfg.get_value("session", "last_update_username", "")).strip_edges()
+		if not u_upd.is_empty() and not candidates.has(u_upd):
+			candidates.append(u_upd)
+		var u_last := str(cfg.get_value("session", "last_username", "")).strip_edges()
+		if not u_last.is_empty() and not candidates.has(u_last):
+			candidates.append(u_last)
+	if has_cfg:
+		for uname: String in candidates:
+			var sec := _find_section_case_insensitive(cfg, "checkpoint_" + uname)
+			if not sec.is_empty() and bool(cfg.get_value(sec, "valid", false)):
+				var px := float(cfg.get_value(sec, "x", 0.0))
+				var py := float(cfg.get_value(sec, "y", 0.0))
+				var pz := float(cfg.get_value(sec, "z", 0.0))
+				var yaw := float(cfg.get_value(sec, "yaw", 0.0))
+				if is_finite(px) and is_finite(py) and is_finite(pz) and absf(px) < 4850.0 and absf(pz) < 4850.0 and py > -5.0:
+					return {"valid": true, "pos": Vector3(px, py, pz), "yaw": yaw}
+			var psec := _find_section_case_insensitive(cfg, "profile_" + uname)
+			if not psec.is_empty() and bool(cfg.get_value(psec, "has_checkpoint", false)):
+				var ppx := float(cfg.get_value(psec, "checkpoint_pos_x", 0.0))
+				var ppy := float(cfg.get_value(psec, "checkpoint_pos_y", 0.0))
+				var ppz := float(cfg.get_value(psec, "checkpoint_pos_z", 0.0))
+				var pyaw := float(cfg.get_value(psec, "checkpoint_yaw", 0.0))
+				if is_finite(ppx) and is_finite(ppy) and is_finite(ppz) and absf(ppx) < 4850.0 and absf(ppz) < 4850.0 and ppy > -5.0:
+					return {"valid": true, "pos": Vector3(ppx, ppy, ppz), "yaw": pyaw}
 	if current_profile != null and current_profile.has_checkpoint:
 		var cp := current_profile.checkpoint_pos
 		if is_finite(cp.x) and is_finite(cp.y) and is_finite(cp.z) and absf(cp.x) < 4850.0 and absf(cp.z) < 4850.0 and cp.y > -5.0:
 			return {"valid": true, "pos": cp, "yaw": current_profile.checkpoint_yaw}
 	var scfg := ConfigFile.new()
 	if scfg.load(SLOTS_SAVE_PATH) == OK:
-		var ssec := _find_section_case_insensitive(scfg, "slots_" + uname)
-		if not ssec.is_empty():
-			var parsed: Variant = JSON.parse_string(str(scfg.get_value(ssec, "items_json", "[]")))
-			if parsed is Array and (parsed as Array).size() > 0:
-				var arr := parsed as Array
-				var a_idx := clampi(int(scfg.get_value(ssec, "active_index", 0)), 0, arr.size() - 1)
-				var entry: Variant = arr[a_idx]
-				if entry is Dictionary:
-					var d := entry as Dictionary
-					if bool(d.get("has_checkpoint", false)):
-						var spx := float(d.get("checkpoint_pos_x", 0.0))
-						var spy := float(d.get("checkpoint_pos_y", 0.0))
-						var spz := float(d.get("checkpoint_pos_z", 0.0))
-						var syaw := float(d.get("checkpoint_yaw", 0.0))
-						if is_finite(spx) and is_finite(spy) and is_finite(spz) and absf(spx) < 4850.0 and absf(spz) < 4850.0 and spy > -5.0:
-							return {"valid": true, "pos": Vector3(spx, spy, spz), "yaw": syaw}
+		for uname: String in candidates:
+			var ssec := _find_section_case_insensitive(scfg, "slots_" + uname)
+			if not ssec.is_empty():
+				var parsed: Variant = JSON.parse_string(str(scfg.get_value(ssec, "items_json", "[]")))
+				if parsed is Array and (parsed as Array).size() > 0:
+					var arr := parsed as Array
+					var a_idx := clampi(int(scfg.get_value(ssec, "active_index", 0)), 0, arr.size() - 1)
+					var entry: Variant = arr[a_idx]
+					if entry is Dictionary:
+						var d := entry as Dictionary
+						if bool(d.get("has_checkpoint", false)):
+							var spx := float(d.get("checkpoint_pos_x", 0.0))
+							var spy := float(d.get("checkpoint_pos_y", 0.0))
+							var spz := float(d.get("checkpoint_pos_z", 0.0))
+							var syaw := float(d.get("checkpoint_yaw", 0.0))
+							if is_finite(spx) and is_finite(spy) and is_finite(spz) and absf(spx) < 4850.0 and absf(spz) < 4850.0 and spy > -5.0:
+								return {"valid": true, "pos": Vector3(spx, spy, spz), "yaw": syaw}
 	return {"valid": false}
 
 func consume_post_update_flag() -> bool:

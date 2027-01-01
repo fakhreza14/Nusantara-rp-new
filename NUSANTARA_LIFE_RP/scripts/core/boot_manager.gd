@@ -137,10 +137,22 @@ func _process(delta: float) -> void:
 			_go_to_loading()
 
 func _go_to_loading() -> void:
-	var auto_enter := GameManager.consume_auto_enter_world_after_update()
+	var auto_enter := false
+	if GameManager != null and GameManager.has_method("consume_auto_enter_world_after_update"):
+		auto_enter = bool(GameManager.call("consume_auto_enter_world_after_update"))
+	else:
+		var cfg := ConfigFile.new()
+		if cfg.load("user://player_profile.cfg") == OK:
+			auto_enter = bool(cfg.get_value("session", "auto_enter_world_after_update", false))
+			if auto_enter:
+				cfg.set_value("session", "auto_enter_world_after_update", false)
+				cfg.save("user://player_profile.cfg")
 	if auto_enter:
-		GameManager.ensure_session_loaded_for_update()
-	var resume_world := auto_enter and GameManager.is_logged_in and GameManager.current_profile != null
+		if GameManager != null and GameManager.has_method("ensure_session_loaded_for_update"):
+			GameManager.call("ensure_session_loaded_for_update")
+		elif GameManager != null and GameManager.has_method("_load_last_session"):
+			GameManager.call("_load_last_session")
+	var resume_world := auto_enter and GameManager != null and GameManager.is_logged_in and GameManager.current_profile != null
 	var target_scene := GameManager.WORLD_SCENE_PATH if resume_world else GameManager.MAIN_MENU_SCENE_PATH
 	if not ResourceLoader.exists(target_scene):
 		resume_world = false

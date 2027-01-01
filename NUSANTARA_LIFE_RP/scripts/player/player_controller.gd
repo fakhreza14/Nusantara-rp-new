@@ -96,6 +96,7 @@ var _jump_side_bias: float = 0.0
 var _landing_impact_norm: float = 0.0
 var _ground_dist: float = 0.0
 var _ground_surface: String = "concrete"
+var _last_raw_input_y: float = 0.0
 var _swim_up_held: bool = false
 var _dive_down_held: bool = false
 
@@ -251,7 +252,7 @@ func trigger_punch() -> void:
 		_attack_timer = 0.44
 		_combo_step = 0
 		_combo_window = 0.0
-		visual_root.play_animation("stomp", 1.05)
+		visual_root.play_animation("stomp", 1.05, true)
 		var out_stomp := cl.apply_npc_hit(target, 36.0, false)
 		emit_signal("attack_feedback", "INJAKAN TELAK!" if out_stomp == "ko" else "INJAK LAWAN! (-36 HP)")
 		return
@@ -276,7 +277,7 @@ func trigger_punch() -> void:
 			knock = true
 			_combo_step = 0
 	_combo_window = 0.95
-	visual_root.play_animation(_attack_anim_name, 1.08)
+	visual_root.play_animation(_attack_anim_name, 1.08, true)
 
 	if cl != null and not target.is_empty():
 		var outcome := cl.apply_npc_hit(target, dmg, knock)
@@ -304,7 +305,7 @@ func trigger_shoot() -> void:
 	pistol_mag_ammo -= 1
 	_attack_anim_name = "pistol_shoot"
 	_attack_timer = 0.22
-	visual_root.play_animation("pistol_shoot", 1.15)
+	visual_root.play_animation("pistol_shoot", 1.15, true)
 	visual_root.flash_muzzle()
 	_play_gunshot_sfx()
 
@@ -315,6 +316,7 @@ func trigger_shoot() -> void:
 		if cam_fwd.length_squared() > 0.01:
 			fwd = cam_fwd.normalized()
 			visual_root.rotation.y = atan2(-fwd.x, -fwd.z)
+			_prev_yaw = visual_root.rotation.y
 
 	var muzzle := visual_root.get_muzzle_world_pos()
 	var end_pos := muzzle + fwd * 45.0
@@ -440,8 +442,13 @@ func _clear_transient_states() -> void:
 	_seq_wp_index = 0
 	_seq_phase = 0
 	_move_input = Vector2.ZERO
+	_last_raw_input_y = 0.0
 	_sprint_active = false
 	_crouch_active = false
+	_attack_timer = 0.0
+	_attack_anim_name = ""
+	_combo_step = 0
+	_combo_window = 0.0
 	_clear_jump_timers()
 	_water_areas.clear()
 	_in_water_volume = false
@@ -453,6 +460,7 @@ func _clear_transient_states() -> void:
 	crouch_col.disabled = true
 	standing_col.disabled = false
 	visual_root.rotation.z = 0.0
+	visual_root.set_motion_context(0.0, 0.0)
 	if camera_rig != null:
 		camera_rig.set_crouch(false)
 		camera_rig.set_vertical_offset(0.0)
@@ -732,6 +740,8 @@ func begin_exit_vehicle(veh: NusantaraVehicle) -> void:
 	global_position = _seq_start_pos
 	visual_root.rotation.y = _seq_start_yaw
 	visual_root.rotation.z = 0.0
+	_prev_yaw = _seq_start_yaw
+	visual_root.set_motion_context(0.0, 0.0)
 	current_state = MoveState.EXITING_VEHICLE
 	set_physics_process(true)
 
@@ -739,7 +749,7 @@ func begin_exit_vehicle(veh: NusantaraVehicle) -> void:
 		camera_rig.snap_to_yaw(cam_yaw_snap)
 		camera_rig.global_position = global_position + Vector3(0, 1.48, 0)
 		camera_rig.camera.current = true
-	visual_root.play_animation("dismount_moto" if _seq_is_moto else "exit_car_step")
+	visual_root.play_animation("dismount_moto" if _seq_is_moto else "exit_car_step", 1.0, true)
 	emit_signal("state_changed", "EXITING_VEHICLE")
 	emit_signal("vehicle_exited")
 
@@ -805,12 +815,16 @@ func _physics_process(delta: float) -> void:
 	if is_fainted:
 		velocity.x = 0.0
 		velocity.z = 0.0
+		crouch_col.disabled = true
+		standing_col.disabled = false
 		if not is_on_floor():
 			velocity.y -= GRAVITY * delta
 		else:
 			velocity.y = 0.0
 		move_and_slide()
 		if visual_root != null:
+			visual_root.rotation.z = lerpf(visual_root.rotation.z, 0.0, 1.0 - exp(-12.0 * delta))
+			visual_root.set_motion_context(0.0, 0.0)
 			visual_root.clear_jump_context()
 			visual_root.play_animation("fainted")
 		if camera_rig != null:
@@ -888,6 +902,7 @@ func _physics_process(delta: float) -> void:
 
 	var kb := Input.get_vector("ui_left", "ui_right", "ui_up", "ui_down")
 	var raw_input := _move_input if _move_input.length() > 0.05 else kb
+	_last_raw_input_y = raw_input.y
 
 	if current_state == MoveState.SIT:
 		velocity = Vector3.ZERO
@@ -1014,19 +1029,20 @@ func _physics_process(delta: float) -> void:
 	if move_dir.length_squared() > 0.01:
 		var target_yaw := atan2(-move_dir.x, -move_dir.z)
 		var turn_rate := 11.0 if is_on_floor() else 4.2
-		visual_root.rotation.y = lerp_angle(visual_root.rotation.y, target_yaw, clampf(delta * turn_rate, 0.0, 1.0))
-		# Miring tubuh halus & putaran pinggang/bahu saat berbelok cepat agar tidak kaku
+		visual_root.rotation.y = lerp_angle(visual_root.rotation.y, target_yaw, 1.0 - exp(-turn_rate * delta))
+		# Miring tubuh halus & putaran pinggang/bahu saat berbelok cepat (frame-rate independent)
 		var yaw_diff := wrapf(visual_root.rotation.y - _prev_yaw, -PI, PI)
 		_prev_yaw = visual_root.rotation.y
-		var turn_bias := clampf(yaw_diff / maxf(delta * 5.0, 0.02), -1.0, 1.0)
+		var yaw_vel := yaw_diff / maxf(delta, 0.001)
+		var turn_bias := clampf(yaw_vel / 5.0, -1.0, 1.0)
 		var spd_norm := clampf(Vector2(velocity.x, velocity.z).length() / RUN_SPEED, 0.0, 1.5)
 		visual_root.set_motion_context(spd_norm, turn_bias if is_on_floor() else 0.0)
-		var bank := clampf(yaw_diff * 1.6, -0.16, 0.16) if input_mag > 0.55 and is_on_floor() else 0.0
-		visual_root.rotation.z = lerpf(visual_root.rotation.z, bank, clampf(delta * 10.0, 0.0, 1.0))
+		var bank := clampf(yaw_vel * 0.026, -0.16, 0.16) if input_mag > 0.55 and is_on_floor() else 0.0
+		visual_root.rotation.z = lerpf(visual_root.rotation.z, bank, 1.0 - exp(-10.0 * delta))
 	else:
 		_prev_yaw = visual_root.rotation.y
 		visual_root.set_motion_context(0.0, 0.0)
-		visual_root.rotation.z = lerpf(visual_root.rotation.z, 0.0, clampf(delta * 10.0, 0.0, 1.0))
+		visual_root.rotation.z = lerpf(visual_root.rotation.z, 0.0, 1.0 - exp(-10.0 * delta))
 
 	move_and_slide()
 	if global_position.y < -15.0:
@@ -1037,7 +1053,12 @@ func _physics_process(delta: float) -> void:
 		global_position.z = clampf(global_position.z, -4880.0, 4880.0)
 
 	if _nearby_ladders.size() > 0 and input_mag > 0.25 and _climb_reenter_cooldown <= 0.0:
-		_enter_climb(_nearby_ladders[0])
+		var cand_ladder: InteractableObject = _nearby_ladders[0]
+		if cand_ladder != null and is_instance_valid(cand_ladder):
+			var face_vec := cand_ladder.global_transform.basis * cand_ladder.climb_facing_dir
+			face_vec.y = 0.0
+			if face_vec.length_squared() < 0.001 or move_dir.dot(face_vec.normalized()) > 0.22:
+				_enter_climb(cand_ladder)
 
 	_resolve_state(input_mag)
 	_update_camera_and_anim(delta, input_mag)
@@ -1048,7 +1069,8 @@ func _process_water_movement(raw_input: Vector2, water_depth: float, delta: floa
 	_clear_jump_timers()
 	crouch_col.disabled = true
 	standing_col.disabled = false
-	visual_root.rotation.z = lerpf(visual_root.rotation.z, 0.0, clampf(delta * 8.0, 0.0, 1.0))
+	visual_root.set_motion_context(0.0, 0.0)
+	visual_root.rotation.z = lerpf(visual_root.rotation.z, 0.0, 1.0 - exp(-8.0 * delta))
 
 	var cam_basis := camera_rig.get_flat_basis() if camera_rig != null else Basis.IDENTITY
 	var move_dir := (cam_basis * Vector3(raw_input.x, 0.0, raw_input.y))
@@ -1079,7 +1101,8 @@ func _process_water_movement(raw_input: Vector2, water_depth: float, delta: floa
 
 	if move_dir.length_squared() > 0.01:
 		var target_yaw := atan2(-move_dir.x, -move_dir.z)
-		visual_root.rotation.y = lerp_angle(visual_root.rotation.y, target_yaw, clampf(delta * 8.0, 0.0, 1.0))
+		visual_root.rotation.y = lerp_angle(visual_root.rotation.y, target_yaw, 1.0 - exp(-8.0 * delta))
+	_prev_yaw = visual_root.rotation.y
 
 	move_and_slide()
 
@@ -1105,6 +1128,9 @@ func _exit_water_to_land() -> void:
 	_swim_up_held = false
 	_dive_down_held = false
 	_oxygen = 100.0
+	_prev_yaw = visual_root.rotation.y
+	if visual_root != null:
+		visual_root.set_motion_context(0.0, 0.0)
 	current_state = MoveState.IDLE
 	emit_signal("water_state_changed", false, false, 100.0)
 	emit_signal("state_changed", "IDLE")
@@ -1228,6 +1254,8 @@ func _update_camera_and_anim(delta: float, input_mag: float) -> void:
 
 	if _attack_timer > 0.0 and not _attack_anim_name.is_empty():
 		visual_root.clear_jump_context()
+		if input_mag <= 0.05:
+			visual_root.set_motion_context(0.0, 0.0)
 		visual_root.play_animation(_attack_anim_name, 1.08)
 		return
 
@@ -1237,7 +1265,7 @@ func _update_camera_and_anim(delta: float, input_mag: float) -> void:
 			visual_root.play_animation("sit")
 		MoveState.CLIMB:
 			visual_root.clear_jump_context()
-			var climb_spd := 1.0 if absf(_move_input.y) > 0.1 else 0.0
+			var climb_spd := 1.0 if absf(_last_raw_input_y) > 0.1 else 0.0
 			visual_root.play_animation("climb", climb_spd)
 		MoveState.SWIM, MoveState.DIVE:
 			visual_root.clear_jump_context()
@@ -1305,6 +1333,9 @@ func _sit_on_bench(bench: InteractableObject) -> void:
 	var seat_t := bench.get_seat_global_transform()
 	global_position = seat_t.origin
 	visual_root.global_rotation.y = seat_t.basis.get_euler().y
+	visual_root.rotation.z = 0.0
+	_prev_yaw = visual_root.rotation.y
+	visual_root.set_motion_context(0.0, 0.0)
 	current_state = MoveState.SIT
 	emit_signal("state_changed", "SIT")
 	emit_signal("interact_prompt_changed", true, "Berdiri")
@@ -1313,6 +1344,8 @@ func _stand_up_from_bench() -> void:
 	if _sitting_bench != null:
 		global_position = _sitting_bench.get_seat_exit_position()
 	_sitting_bench = null
+	velocity = Vector3.ZERO
+	_prev_yaw = visual_root.rotation.y
 	crouch_col.disabled = true
 	standing_col.disabled = false
 	current_state = MoveState.IDLE
@@ -1330,6 +1363,9 @@ func _enter_climb(ladder: InteractableObject) -> void:
 	velocity = Vector3.ZERO
 	var face := ladder.global_transform.basis * ladder.climb_facing_dir
 	visual_root.rotation.y = atan2(-face.x, -face.z)
+	visual_root.rotation.z = 0.0
+	_prev_yaw = visual_root.rotation.y
+	visual_root.set_motion_context(0.0, 0.0)
 	emit_signal("state_changed", "CLIMB")
 	emit_signal("interact_prompt_changed", false, "")
 
@@ -1537,6 +1573,7 @@ func _process_exit_vehicle_sequence(delta: float) -> void:
 		visual_root.play_animation("dismount_moto", 1.0)
 		if _seq_timer >= dur:
 			global_position = exit_pos
+			_prev_yaw = visual_root.rotation.y
 			_seq_vehicle.finish_animated_exit(self)
 			_seq_vehicle = null
 			crouch_col.disabled = true
@@ -1561,15 +1598,16 @@ func _process_exit_vehicle_sequence(delta: float) -> void:
 				global_position = seat_pos.lerp(sill_pos, smoothstep(0.0, 1.0, u / 0.40))
 			else:
 				global_position = sill_pos.lerp(exit_pos, smoothstep(0.0, 1.0, (u - 0.40) / 0.60))
-			visual_root.rotation.y = lerp_angle(visual_root.rotation.y, out_yaw, clampf(delta * 9.0, 0.0, 1.0))
+			visual_root.rotation.y = lerp_angle(visual_root.rotation.y, out_yaw, 1.0 - exp(-9.0 * delta))
 		elif _seq_timer < t_close_end:
-			global_position = global_position.lerp(exit_pos, clampf(delta * 14.0, 0.0, 1.0))
-			visual_root.rotation.y = lerp_angle(visual_root.rotation.y, out_yaw, clampf(delta * 10.0, 0.0, 1.0))
+			global_position = global_position.lerp(exit_pos, 1.0 - exp(-14.0 * delta))
+			visual_root.rotation.y = lerp_angle(visual_root.rotation.y, out_yaw, 1.0 - exp(-10.0 * delta))
 			if not _seq_door_closed:
 				_seq_door_closed = true
 				_seq_vehicle.set_sequence_door(false)
 		else:
 			global_position = exit_pos
+			_prev_yaw = visual_root.rotation.y
 			_seq_vehicle.finish_animated_exit(self)
 			_seq_vehicle = null
 			crouch_col.disabled = true

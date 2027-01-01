@@ -76,7 +76,7 @@ func set_sprint(sprinting: bool) -> void:
 	_target_fov = 70.0 if sprinting else 62.0
 
 func set_vertical_offset(y_off: float) -> void:
-	_jump_vert_offset = clampf(y_off, -0.25, 0.20)
+	_jump_vert_offset = clampf(y_off, -0.95, 0.25)
 
 func set_clothing_shop_mode(enabled: bool, char_world_yaw: float = 0.0) -> void:
 	_shop_mode = enabled
@@ -99,7 +99,7 @@ func get_flat_basis() -> Basis:
 
 func update_follow(target_pos: Vector3, delta: float) -> void:
 	var blend_goal := 1.0 if _shop_mode else 0.0
-	_shop_blend = lerpf(_shop_blend, blend_goal, clampf(delta * 5.2, 0.0, 1.0))
+	_shop_blend = lerpf(_shop_blend, blend_goal, 1.0 - exp(-5.2 * delta))
 	if absf(_shop_blend - blend_goal) < 0.002:
 		_shop_blend = blend_goal
 
@@ -107,11 +107,11 @@ func update_follow(target_pos: Vector3, delta: float) -> void:
 	var normal_pos := target_pos + Vector3(0.0, _target_height + _jump_vert_offset, 0.0) + normal_right
 
 	if _shop_blend <= 0.001:
-		global_position = global_position.lerp(normal_pos, clampf(delta * follow_speed, 0.0, 1.0))
-		rotation.y = lerp_angle(rotation.y, _yaw, clampf(delta * 20.0, 0.0, 1.0))
-		rotation.x = lerpf(rotation.x, _pitch, clampf(delta * 20.0, 0.0, 1.0))
-		spring_arm.spring_length = lerpf(spring_arm.spring_length, _normal_spring_len, clampf(delta * 8.0, 0.0, 1.0))
-		camera.fov = lerpf(camera.fov, _target_fov, clampf(delta * 8.0, 0.0, 1.0))
+		global_position = global_position.lerp(normal_pos, 1.0 - exp(-follow_speed * delta))
+		rotation.y = lerp_angle(rotation.y, _yaw, 1.0 - exp(-20.0 * delta))
+		rotation.x = lerpf(rotation.x, _pitch, 1.0 - exp(-20.0 * delta))
+		spring_arm.spring_length = lerpf(spring_arm.spring_length, _normal_spring_len, 1.0 - exp(-8.0 * delta))
+		camera.fov = lerpf(camera.fov, _target_fov, 1.0 - exp(-8.0 * delta))
 		return
 
 	# Transisi halus ke framing Toko Pakaian (karakter di kanan layar, panel library di kiri)
@@ -133,8 +133,8 @@ func update_follow(target_pos: Vector3, delta: float) -> void:
 	var blended_dist := lerpf(_normal_spring_len, shop_dist, ease_t)
 	var blended_fov := lerpf(_target_fov, shop_fov, ease_t)
 
-	global_position = global_position.lerp(blended_pos, clampf(delta * 12.0, 0.0, 1.0))
-	rotation.y = lerp_angle(rotation.y, blended_yaw, clampf(delta * 14.0, 0.0, 1.0))
-	rotation.x = lerpf(rotation.x, blended_pitch, clampf(delta * 14.0, 0.0, 1.0))
-	spring_arm.spring_length = lerpf(spring_arm.spring_length, blended_dist, clampf(delta * 10.0, 0.0, 1.0))
-	camera.fov = lerpf(camera.fov, blended_fov, clampf(delta * 8.0, 0.0, 1.0))
+	global_position = global_position.lerp(blended_pos, 1.0 - exp(-12.0 * delta))
+	rotation.y = lerp_angle(rotation.y, blended_yaw, 1.0 - exp(-14.0 * delta))
+	rotation.x = lerpf(rotation.x, blended_pitch, 1.0 - exp(-14.0 * delta))
+	spring_arm.spring_length = lerpf(spring_arm.spring_length, blended_dist, 1.0 - exp(-10.0 * delta))
+	camera.fov = lerpf(camera.fov, blended_fov, 1.0 - exp(-8.0 * delta))

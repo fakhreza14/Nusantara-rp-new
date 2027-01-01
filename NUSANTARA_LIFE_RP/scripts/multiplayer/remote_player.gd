@@ -132,9 +132,10 @@ func _process(delta: float) -> void:
 	var prev_pos := global_position
 	if global_position.distance_squared_to(_target_pos) > 64.0:
 		global_position = _target_pos
+		_est_vel = Vector3.ZERO
 	else:
-		var xz_t := clampf(delta * 13.0, 0.0, 1.0)
-		var y_t := clampf(delta * 17.0, 0.0, 1.0)
+		var xz_t := 1.0 - exp(-13.0 * delta)
+		var y_t := 1.0 - exp(-17.0 * delta)
 		global_position = Vector3(
 			lerpf(global_position.x, _target_pos.x, xz_t),
 			lerpf(global_position.y, _target_pos.y, y_t),
@@ -143,14 +144,14 @@ func _process(delta: float) -> void:
 	var step_dist := Vector2(global_position.x - prev_pos.x, global_position.z - prev_pos.z).length()
 
 	if _in_vehicle and _veh_proxy != null and _veh_proxy.visible:
-		_veh_proxy.rotation.y = lerp_angle(_veh_proxy.rotation.y, _target_yaw, clampf(delta * 12.0, 0.0, 1.0))
+		_veh_proxy.rotation.y = lerp_angle(_veh_proxy.rotation.y, _target_yaw, 1.0 - exp(-12.0 * delta))
 		var spin := step_dist / _proxy_wheel_radius
 		for piv in _proxy_wheel_pivots:
 			if is_instance_valid(piv):
 				(piv as Node3D).rotate_x(spin)
 	elif _animator != null and _animator.visible:
 		var target_anim_yaw := (_target_yaw + PI) if (_in_vehicle and _veh_type == NusantaraVehicleSpecs.VehicleType.MOTORCYCLE) else _target_yaw
-		_animator.rotation.y = lerp_angle(_animator.rotation.y, target_anim_yaw, clampf(delta * 12.0, 0.0, 1.0))
+		_animator.rotation.y = lerp_angle(_animator.rotation.y, target_anim_yaw, 1.0 - exp(-12.0 * delta))
 
 		var horiz_spd := Vector2(_est_vel.x, _est_vel.z).length()
 		var horiz_norm := clampf(horiz_spd / 5.6, 0.0, 1.35)

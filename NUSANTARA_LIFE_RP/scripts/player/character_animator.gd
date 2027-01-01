@@ -76,6 +76,8 @@ var _using_external_glb: bool = false
 var _ext_procedural_rig: bool = false
 var _ext_anim_speed: float = 1.0
 var _ext_phase: float = 0.0
+var _ext_gait_phase: float = 0.0
+var _ext_state_time: float = 0.0
 var _ext_model_scale: float = 1.0
 var _ext_skel_to_char_basis: Basis = Basis.IDENTITY
 var _ext_bones: Dictionary = {}
@@ -1256,7 +1258,7 @@ func set_skeletal_lod(distant: bool) -> void:
 	if anim_tree != null and not _using_external_glb:
 		anim_tree.active = not distant
 		if not distant and state_machine != null and not _current_anim.is_empty():
-			var sm_anim := "idle" if _current_anim == "fainted" else _current_anim
+			var sm_anim := "idle" if (_current_anim == "fainted" or (anim_player != null and not anim_player.has_animation(_current_anim))) else _current_anim
 			state_machine.start(sm_anim)
 			_current_sm_state = sm_anim
 
@@ -1301,6 +1303,8 @@ func _update_faint_body_tilt(dt: float) -> void:
 		_faint_tilt_blend = move_toward(_faint_tilt_blend, target_b, dt * (2.8 if want_faint else 4.0))
 		var e := _faint_tilt_blend * _faint_tilt_blend * (3.0 - 2.0 * _faint_tilt_blend)
 		rotation.x = lerpf(0.0, -PI * 0.49, e)
+		if want_faint:
+			rotation.z = lerpf(rotation.z, 0.0, 1.0 - exp(-12.0 * dt))
 		position.y = lerpf(_base_local_y, _base_local_y + 0.14, e)
 
 func _process(delta: float) -> void:
@@ -1343,12 +1347,11 @@ func _apply_procedural_overlay(dt: float) -> void:
 	if skeleton == null:
 		return
 	_life_time += dt
-	_look_pitch_smooth = lerpf(_look_pitch_smooth, _look_pitch_rad, clampf(dt * 9.0, 0.0, 1.0))
-	_turn_lean = lerpf(_turn_lean, _turn_lean_target, clampf(dt * 10.0, 0.0, 1.0))
+	_look_pitch_smooth = lerpf(_look_pitch_smooth, _look_pitch_rad, 1.0 - exp(-9.0 * dt))
+	_turn_lean = lerpf(_turn_lean, _turn_lean_target, 1.0 - exp(-10.0 * dt))
 
 	if follow_global_profile and _neck_idx >= 0:
-		var q := Quaternion.from_euler(Vector3(_look_pitch_smooth * 0.45, 0.0, 0.0))
-		skeleton.set_bone_pose_rotation(_neck_idx, q)
+		_add_bone_rot_offset(_neck_idx, Vector3(_look_pitch_smooth * 0.45, 0.0, 0.0), 1.0)
 
 	if _current_anim == "drive_car" or _current_anim == "ride_moto":
 		_apply_driving_biomechanics()
@@ -1463,11 +1466,16 @@ func _apply_jump_biomechanics(delta: float) -> void:
 			_add_bone_rot_offset(_bone_spine, Vector3(-0.08 * depth, side * 0.08, side * 0.05), w)
 			_add_bone_rot_offset(_bone_chest, Vector3(-0.05 * depth, 0.0, 0.0), w)
 			_add_bone_rot_offset(_bone_head, Vector3(0.10 * depth, 0.0, -side * 0.06), w)
-			# Pastikan kaki tetap rata menapak tanpa tembus lantai saat hips turun
+			# Pastikan kedua kaki tetap rata menapak tanpa tembus lantai saat hips turun
 			var hp := skeleton.get_bone_pose_position(_bone_hips)
-			var th_x := skeleton.get_bone_pose_rotation(_bone_thigh_l).get_euler().x
-			var sh_x := skeleton.get_bone_pose_rotation(_bone_shin_l).get_euler().x
-			var min_hip_y := 0.05 + 0.41 * cos(th_x) + 0.41 * cos(th_x + sh_x) + 0.070
+			var hip_rx := skeleton.get_bone_pose_rotation(_bone_hips).get_euler().x if _bone_hips >= 0 else 0.0
+			var th_lx := hip_rx + (skeleton.get_bone_pose_rotation(_bone_thigh_l).get_euler().x if _bone_thigh_l >= 0 else 0.0)
+			var sh_lx := skeleton.get_bone_pose_rotation(_bone_shin_l).get_euler().x if _bone_shin_l >= 0 else 0.0
+			var th_rx := hip_rx + (skeleton.get_bone_pose_rotation(_bone_thigh_r).get_euler().x if _bone_thigh_r >= 0 else 0.0)
+			var sh_rx := skeleton.get_bone_pose_rotation(_bone_shin_r).get_euler().x if _bone_shin_r >= 0 else 0.0
+			var h_l := 0.05 + 0.41 * cos(th_lx) + 0.41 * cos(th_lx + sh_lx)
+			var h_r := 0.05 + 0.41 * cos(th_rx) + 0.41 * cos(th_rx + sh_rx)
+			var min_hip_y := maxf(h_l, h_r) + 0.055
 			hp.y = maxf(hp.y, min_hip_y)
 			skeleton.set_bone_pose_position(_bone_hips, hp)
 		"jump_takeoff":
@@ -1518,9 +1526,14 @@ func _apply_jump_biomechanics(delta: float) -> void:
 			_add_bone_rot_offset(_bone_arm_r, Vector3(0.24 * imp, 0.0, -0.16 * imp), w)
 			var extra_drop := 0.10 * imp
 			var hp := skeleton.get_bone_pose_position(_bone_hips)
-			var th_x := skeleton.get_bone_pose_rotation(_bone_thigh_l).get_euler().x
-			var sh_x := skeleton.get_bone_pose_rotation(_bone_shin_l).get_euler().x
-			var min_hip_y := 0.05 + 0.41 * cos(th_x) + 0.41 * cos(th_x + sh_x) + 0.070
+			var hip_rx := skeleton.get_bone_pose_rotation(_bone_hips).get_euler().x if _bone_hips >= 0 else 0.0
+			var th_lx := hip_rx + (skeleton.get_bone_pose_rotation(_bone_thigh_l).get_euler().x if _bone_thigh_l >= 0 else 0.0)
+			var sh_lx := skeleton.get_bone_pose_rotation(_bone_shin_l).get_euler().x if _bone_shin_l >= 0 else 0.0
+			var th_rx := hip_rx + (skeleton.get_bone_pose_rotation(_bone_thigh_r).get_euler().x if _bone_thigh_r >= 0 else 0.0)
+			var sh_rx := skeleton.get_bone_pose_rotation(_bone_shin_r).get_euler().x if _bone_shin_r >= 0 else 0.0
+			var h_l := 0.05 + 0.41 * cos(th_lx) + 0.41 * cos(th_lx + sh_lx)
+			var h_r := 0.05 + 0.41 * cos(th_rx) + 0.41 * cos(th_rx + sh_rx)
+			var min_hip_y := maxf(h_l, h_r) + 0.055
 			hp.y = maxf(clampf(hp.y - extra_drop, 0.68, 0.89), min_hip_y)
 			skeleton.set_bone_pose_position(_bone_hips, hp)
 		"jump_recover":
@@ -2565,18 +2578,24 @@ func _build_animation_tree() -> void:
 	_add_sm_transition(sm, "Start", "idle", 0.0)
 	var pairs := [
 		["idle", "walk", 0.14], ["walk", "idle", 0.16],
+		["idle", "run", 0.14], ["run", "idle", 0.16],
+		["idle", "sprint", 0.14], ["sprint", "idle", 0.16],
 		["walk", "run", 0.14], ["run", "walk", 0.14],
+		["walk", "sprint", 0.14], ["sprint", "walk", 0.14],
 		["run", "sprint", 0.14], ["sprint", "run", 0.14],
 		["idle", "jump_prep", 0.06], ["walk", "jump_prep", 0.06],
 		["run", "jump_prep", 0.05], ["sprint", "jump_prep", 0.05],
+		["crouch_idle", "jump_prep", 0.06], ["crouch_walk", "jump_prep", 0.06],
 		["jump_land", "jump_prep", 0.06], ["jump_recover", "jump_prep", 0.06],
-		["jump_prep", "idle", 0.12], ["jump_prep", "jump_takeoff", 0.04],
+		["jump_prep", "idle", 0.12], ["jump_prep", "jump_takeoff", 0.04], ["jump_prep", "falling", 0.08],
 		["jump_takeoff", "jump_airborne", 0.10],
 		["jump_takeoff", "jump_run_air", 0.10],
 		["jump_takeoff", "jump_vault", 0.08],
 		["jump_takeoff", "jump_land", 0.08],
+		["jump_takeoff", "falling", 0.10],
 		["idle", "falling", 0.14], ["walk", "falling", 0.14],
 		["run", "falling", 0.14], ["sprint", "falling", 0.14],
+		["crouch_idle", "falling", 0.12], ["crouch_walk", "falling", 0.12],
 		["jump_airborne", "falling", 0.16],
 		["jump_run_air", "falling", 0.16],
 		["jump_vault", "falling", 0.14],
@@ -2585,10 +2604,14 @@ func _build_animation_tree() -> void:
 		["jump_vault", "jump_land", 0.08],
 		["falling", "jump_land", 0.07],
 		["jump_land", "jump_recover", 0.10],
+		["jump_land", "idle", 0.16],
+		["jump_land", "falling", 0.10],
 		["jump_recover", "idle", 0.18],
 		["jump_recover", "walk", 0.14],
 		["jump_recover", "run", 0.14],
 		["jump_recover", "sprint", 0.14],
+		["jump_recover", "crouch_walk", 0.14],
+		["jump_recover", "falling", 0.12],
 		["jump_airborne", "jump_run_air", 0.16], ["jump_run_air", "jump_airborne", 0.16],
 		["jump_vault", "jump_airborne", 0.14], ["jump_vault", "jump_run_air", 0.14],
 		["jump_land", "walk", 0.15],
@@ -2599,46 +2622,58 @@ func _build_animation_tree() -> void:
 		["run", "jump_land", 0.08], ["sprint", "jump_land", 0.08],
 		["falling", "jump_airborne", 0.14],
 		["idle", "crouch_idle", 0.18], ["crouch_idle", "idle", 0.22],
-		["walk", "crouch_idle", 0.19], ["run", "crouch_idle", 0.20],
+		["walk", "crouch_idle", 0.19], ["run", "crouch_idle", 0.20], ["sprint", "crouch_idle", 0.18],
 		["crouch_idle", "crouch_walk", 0.18], ["crouch_walk", "crouch_idle", 0.20],
 		["walk", "crouch_walk", 0.18], ["crouch_walk", "walk", 0.22],
 		["run", "crouch_walk", 0.20], ["crouch_walk", "run", 0.22],
-		["idle", "sit", 0.18], ["sit", "idle", 0.18], ["walk", "sit", 0.18],
+		["sprint", "crouch_walk", 0.18], ["crouch_walk", "sprint", 0.18],
+		["crouch_idle", "swim", 0.20], ["crouch_walk", "swim", 0.20],
+		["crouch_idle", "tread_water", 0.20], ["crouch_walk", "tread_water", 0.20],
+		["idle", "sit", 0.18], ["sit", "idle", 0.18], ["walk", "sit", 0.18], ["run", "sit", 0.18], ["sprint", "sit", 0.18],
+		["crouch_idle", "sit", 0.18], ["crouch_walk", "sit", 0.18],
 		["idle", "climb", 0.15], ["climb", "idle", 0.15],
-		["walk", "climb", 0.15], ["run", "climb", 0.15],
+		["walk", "climb", 0.15], ["run", "climb", 0.15], ["sprint", "climb", 0.15],
+		["crouch_idle", "climb", 0.15], ["crouch_walk", "climb", 0.15],
 		["climb", "jump_airborne", 0.12], ["climb", "jump_run_air", 0.12],
 		["climb", "jump_takeoff", 0.08], ["climb", "falling", 0.12],
 		["idle", "swim", 0.20], ["swim", "idle", 0.20],
 		["walk", "swim", 0.20], ["run", "swim", 0.20], ["sprint", "swim", 0.20],
+		["swim", "walk", 0.18], ["swim", "run", 0.18], ["swim", "sprint", 0.18],
+		["swim", "jump_airborne", 0.16], ["swim", "falling", 0.16],
 		["idle", "tread_water", 0.20], ["tread_water", "idle", 0.20],
-		["walk", "tread_water", 0.20], ["run", "tread_water", 0.20],
+		["walk", "tread_water", 0.20], ["run", "tread_water", 0.20], ["sprint", "tread_water", 0.20],
+		["tread_water", "walk", 0.18], ["tread_water", "run", 0.18], ["tread_water", "sprint", 0.18],
 		["swim", "tread_water", 0.18], ["tread_water", "swim", 0.18],
 		["falling", "tread_water", 0.16], ["jump_airborne", "tread_water", 0.16], ["jump_run_air", "tread_water", 0.16],
 		["falling", "swim", 0.16], ["jump_airborne", "swim", 0.16], ["jump_run_air", "swim", 0.16],
-		["idle", "ride_moto", 0.15], ["ride_moto", "idle", 0.15],
-		["idle", "drive_car", 0.15], ["drive_car", "idle", 0.15],
+		["idle", "ride_moto", 0.15], ["ride_moto", "idle", 0.15], ["ride_moto", "falling", 0.12], ["ride_moto", "knockdown", 0.08],
+		["idle", "drive_car", 0.15], ["drive_car", "idle", 0.15], ["drive_car", "falling", 0.12], ["drive_car", "knockdown", 0.08],
 		["idle", "enter_car_reach", 0.10], ["walk", "enter_car_reach", 0.10],
 		["run", "enter_car_reach", 0.10], ["sprint", "enter_car_reach", 0.10],
+		["crouch_idle", "enter_car_reach", 0.10], ["crouch_walk", "enter_car_reach", 0.10],
 		["enter_car_reach", "enter_car_step", 0.08], ["enter_car_reach", "idle", 0.12],
 		["enter_car_step", "drive_car", 0.08], ["enter_car_step", "idle", 0.12],
 		["drive_car", "exit_car_step", 0.08], ["idle", "exit_car_step", 0.08],
 		["exit_car_step", "idle", 0.14], ["exit_car_step", "walk", 0.14],
-		["idle", "mount_moto", 0.10], ["walk", "mount_moto", 0.10], ["run", "mount_moto", 0.10],
+		["exit_car_step", "run", 0.14], ["exit_car_step", "sprint", 0.14], ["exit_car_step", "crouch_idle", 0.14],
+		["idle", "mount_moto", 0.10], ["walk", "mount_moto", 0.10], ["run", "mount_moto", 0.10], ["sprint", "mount_moto", 0.10],
+		["crouch_idle", "mount_moto", 0.10], ["crouch_walk", "mount_moto", 0.10],
 		["mount_moto", "ride_moto", 0.08], ["mount_moto", "idle", 0.12],
 		["ride_moto", "dismount_moto", 0.08], ["idle", "dismount_moto", 0.08],
 		["dismount_moto", "idle", 0.14], ["dismount_moto", "walk", 0.14],
+		["dismount_moto", "run", 0.14], ["dismount_moto", "sprint", 0.14], ["dismount_moto", "crouch_idle", 0.14],
 		# Transisi kombo pukul, injak, jatuh, bangun, & pistol
-		["idle", "punch_jab", 0.05], ["walk", "punch_jab", 0.05], ["run", "punch_jab", 0.05], ["crouch_idle", "punch_jab", 0.06], ["crouch_walk", "punch_jab", 0.06],
-		["punch_jab", "punch_cross", 0.05], ["punch_jab", "idle", 0.12], ["punch_jab", "walk", 0.12],
-		["punch_cross", "punch_hook", 0.05], ["punch_cross", "idle", 0.12], ["punch_cross", "walk", 0.12],
-		["punch_hook", "idle", 0.14], ["punch_hook", "walk", 0.14], ["punch_hook", "punch_jab", 0.06],
-		["idle", "stomp", 0.06], ["walk", "stomp", 0.06], ["run", "stomp", 0.06], ["stomp", "idle", 0.14], ["stomp", "walk", 0.14],
-		["idle", "knockdown", 0.06], ["walk", "knockdown", 0.06], ["run", "knockdown", 0.06], ["pistol_idle", "knockdown", 0.06],
+		["idle", "punch_jab", 0.05], ["walk", "punch_jab", 0.05], ["run", "punch_jab", 0.05], ["sprint", "punch_jab", 0.05], ["crouch_idle", "punch_jab", 0.06], ["crouch_walk", "punch_jab", 0.06],
+		["punch_jab", "punch_cross", 0.05], ["punch_jab", "idle", 0.12], ["punch_jab", "walk", 0.12], ["punch_jab", "run", 0.12], ["punch_jab", "sprint", 0.12], ["punch_jab", "crouch_idle", 0.12], ["punch_jab", "jump_prep", 0.06], ["punch_jab", "knockdown", 0.06],
+		["punch_cross", "punch_hook", 0.05], ["punch_cross", "idle", 0.12], ["punch_cross", "walk", 0.12], ["punch_cross", "run", 0.12], ["punch_cross", "sprint", 0.12], ["punch_cross", "crouch_idle", 0.12], ["punch_cross", "jump_prep", 0.06], ["punch_cross", "knockdown", 0.06],
+		["punch_hook", "idle", 0.14], ["punch_hook", "walk", 0.14], ["punch_hook", "run", 0.14], ["punch_hook", "sprint", 0.14], ["punch_hook", "crouch_idle", 0.14], ["punch_hook", "jump_prep", 0.06], ["punch_hook", "knockdown", 0.06], ["punch_hook", "punch_jab", 0.06],
+		["idle", "stomp", 0.06], ["walk", "stomp", 0.06], ["run", "stomp", 0.06], ["sprint", "stomp", 0.06], ["stomp", "idle", 0.14], ["stomp", "walk", 0.14], ["stomp", "run", 0.14], ["stomp", "sprint", 0.14],
+		["idle", "knockdown", 0.06], ["walk", "knockdown", 0.06], ["run", "knockdown", 0.06], ["sprint", "knockdown", 0.06], ["crouch_idle", "knockdown", 0.06], ["crouch_walk", "knockdown", 0.06], ["pistol_idle", "knockdown", 0.06],
 		["knockdown", "getup", 0.12], ["getup", "idle", 0.16],
-		["idle", "pistol_idle", 0.10], ["walk", "pistol_idle", 0.10], ["run", "pistol_idle", 0.10], ["crouch_idle", "pistol_idle", 0.10],
-		["pistol_idle", "idle", 0.12], ["pistol_idle", "walk", 0.12], ["pistol_idle", "run", 0.12],
-		["pistol_idle", "pistol_shoot", 0.03], ["idle", "pistol_shoot", 0.04], ["walk", "pistol_shoot", 0.04],
-		["pistol_shoot", "pistol_idle", 0.08], ["pistol_shoot", "idle", 0.12],
+		["idle", "pistol_idle", 0.10], ["walk", "pistol_idle", 0.10], ["run", "pistol_idle", 0.10], ["sprint", "pistol_idle", 0.10], ["crouch_idle", "pistol_idle", 0.10], ["crouch_walk", "pistol_idle", 0.10],
+		["pistol_idle", "idle", 0.12], ["pistol_idle", "walk", 0.12], ["pistol_idle", "run", 0.12], ["pistol_idle", "sprint", 0.12], ["pistol_idle", "crouch_idle", 0.12], ["pistol_idle", "crouch_walk", 0.12], ["pistol_idle", "jump_prep", 0.06],
+		["pistol_idle", "pistol_shoot", 0.03], ["idle", "pistol_shoot", 0.04], ["walk", "pistol_shoot", 0.04], ["run", "pistol_shoot", 0.04], ["sprint", "pistol_shoot", 0.04], ["crouch_idle", "pistol_shoot", 0.04], ["crouch_walk", "pistol_shoot", 0.04],
+		["pistol_shoot", "pistol_idle", 0.08], ["pistol_shoot", "idle", 0.12], ["pistol_shoot", "walk", 0.12], ["pistol_shoot", "run", 0.12], ["pistol_shoot", "sprint", 0.12],
 	]
 	for p: Array in pairs:
 		_add_sm_transition(sm, str(p[0]), str(p[1]), float(p[2]))
@@ -2714,10 +2749,10 @@ func _smooth_ext_euler(key: String, target: Vector3, blend: float) -> Vector3:
 func _update_ext_procedural_rig(dt: float) -> void:
 	if skeleton == null:
 		return
-	_life_time += dt
-	_ext_phase += dt * _ext_anim_speed
-	_look_pitch_smooth = lerpf(_look_pitch_smooth, _look_pitch_rad, clampf(dt * 9.0, 0.0, 1.0))
-	_turn_lean = lerpf(_turn_lean, _turn_lean_target, clampf(dt * 10.0, 0.0, 1.0))
+	_life_time = fmod(_life_time + dt, 36000.0)
+	_ext_state_time += dt * maxf(_ext_anim_speed, 0.25)
+	_look_pitch_smooth = lerpf(_look_pitch_smooth, _look_pitch_rad, 1.0 - exp(-9.0 * dt))
+	_turn_lean = lerpf(_turn_lean, _turn_lean_target, 1.0 - exp(-10.0 * dt))
 	_ext_pose_g_basis.clear()
 
 	# Kembalikan semua pose ke rest agar rotasi tidak menumpuk
@@ -2748,13 +2783,15 @@ func _update_ext_procedural_rig(dt: float) -> void:
 	var cf_r := Vector3.ZERO
 	var ft_l := Vector3.ZERO
 	var ft_r := Vector3.ZERO
+	var blend_rate := 12.0
 
 	match st:
 		"walk", "run", "sprint", "crouch_walk":
 			var is_cw := (st == "crouch_walk")
 			var is_run := (st == "run" or st == "sprint")
 			var freq := 10.6 if st == "sprint" else (8.4 if is_run else (4.8 if is_cw else 5.8))
-			var ph := _ext_phase * freq
+			_ext_gait_phase = fmod(_ext_gait_phase + dt * _ext_anim_speed * freq, TAU)
+			var ph := _ext_gait_phase
 			var s := sin(ph)
 			var c := cos(ph)
 			var s2 := sin(ph * 2.0)
@@ -2861,36 +2898,143 @@ func _update_ext_procedural_rig(dt: float) -> void:
 			uarm_r = Vector3(0.36, -0.08, -drop_r * 0.92)
 			larm_l.x = 0.58 + breath * 0.02
 			larm_r.x = 0.58 - breath * 0.02
-		"jump_prep", "jump_land":
-			th_l.x = 0.46
-			th_r.x = 0.46
-			cf_l.x = -0.78
-			cf_r.x = -0.78
-			ft_l.x = clampf(-(th_l.x + cf_l.x), -0.42, 0.42)
-			ft_r.x = clampf(-(th_r.x + cf_r.x), -0.42, 0.42)
-			hip_y = _calc_ext_leg_drop(th_l.x, cf_l.x)
-			spine1_e.x = -0.12
-			spine2_e.x = -0.08
-			uarm_l = Vector3(-0.20, 0.0, drop_l * 0.85)
-			uarm_r = Vector3(-0.20, 0.0, -drop_r * 0.85)
-		"jump_takeoff", "jump_airborne", "jump_run_air", "jump_vault", "falling":
+		"jump_prep":
+			blend_rate = 20.0
+			var jt := clampf(_ext_state_time / 0.12, 0.0, 1.0)
+			th_l.x = lerpf(0.22, 0.62, jt)
+			th_r.x = lerpf(0.20, 0.58, jt)
+			cf_l.x = lerpf(-0.35, -1.08, jt)
+			cf_r.x = lerpf(-0.32, -1.02, jt)
+			ft_l.x = clampf(-(th_l.x + cf_l.x), -0.46, 0.46)
+			ft_r.x = clampf(-(th_r.x + cf_r.x), -0.46, 0.46)
+			hip_y = maxf(_calc_ext_leg_drop(th_l.x, cf_l.x), _calc_ext_leg_drop(th_r.x, cf_r.x))
+			pelvis_e.x = -0.08 * jt
+			spine1_e.x = -0.16 * jt
+			spine2_e.x = -0.10 * jt
+			head_e.x += 0.22 * jt
+			uarm_l = Vector3(lerpf(-0.18, -0.68, jt), 0.0, drop_l * 0.84 + 0.08)
+			uarm_r = Vector3(lerpf(-0.18, -0.68, jt), 0.0, -drop_r * 0.84 - 0.08)
+			larm_l.x = 0.36
+			larm_r.x = 0.36
+		"jump_takeoff":
+			blend_rate = 22.0
+			var jt := clampf(_ext_state_time / 0.18, 0.0, 1.0)
+			hip_y = 0.06 * jt
+			pelvis_e.x = lerpf(-0.06, 0.04, jt)
+			spine1_e.x = lerpf(-0.14, -0.04, jt)
+			spine3_e.x = 0.05 * jt
+			uarm_l = Vector3(lerpf(-0.35, 1.08, jt), 0.0, drop_l * 0.62 + 0.18)
+			uarm_r = Vector3(lerpf(-0.28, 0.82, jt), 0.0, -drop_r * 0.62 - 0.18)
+			larm_l.x = lerpf(0.45, 0.82, jt)
+			larm_r.x = lerpf(0.42, 0.88, jt)
+			th_l.x = lerpf(0.28, 0.68, jt)
+			th_r.x = lerpf(0.10, -0.26, jt)
+			cf_l.x = lerpf(-0.55, -0.92, jt)
+			cf_r.x = lerpf(-0.20, -0.10, jt)
+			ft_l.x = -0.22 * jt
+			ft_r.x = -0.38 * jt
+		"jump_airborne":
+			blend_rate = 14.0
+			var air_sw := sin(_life_time * 5.2)
+			var air_c := cos(_life_time * 4.4)
+			hip_y = 0.04 + air_sw * 0.015
+			pelvis_e = Vector3(-0.02 + air_sw * 0.03, air_c * 0.04, _jump_side_input * 0.08)
+			spine1_e = Vector3(-0.08 + air_c * 0.03, -air_c * 0.04, 0.0)
+			uarm_l = Vector3(0.62 + air_sw * 0.22, 0.0, drop_l * 0.48 + 0.28)
+			uarm_r = Vector3(0.62 - air_sw * 0.22, 0.0, -drop_r * 0.48 - 0.28)
+			larm_l.x = 0.72 + air_c * 0.16
+			larm_r.x = 0.72 - air_c * 0.16
+			th_l.x = 0.52 + air_sw * 0.12
+			th_r.x = 0.04 - air_sw * 0.14
+			cf_l.x = -0.82 + air_sw * 0.12
+			cf_r.x = -0.48 - air_sw * 0.12
+			ft_l.x = -0.16
+			ft_r.x = -0.22
+		"jump_run_air":
+			blend_rate = 15.0
+			var air_sw := sin(_life_time * 5.6)
 			hip_y = 0.04
-			spine1_e.x = -0.08
-			uarm_l = Vector3(0.42, 0.0, drop_l * 0.48)
-			uarm_r = Vector3(0.42, 0.0, -drop_r * 0.48)
-			larm_l.x = 0.38
-			larm_r.x = 0.38
-			th_l.x = 0.46
-			th_r.x = -0.18
-			cf_l.x = -0.72
-			cf_r.x = -0.42
+			pelvis_e = Vector3(-0.04, -0.08 + air_sw * 0.06, _jump_side_input * 0.10)
+			spine1_e = Vector3(-0.14, 0.08 - air_sw * 0.06, 0.0)
+			spine2_e = Vector3(-0.08, 0.08, 0.0)
+			head_e.x += 0.16
+			uarm_l = Vector3(-0.26 + air_sw * 0.36, 0.0, drop_l * 0.58 + 0.18)
+			uarm_r = Vector3(0.92 - air_sw * 0.36, 0.0, -drop_r * 0.58 - 0.18)
+			larm_l.x = 0.96
+			larm_r.x = 0.86
+			th_l.x = 0.78 - air_sw * 0.20
+			th_r.x = -0.40 + air_sw * 0.24
+			cf_l.x = -1.04
+			cf_r.x = -0.58
+			ft_l.x = 0.06
+			ft_r.x = -0.30
+		"jump_vault":
+			blend_rate = 20.0
+			var vt := clampf(_ext_state_time / 0.42, 0.0, 1.0)
+			hip_y = 0.08 * sin(vt * PI)
+			spine1_e.x = -0.20
+			spine2_e.x = -0.12
+			head_e.x += 0.20
+			uarm_l = Vector3(lerpf(0.85, 0.42, vt), 0.0, drop_l * 0.52 + 0.28)
+			uarm_r = Vector3(lerpf(0.55, 0.42, vt), 0.0, -drop_r * 0.52 - 0.28)
+			larm_l.x = 0.68
+			larm_r.x = 0.68
+			th_l.x = lerpf(1.08, 0.45, vt)
+			th_r.x = lerpf(0.76, 0.32, vt)
+			cf_l.x = lerpf(-1.40, -0.70, vt)
+			cf_r.x = lerpf(-1.26, -0.60, vt)
+		"falling":
+			blend_rate = 14.0
+			var wind := sin(_life_time * 10.5)
+			var land_ready := clampf(1.0 - (_jump_ground_dist / 1.65), 0.0, 1.0)
+			hip_y = 0.03
+			spine1_e = Vector3(-0.10 - land_ready * 0.12, wind * 0.04, 0.0)
+			head_e.x -= 0.16 * land_ready
+			uarm_l = Vector3(0.78 + wind * 0.18, 0.0, drop_l * 0.25 + 0.58)
+			uarm_r = Vector3(0.78 - wind * 0.18, 0.0, -drop_r * 0.25 - 0.58)
+			larm_l.x = 0.72 + wind * 0.12
+			larm_r.x = 0.72 - wind * 0.12
+			th_l.x = 0.38 + land_ready * 0.16 + wind * 0.08
+			th_r.x = 0.28 + land_ready * 0.14 - wind * 0.08
+			cf_l.x = -0.58 - land_ready * 0.22
+			cf_r.x = -0.52 - land_ready * 0.22
+			ft_l.x = -0.18
+			ft_r.x = -0.18
+		"jump_land":
+			blend_rate = 22.0
+			var imp := clampf(_jump_impact_norm, 0.25, 1.0)
+			var lt := clampf(_ext_state_time / 0.20, 0.0, 1.0)
+			var comp := sin(minf(lt * 1.4, 1.0) * PI * 0.5)
+			th_l.x = (0.34 + 0.36 * imp) * (0.65 + 0.35 * comp)
+			th_r.x = (0.30 + 0.34 * imp) * (0.65 + 0.35 * comp)
+			cf_l.x = -(0.54 + 0.64 * imp) * (0.65 + 0.35 * comp)
+			cf_r.x = -(0.50 + 0.60 * imp) * (0.65 + 0.35 * comp)
+			ft_l.x = clampf(-(th_l.x + cf_l.x), -0.45, 0.45)
+			ft_r.x = clampf(-(th_r.x + cf_r.x), -0.45, 0.45)
+			hip_y = maxf(_calc_ext_leg_drop(th_l.x, cf_l.x), _calc_ext_leg_drop(th_r.x, cf_r.x))
+			pelvis_e.x = -0.08 * imp
+			spine1_e.x = -0.22 * imp
+			spine2_e.x = -0.14 * imp
+			head_e.x += 0.20 * imp
+			uarm_l = Vector3(0.45 * imp, 0.0, drop_l * 0.68 + 0.22 * imp)
+			uarm_r = Vector3(0.45 * imp, 0.0, -drop_r * 0.68 - 0.22 * imp)
+			larm_l.x = 0.68 * imp + 0.16
+			larm_r.x = 0.68 * imp + 0.16
 		"jump_recover":
-			hip_y = -0.03
-			spine1_e.x = -0.06
-			th_l.x = 0.16
-			th_r.x = 0.16
-			cf_l.x = -0.28
-			cf_r.x = -0.28
+			blend_rate = 14.0
+			var rt := clampf(_ext_state_time / 0.22, 0.0, 1.0)
+			var inv := 1.0 - rt
+			th_l.x = 0.26 * inv
+			th_r.x = 0.24 * inv
+			cf_l.x = -0.44 * inv
+			cf_r.x = -0.40 * inv
+			ft_l.x = clampf(-(th_l.x + cf_l.x), -0.35, 0.35)
+			ft_r.x = clampf(-(th_r.x + cf_r.x), -0.35, 0.35)
+			hip_y = maxf(_calc_ext_leg_drop(th_l.x, cf_l.x), _calc_ext_leg_drop(th_r.x, cf_r.x))
+			spine1_e.x = -0.12 * inv
+			spine2_e.x = -0.06 * inv
+			uarm_l = Vector3(0.22 * inv, 0.0, drop_l * (0.85 + 0.15 * rt))
+			uarm_r = Vector3(0.22 * inv, 0.0, -drop_r * (0.85 + 0.15 * rt))
 		"sit", "drive_car", "ride_moto":
 			var is_drv := (st == "drive_car")
 			var is_moto := (st == "ride_moto")
@@ -2901,8 +3045,8 @@ func _update_ext_procedural_rig(dt: float) -> void:
 			ft_l.x = clampf(-(th_l.x + cf_l.x) * 0.6, -0.35, 0.35)
 			ft_r.x = clampf(-(th_r.x + cf_r.x) * 0.6, -0.35, 0.35)
 			hip_y = -0.30 if is_drv else (-0.24 if is_moto else -0.29)
-			spine1_e.x = -0.12 if is_moto else (0.04 if is_drv else -0.03)
-			spine2_e.x = -0.06 if is_moto else 0.0
+			spine1_e.x = -0.12 if is_moto else (0.04 if is_drv else -0.03 + breath * 0.015)
+			spine2_e.x = -0.06 if is_moto else breath * 0.012
 			spine3_e.z = -_drive_steer * (0.12 if is_moto else 0.04)
 			head_e.y += _drive_steer * 0.22
 			if is_drv or is_moto:
@@ -2911,82 +3055,276 @@ func _update_ext_procedural_rig(dt: float) -> void:
 				larm_l.x = 0.42
 				larm_r.x = 0.42
 			else:
-				uarm_l.x = 0.28
-				uarm_r.x = 0.28
+				uarm_l = Vector3(0.28, 0.0, drop_l * 0.92)
+				uarm_r = Vector3(0.28, 0.0, -drop_r * 0.92)
 				larm_l.x = 0.62
 				larm_r.x = 0.62
-		"enter_car_reach", "enter_car_step", "exit_car_step", "mount_moto", "dismount_moto":
-			hip_y = -0.16 if st.ends_with("step") else -0.08
-			spine1_e.x = -0.12
-			th_l.x = 0.62 if st == "mount_moto" or st == "enter_car_step" else 0.30
-			th_r.x = 0.30 if st == "mount_moto" else 0.15
-			cf_l.x = -0.82
-			cf_r.x = -0.35
-			uarm_r = Vector3(0.88, 0.0, -drop_r * 0.78)
-			larm_r.x = 0.25
-		"climb":
-			var cl := sin(_ext_phase * 7.2)
-			spine1_e.x = -0.10
-			uarm_l = Vector3(1.55 + cl * 0.55, 0.0, drop_l * 0.60)
-			uarm_r = Vector3(1.55 - cl * 0.55, 0.0, -drop_r * 0.60)
-			larm_l.x = 0.45
-			larm_r.x = 0.45
-			th_l.x = 0.48 - cl * 0.38
-			th_r.x = 0.48 + cl * 0.38
-			cf_l.x = -0.78
-			cf_r.x = -0.78
-		"swim", "tread_water":
-			var sw := sin(_ext_phase * 5.2)
-			spine1_e.x = -0.40 if st == "swim" else -0.04
-			spine2_e.x = -0.22 if st == "swim" else 0.0
-			uarm_l = Vector3(1.10 + sw * 0.85, 0.0, drop_l * 0.50)
-			uarm_r = Vector3(1.10 - sw * 0.85, 0.0, -drop_r * 0.50)
-			th_l.x = sw * 0.40
-			th_r.x = -sw * 0.40
-			cf_l.x = -0.35
-			cf_r.x = -0.35
-		"punch_jab", "punch_cross", "punch_hook":
-			var is_r := (st != "punch_jab")
-			spine2_e.y = -0.28 if is_r else 0.22
-			spine3_e.x = -0.08
-			if is_r:
-				uarm_r = Vector3(1.50, 0.20 if st == "punch_hook" else 0.0, -drop_r * 0.88)
-				larm_r.x = 0.55 if st == "punch_hook" else 0.08
-				uarm_l = Vector3(0.65, 0.0, drop_l * 0.70)
-				larm_l.x = 1.05
-			else:
-				uarm_l = Vector3(1.48, 0.0, drop_l * 0.88)
-				larm_l.x = 0.08
-				uarm_r = Vector3(0.65, 0.0, -drop_r * 0.70)
-				larm_r.x = 1.05
-			th_l.x = 0.22
-			th_r.x = -0.18
-			cf_l.x = -0.28
-			cf_r.x = -0.12
-		"stomp":
-			spine1_e.x = -0.10
-			th_r.x = 0.72
-			cf_r.x = -0.95
-			uarm_l = Vector3(0.35, 0.0, drop_l * 0.65)
-			uarm_r = Vector3(0.35, 0.0, -drop_r * 0.65)
-		"pistol_idle", "pistol_shoot":
-			spine3_e.x = -0.03
-			uarm_r = Vector3(1.42 + (0.08 if st == "pistol_shoot" else 0.0), 0.0, -drop_r * 0.90)
-			larm_r.x = 0.08
-			uarm_l = Vector3(1.18, 0.0, drop_l * 0.55)
+		"enter_car_reach":
+			blend_rate = 16.0
+			var et := clampf(_ext_state_time / 0.54, 0.0, 1.0)
+			var pull := sin(et * PI)
+			pelvis_e.y = lerpf(0.10, -0.10, et)
+			spine1_e = Vector3(-0.12 * pull, lerpf(0.14, -0.12, et), 0.0)
+			spine2_e = Vector3(-0.08 * pull, lerpf(0.18, -0.14, et), 0.0)
+			uarm_r = Vector3(lerpf(0.18, 1.24, minf(et * 2.0, 1.0)) - 0.52 * maxf(0.0, et - 0.45) * 1.8, -0.22 * pull, -drop_r * 0.80 - 0.16 * pull)
+			larm_r.x = lerpf(0.22, 0.86, et)
+			uarm_l = Vector3(0.24 + 0.24 * et, 0.0, drop_l * 0.88)
 			larm_l.x = 0.42
+			th_l.x = 0.18 * pull
+			th_r.x = 0.14 * et
+			cf_l.x = -0.22 * pull
+			cf_r.x = -0.20 * et
+			hip_y = maxf(_calc_ext_leg_drop(th_l.x, cf_l.x), _calc_ext_leg_drop(th_r.x, cf_r.x))
+		"enter_car_step":
+			blend_rate = 16.0
+			var et := clampf(_ext_state_time / 0.64, 0.0, 1.0)
+			var duck := sin(et * PI)
+			hip_y = lerpf(-0.04, -0.30, smoothstep(0.0, 1.0, et))
+			pelvis_e = Vector3(-0.06 * duck, lerpf(0.10, 0.0, et), 0.0)
+			spine1_e = Vector3(-0.30 * duck + 0.04 * et, -0.12 * duck, 0.0)
+			head_e.x += 0.22 * duck
+			th_r.x = lerpf(0.32, 1.28, smoothstep(0.0, 0.78, et))
+			cf_r.x = lerpf(-0.36, -1.08, smoothstep(0.0, 0.85, et))
+			th_l.x = lerpf(0.18, 1.24, smoothstep(0.22, 1.0, et))
+			cf_l.x = lerpf(-0.24, -1.10, smoothstep(0.22, 1.0, et))
+			uarm_l = Vector3(lerpf(0.55, 0.90, et), 0.0, drop_l * 0.80)
+			uarm_r = Vector3(lerpf(0.75, 0.90, et), 0.0, -drop_r * 0.80)
+			larm_l.x = 0.56
+			larm_r.x = 0.52
+		"exit_car_step":
+			blend_rate = 16.0
+			var et := clampf(_ext_state_time / 0.86, 0.0, 1.0)
+			var duck := sin(et * PI)
+			hip_y = lerpf(-0.30, 0.0, smoothstep(0.18, 0.92, et))
+			pelvis_e = Vector3(-0.04 * duck, 0.22 * duck, 0.0)
+			spine1_e = Vector3(-0.24 * duck, 0.16 * duck, 0.0)
+			th_l.x = lerpf(1.24, 0.04, smoothstep(0.12, 0.88, et))
+			cf_l.x = lerpf(-1.10, -0.06, smoothstep(0.12, 0.90, et))
+			th_r.x = lerpf(1.24, 0.04, smoothstep(0.28, 0.96, et))
+			cf_r.x = lerpf(-1.10, -0.06, smoothstep(0.28, 0.96, et))
+			uarm_l = Vector3(lerpf(0.84, 0.08, et), 0.0, drop_l * 0.84 + 0.18 * duck)
+			uarm_r = Vector3(lerpf(0.76, 0.08, et), 0.0, -drop_r * 0.84)
+			larm_l.x = lerpf(0.45, 0.18, et)
+			larm_r.x = lerpf(0.45, 0.18, et)
+		"mount_moto":
+			blend_rate = 18.0
+			var et := clampf(_ext_state_time / 0.54, 0.0, 1.0)
+			var swing := sin(et * PI)
+			hip_y = lerpf(0.0, -0.24, smoothstep(0.15, 1.0, et))
+			spine1_e.x = lerpf(-0.08, -0.14, et) - 0.10 * swing
+			uarm_l = Vector3(lerpf(0.40, 0.92, et), 0.0, drop_l * 0.80)
+			uarm_r = Vector3(lerpf(0.40, 0.92, et), 0.0, -drop_r * 0.80)
+			larm_l.x = 0.44
+			larm_r.x = 0.44
+			th_l.x = lerpf(0.20, 1.02, et)
+			cf_l.x = lerpf(-0.32, -1.18, et)
+			th_r = Vector3(lerpf(0.22, 1.02, et) + 0.28 * swing, -0.18 * swing, -0.58 * swing)
+			cf_r.x = lerpf(-0.32, -1.18, et)
+		"dismount_moto":
+			blend_rate = 18.0
+			var et := clampf(_ext_state_time / 0.52, 0.0, 1.0)
+			var swing := sin(et * PI)
+			hip_y = lerpf(-0.24, 0.0, smoothstep(0.0, 0.92, et))
+			spine1_e.x = lerpf(-0.14, 0.0, et) - 0.08 * swing
+			uarm_l = Vector3(lerpf(0.92, 0.08, et), 0.0, drop_l * 0.85)
+			uarm_r = Vector3(lerpf(0.92, 0.08, et), 0.0, -drop_r * 0.85)
+			larm_l.x = lerpf(0.44, 0.18, et)
+			larm_r.x = lerpf(0.44, 0.18, et)
+			th_l.x = lerpf(1.02, 0.04, et)
+			cf_l.x = lerpf(-1.18, -0.06, et)
+			th_r = Vector3(lerpf(1.02, 0.04, et) + 0.28 * swing, -0.18 * swing, -0.58 * swing)
+			cf_r.x = lerpf(-1.18, -0.06, et)
+		"climb":
+			blend_rate = 14.0
+			_ext_phase = fmod(_ext_phase + dt * _ext_anim_speed * 7.2, TAU)
+			var cl := sin(_ext_phase)
+			var cl2 := cos(_ext_phase)
+			hip_y = absf(cl2) * 0.032 - 0.02
+			pelvis_e = Vector3(-0.04, cl * 0.10, cl * 0.04)
+			spine1_e = Vector3(-0.08, -cl * 0.08, -cl * 0.04)
+			head_e.x += 0.14
+			uarm_l = Vector3(1.58 + cl * 0.62, 0.0, drop_l * 0.58)
+			uarm_r = Vector3(1.58 - cl * 0.62, 0.0, -drop_r * 0.58)
+			larm_l.x = 0.56 - cl * 0.24
+			larm_r.x = 0.56 + cl * 0.24
+			th_l.x = 0.54 - cl * 0.42
+			th_r.x = 0.54 + cl * 0.42
+			cf_l.x = -0.82 + cl * 0.26
+			cf_r.x = -0.82 - cl * 0.26
+			ft_l.x = clampf(-(th_l.x + cf_l.x) * 0.5, -0.35, 0.35)
+			ft_r.x = clampf(-(th_r.x + cf_r.x) * 0.5, -0.35, 0.35)
+		"swim":
+			blend_rate = 10.0
+			_ext_phase = fmod(_ext_phase + dt * _ext_anim_speed * 5.8, TAU)
+			var sw := sin(_ext_phase)
+			var sw_c := cos(_ext_phase)
+			var kick := sin(_ext_phase * 2.0)
+			pelvis_e = Vector3(-0.34, 0.0, sw * 0.12)
+			spine1_e = Vector3(-0.56, sw * 0.08, -sw * 0.08)
+			spine2_e = Vector3(-0.36, sw * 0.10, 0.0)
+			head_e.x += 0.72 + absf(sw_c) * 0.08
+			uarm_l = Vector3(1.38 + sw * 0.92, 0.0, drop_l * 0.35 + maxf(0.0, -sw_c) * 0.32)
+			uarm_r = Vector3(1.38 - sw * 0.92, 0.0, -drop_r * 0.35 - maxf(0.0, sw_c) * 0.32)
+			larm_l.x = 0.28 + maxf(0.0, -sw_c) * 0.62
+			larm_r.x = 0.28 + maxf(0.0, sw_c) * 0.62
+			th_l.x = -0.10 + kick * 0.34
+			th_r.x = -0.10 - kick * 0.34
+			cf_l.x = -0.26 - maxf(0.0, -kick) * 0.24
+			cf_r.x = -0.26 - maxf(0.0, kick) * 0.24
+			ft_l.x = -0.45
+			ft_r.x = -0.45
+		"tread_water":
+			blend_rate = 10.0
+			_ext_phase = fmod(_ext_phase + dt * _ext_anim_speed * 3.4, TAU)
+			var tw := sin(_ext_phase)
+			var tw_c := cos(_ext_phase)
+			hip_y = tw * 0.035
+			pelvis_e = Vector3(-0.04, tw * 0.04, tw_c * 0.025)
+			spine1_e.x = -0.06
+			head_e.x += 0.08
+			uarm_l = Vector3(0.32 + tw * 0.10, 0.0, drop_l * 0.55 + 0.22 + tw_c * 0.18)
+			uarm_r = Vector3(0.32 - tw * 0.10, 0.0, -drop_r * 0.55 - 0.22 - tw_c * 0.18)
+			larm_l.x = 0.48 + tw * 0.12
+			larm_r.x = 0.48 - tw * 0.12
+			th_l.x = 0.24 + tw * 0.26
+			th_r.x = 0.24 - tw * 0.26
+			cf_l.x = -0.48 - maxf(0.0, -tw) * 0.20
+			cf_r.x = -0.48 - maxf(0.0, tw) * 0.20
+			ft_l.x = -0.22
+			ft_r.x = -0.22
+		"punch_jab":
+			blend_rate = 24.0
+			var pt := clampf(_ext_state_time / 0.32, 0.0, 1.0)
+			var ext := sin(minf(pt / 0.42, 1.0) * PI * 0.5) if pt < 0.42 else maxf(0.0, 1.0 - (pt - 0.42) / 0.58)
+			hip_y = -0.03 * ext
+			pelvis_e.y = -0.18 * ext
+			spine1_e = Vector3(-0.10 * ext, -0.28 * ext, 0.0)
+			spine2_e = Vector3(-0.08 * ext, -0.34 * ext, 0.0)
+			head_e.y += 0.28 * ext
+			uarm_l = Vector3(lerpf(0.92, 1.56, ext), 0.08 * ext, drop_l * 0.86)
+			larm_l.x = lerpf(1.36, 0.06, ext)
+			uarm_r = Vector3(lerpf(0.90, 0.72, ext), 0.0, -drop_r * 0.74)
+			larm_r.x = 1.48
+			th_l.x = 0.24 + 0.10 * ext
+			th_r.x = -0.18 - 0.10 * ext
+			cf_l.x = -0.30
+			cf_r.x = -0.14
+		"punch_cross":
+			blend_rate = 24.0
+			var pt := clampf(_ext_state_time / 0.36, 0.0, 1.0)
+			var ext := sin(minf(pt / 0.44, 1.0) * PI * 0.5) if pt < 0.44 else maxf(0.0, 1.0 - (pt - 0.44) / 0.56)
+			var wind_b := maxf(0.0, 1.0 - pt * 4.0)
+			hip_y = -0.04 * ext
+			pelvis_e.y = lerpf(-0.16 * wind_b, 0.28, ext)
+			spine1_e = Vector3(-0.14 * ext, lerpf(-0.20 * wind_b, 0.38, ext), 0.0)
+			spine2_e = Vector3(-0.10 * ext, lerpf(-0.22 * wind_b, 0.46, ext), 0.0)
+			head_e.y -= 0.40 * ext
+			uarm_r = Vector3(lerpf(0.66, 1.62, ext), -0.08 * ext, -drop_r * 0.88)
+			larm_r.x = lerpf(1.48, 0.05, ext)
+			uarm_l = Vector3(lerpf(1.02, 0.66, ext), 0.0, drop_l * 0.72)
+			larm_l.x = 1.46
+			th_l.x = 0.26 + 0.14 * ext
+			th_r.x = -0.22 - 0.14 * ext
+			cf_l.x = -0.34
+			cf_r.x = -0.16
+		"punch_hook":
+			# Haymaker hook kiri (konsisten dengan skeleton internal!)
+			blend_rate = 24.0
+			var pt := clampf(_ext_state_time / 0.42, 0.0, 1.0)
+			var wind := sin(minf(pt / 0.32, 1.0) * PI) if pt < 0.32 else 0.0
+			var snap := clampf((pt - 0.24) / 0.30, 0.0, 1.0)
+			var rec := clampf((pt - 0.58) / 0.42, 0.0, 1.0)
+			var impact := snap * (1.0 - rec)
+			hip_y = -0.06 * (wind + impact)
+			pelvis_e.y = 0.34 * wind - 0.52 * impact
+			spine1_e = Vector3(-0.18 * impact, 0.32 * wind - 0.56 * impact, 0.10 * impact)
+			spine2_e = Vector3(-0.14 * impact, 0.36 * wind - 0.62 * impact, 0.08 * impact)
+			head_e.y += 0.48 * impact
+			uarm_l = Vector3(lerpf(0.65, 1.52, impact), 0.35 * wind - 0.54 * impact, drop_l * 0.60 + 0.68 * wind)
+			larm_l.x = lerpf(1.36, 1.08, impact)
+			uarm_r = Vector3(lerpf(0.86, 0.48, impact), 0.0, -drop_r * 0.72)
+			larm_r.x = 1.48
+			th_l.x = 0.26 + 0.20 * impact
+			th_r.x = -0.22 - 0.18 * impact
+			cf_l.x = -0.34 - 0.16 * impact
+			cf_r.x = -0.18
+		"stomp":
+			blend_rate = 22.0
+			var pt := clampf(_ext_state_time / 0.44, 0.0, 1.0)
+			var raise := sin(minf(pt / 0.42, 1.0) * PI * 0.5) if pt < 0.42 else 0.0
+			var slam := sin(clampf((pt - 0.36) / 0.30, 0.0, 1.0) * PI * 0.5) if pt >= 0.36 else 0.0
+			var rec := clampf((pt - 0.66) / 0.34, 0.0, 1.0)
+			var w_r := raise if pt < 0.42 else (1.0 - slam)
+			var w_d := slam * (1.0 - rec)
+			hip_y = 0.03 * w_r - 0.10 * w_d
+			spine1_e.x = -0.08 * w_r - 0.34 * w_d
+			spine2_e.x = -0.20 * w_d
+			head_e.x += 0.18 * w_d
+			th_r.x = 1.32 * w_r + 0.58 * w_d
+			cf_r.x = -1.42 * w_r - 0.18 * w_d
+			ft_r.x = -0.28 * w_r + 0.18 * w_d
+			th_l.x = -0.10 * w_r + 0.16 * w_d
+			cf_l.x = -0.08 - 0.24 * w_d
+			uarm_l = Vector3(0.28, 0.0, drop_l * 0.58 + 0.28 * (w_r + w_d))
+			uarm_r = Vector3(0.28, 0.0, -drop_r * 0.58 - 0.28 * (w_r + w_d))
+			larm_l.x = 0.55
+			larm_r.x = 0.55
+		"pistol_idle":
+			blend_rate = 16.0
+			spine1_e = Vector3(-0.04 + breath * 0.012, -0.12, 0.0)
+			spine3_e = Vector3(-0.03 + breath * 0.014, -0.14, 0.0)
+			head_e.y += 0.22
+			uarm_r = Vector3(1.44 + breath * 0.010, -0.08, -drop_r * 0.90)
+			larm_r.x = 0.06
+			uarm_l = Vector3(1.36 + breath * 0.010, 0.30, drop_l * 0.58)
+			larm_l.x = 0.38
+			th_l.x = 0.14
+			th_r.x = -0.14
+			cf_l.x = -0.18
+			cf_r.x = -0.12
+		"pistol_shoot":
+			blend_rate = 26.0
+			var pt := clampf(_ext_state_time / 0.20, 0.0, 1.0)
+			var kick := sin(minf(pt / 0.28, 1.0) * PI * 0.5) if pt < 0.28 else maxf(0.0, 1.0 - (pt - 0.28) / 0.72)
+			spine1_e = Vector3(-0.04 + 0.08 * kick, -0.12, 0.0)
+			spine3_e = Vector3(-0.03 + 0.11 * kick, -0.14, 0.0)
+			head_e = Vector3(head_e.x - 0.06 * kick, head_e.y + 0.22, head_e.z)
+			uarm_r = Vector3(1.44 + 0.28 * kick, -0.08, -drop_r * 0.90)
+			larm_r.x = 0.06 + 0.22 * kick
+			uarm_l = Vector3(1.36 + 0.22 * kick, 0.30, drop_l * 0.58)
+			larm_l.x = 0.38 + 0.16 * kick
+			th_l.x = 0.14
+			th_r.x = -0.14
+			cf_l.x = -0.18
+			cf_r.x = -0.12
 		"knockdown":
-			hip_y = -0.78
-			pelvis_e.x = 1.48
-			uarm_l = Vector3(0.0, 0.0, drop_l * 0.35)
-			uarm_r = Vector3(0.0, 0.0, -drop_r * 0.35)
+			blend_rate = 14.0
+			var kt := smoothstep(0.0, 1.0, clampf(_ext_state_time / 0.55, 0.0, 1.0))
+			hip_y = lerpf(0.0, -0.78, kt)
+			pelvis_e = Vector3(lerpf(0.0, 1.48, kt), 0.06 * kt, 0.05 * kt)
+			spine1_e.x = 0.16 * sin(kt * PI)
+			head_e.x -= 0.22 * kt
+			uarm_l = Vector3(0.45 * sin(kt * PI), 0.0, drop_l * (1.0 - 0.65 * kt) + 0.42 * kt)
+			uarm_r = Vector3(0.42 * sin(kt * PI), 0.0, -drop_r * (1.0 - 0.65 * kt) - 0.48 * kt)
+			th_l.x = 0.18 * kt
+			th_r.x = 0.28 * kt
+			cf_l.x = -0.28 * kt
+			cf_r.x = -0.46 * kt
 		"getup":
-			hip_y = -0.25
-			spine1_e.x = -0.24
-			th_l.x = 0.55
-			cf_l.x = -0.85
-			uarm_l = Vector3(0.55, 0.0, drop_l * 0.75)
-			uarm_r = Vector3(0.55, 0.0, -drop_r * 0.75)
+			blend_rate = 14.0
+			var gt := smoothstep(0.0, 1.0, clampf(_ext_state_time / 0.58, 0.0, 1.0))
+			var mid := sin(gt * PI)
+			hip_y = lerpf(-0.76, 0.0, gt)
+			pelvis_e.x = lerpf(1.42, 0.0, gt)
+			spine1_e.x = -0.32 * mid
+			th_l.x = 0.72 * mid
+			th_r.x = 0.68 * mid
+			cf_l.x = -0.96 * mid
+			cf_r.x = -0.92 * mid
+			uarm_l = Vector3(0.84 * mid, 0.0, drop_l * 0.78)
+			uarm_r = Vector3(0.84 * mid, 0.0, -drop_r * 0.78)
+			larm_l.x = 0.45 * mid + 0.16
+			larm_r.x = 0.45 * mid + 0.16
 		_:
 			# Idle hidup bergaya GTA V / FiveM: napas multi-harmonik, tumpuan contrapposto,
 			# lutut rileks menapak lantai, lirikan kepala alami, serta gestur kecil tiap ~11 detik.
@@ -3031,8 +3369,8 @@ func _update_ext_procedural_rig(dt: float) -> void:
 			larm_l.x = 0.28 + breath_chest * 0.028 + sway * 0.03
 			larm_r.x = 0.28 - breath_chest * 0.026 + fidget * 0.42
 
-	# Blending halus antar pose agar transisi tidak pernah patah/lompat
-	var blend := clampf(dt * 12.0, 0.0, 1.0)
+	# Blending eksponensial frame-rate independent agar transisi mulus di semua FPS
+	var blend := 1.0 - exp(-blend_rate * dt)
 	_ext_cur_hip_y = lerpf(_ext_cur_hip_y, hip_y, blend)
 	_set_ext_pelvis_y_offset(_ext_cur_hip_y)
 	_set_ext_bone_char_euler("pelvis", _smooth_ext_euler("pelvis", pelvis_e, blend))
@@ -3052,10 +3390,13 @@ func _update_ext_procedural_rig(dt: float) -> void:
 	_set_ext_bone_char_euler("calf_r", _smooth_ext_euler("calf_r", cf_r, blend))
 	_set_ext_bone_char_euler("foot_r", _smooth_ext_euler("foot_r", ft_r, blend))
 
-func play_animation(anim_name: String, speed_scale: float = 1.0) -> void:
+func play_animation(anim_name: String, speed_scale: float = 1.0, force_restart: bool = false) -> void:
 	if _ext_procedural_rig:
-		_current_anim = "jump_airborne" if anim_name == "jump" else anim_name
-		_ext_anim_speed = clampf(speed_scale, 0.35, 2.5)
+		var mapped := "jump_airborne" if anim_name == "jump" else anim_name
+		if mapped != _current_anim or force_restart:
+			_ext_state_time = 0.0
+		_current_anim = mapped
+		_ext_anim_speed = clampf(speed_scale, 0.0, 2.5)
 		return
 	if anim_player == null:
 		return
@@ -3082,10 +3423,12 @@ func play_animation(anim_name: String, speed_scale: float = 1.0) -> void:
 		if _current_sm_state != target_anim:
 			_current_sm_state = target_anim
 			state_machine.travel(target_anim)
+		elif force_restart:
+			state_machine.start(target_anim, true)
 	else:
 		anim_player.speed_scale = speed_scale
-		if anim_player.current_animation != target_anim:
-			anim_player.play(target_anim, 0.16)
+		if anim_player.current_animation != target_anim or force_restart:
+			anim_player.play(target_anim, 0.14 if not force_restart else 0.05)
 
 func _add_rot_track(anim: Animation, bone_name: String, keys: Array) -> void:
 	var track := anim.add_track(Animation.TYPE_ROTATION_3D)
@@ -3682,19 +4025,24 @@ func _make_climb_anim() -> Animation:
 	var a := Animation.new()
 	a.length = 0.72
 	a.loop_mode = Animation.LOOP_LINEAR
+	var q := 0.18
 	var h := 0.36
-	_add_pos_track(a, "Hips", [[0.0, Vector3(0, 0.90, 0)]])
-	_add_rot_track(a, "Spine", [[0.0, Vector3(-0.08, 0, 0)]])
-	_add_rot_track(a, "Chest", [[0.0, Vector3(-0.06, 0, 0)]])
-	_add_rot_track(a, "Head", [[0.0, Vector3(0.10, 0, 0)]])
+	var q3 := 0.54
+	_add_pos_track(a, "Hips", [[0.0, Vector3(0.018, 0.90, 0)], [q, Vector3(0, 0.935, 0)], [h, Vector3(-0.018, 0.90, 0)], [q3, Vector3(0, 0.935, 0)], [0.72, Vector3(0.018, 0.90, 0)]])
+	_add_rot_track(a, "Hips", [[0.0, Vector3(-0.04, 0.08, 0.03)], [h, Vector3(-0.04, -0.08, -0.03)], [0.72, Vector3(-0.04, 0.08, 0.03)]])
+	_add_rot_track(a, "Spine", [[0.0, Vector3(-0.08, -0.06, -0.025)], [h, Vector3(-0.08, 0.06, 0.025)], [0.72, Vector3(-0.08, -0.06, -0.025)]])
+	_add_rot_track(a, "Chest", [[0.0, Vector3(-0.06, -0.06, 0)], [h, Vector3(-0.06, 0.06, 0)], [0.72, Vector3(-0.06, -0.06, 0)]])
+	_add_rot_track(a, "Head", [[0.0, Vector3(0.14, 0, 0)], [0.72, Vector3(0.14, 0, 0)]])
 	_add_rot_track(a, "UpperArm_L", [[0.0, Vector3(2.25, 0, 0.15)], [h, Vector3(1.30, 0, 0.15)], [0.72, Vector3(2.25, 0, 0.15)]])
 	_add_rot_track(a, "UpperArm_R", [[0.0, Vector3(1.30, 0, -0.15)], [h, Vector3(2.25, 0, -0.15)], [0.72, Vector3(1.30, 0, -0.15)]])
 	_add_rot_track(a, "Forearm_L", [[0.0, Vector3(0.55, 0, 0)], [h, Vector3(0.95, 0, 0)], [0.72, Vector3(0.55, 0, 0)]])
 	_add_rot_track(a, "Forearm_R", [[0.0, Vector3(0.95, 0, 0)], [h, Vector3(0.55, 0, 0)], [0.72, Vector3(0.95, 0, 0)]])
-	_add_rot_track(a, "Thigh_L", [[0.0, Vector3(0.25, 0, 0)], [h, Vector3(0.95, 0, 0)], [0.72, Vector3(0.25, 0, 0)]])
-	_add_rot_track(a, "Thigh_R", [[0.0, Vector3(0.95, 0, 0)], [h, Vector3(0.25, 0, 0)], [0.72, Vector3(0.95, 0, 0)]])
+	_add_rot_track(a, "Thigh_L", [[0.0, Vector3(0.25, 0, 0.03)], [h, Vector3(0.95, 0, 0.04)], [0.72, Vector3(0.25, 0, 0.03)]])
+	_add_rot_track(a, "Thigh_R", [[0.0, Vector3(0.95, 0, -0.04)], [h, Vector3(0.25, 0, -0.03)], [0.72, Vector3(0.95, 0, -0.04)]])
 	_add_rot_track(a, "Shin_L", [[0.0, Vector3(-0.4, 0, 0)], [h, Vector3(-1.1, 0, 0)], [0.72, Vector3(-0.4, 0, 0)]])
 	_add_rot_track(a, "Shin_R", [[0.0, Vector3(-1.1, 0, 0)], [h, Vector3(-0.4, 0, 0)], [0.72, Vector3(-1.1, 0, 0)]])
+	_add_rot_track(a, "Foot_L", [[0.0, Vector3(0.16, 0, 0)], [h, Vector3(0.08, 0, 0)], [0.72, Vector3(0.16, 0, 0)]])
+	_add_rot_track(a, "Foot_R", [[0.0, Vector3(0.08, 0, 0)], [h, Vector3(0.16, 0, 0)], [0.72, Vector3(0.08, 0, 0)]])
 	return a
 
 func _make_sit_anim() -> Animation:
@@ -3855,18 +4203,21 @@ func _make_swim_anim() -> Animation:
 	a.length = 0.85
 	a.loop_mode = Animation.LOOP_LINEAR
 	var h := 0.425
-	_add_pos_track(a, "Hips", [[0.0, Vector3(0, 0.90, 0)]])
-	_add_rot_track(a, "Spine", [[0.0, Vector3(-0.75, 0, 0)]])
-	_add_rot_track(a, "Chest", [[0.0, Vector3(-0.50, 0, 0)]])
-	_add_rot_track(a, "Head", [[0.0, Vector3(0.55, 0, 0)]])
+	_add_pos_track(a, "Hips", [[0.0, Vector3(0, 0.90, 0)], [h, Vector3(0, 0.92, 0)], [0.85, Vector3(0, 0.90, 0)]])
+	_add_rot_track(a, "Hips", [[0.0, Vector3(-0.30, 0, 0.10)], [h, Vector3(-0.30, 0, -0.10)], [0.85, Vector3(-0.30, 0, 0.10)]])
+	_add_rot_track(a, "Spine", [[0.0, Vector3(-0.62, 0.08, -0.06)], [h, Vector3(-0.62, -0.08, 0.06)], [0.85, Vector3(-0.62, 0.08, -0.06)]])
+	_add_rot_track(a, "Chest", [[0.0, Vector3(-0.42, 0.10, 0)], [h, Vector3(-0.42, -0.10, 0)], [0.85, Vector3(-0.42, 0.10, 0)]])
+	_add_rot_track(a, "Head", [[0.0, Vector3(0.76, 0, 0)], [h, Vector3(0.84, 0, 0)], [0.85, Vector3(0.76, 0, 0)]])
 	_add_rot_track(a, "UpperArm_L", [[0.0, Vector3(2.3, 0, 0.35)], [h, Vector3(0.5, 0, 0.35)], [0.85, Vector3(2.3, 0, 0.35)]])
 	_add_rot_track(a, "UpperArm_R", [[0.0, Vector3(0.5, 0, -0.35)], [h, Vector3(2.3, 0, -0.35)], [0.85, Vector3(0.5, 0, -0.35)]])
-	_add_rot_track(a, "Forearm_L", [[0.0, Vector3(0.25, 0, 0)], [h, Vector3(0.65, 0, 0)], [0.85, Vector3(0.25, 0, 0)]])
-	_add_rot_track(a, "Forearm_R", [[0.0, Vector3(0.65, 0, 0)], [h, Vector3(0.25, 0, 0)], [0.85, Vector3(0.65, 0, 0)]])
+	_add_rot_track(a, "Forearm_L", [[0.0, Vector3(0.25, 0, 0)], [h, Vector3(0.72, 0, 0)], [0.85, Vector3(0.25, 0, 0)]])
+	_add_rot_track(a, "Forearm_R", [[0.0, Vector3(0.72, 0, 0)], [h, Vector3(0.25, 0, 0)], [0.85, Vector3(0.72, 0, 0)]])
 	_add_rot_track(a, "Thigh_L", [[0.0, Vector3(0.35, 0, 0)], [h, Vector3(-0.35, 0, 0)], [0.85, Vector3(0.35, 0, 0)]])
 	_add_rot_track(a, "Thigh_R", [[0.0, Vector3(-0.35, 0, 0)], [h, Vector3(0.35, 0, 0)], [0.85, Vector3(-0.35, 0, 0)]])
-	_add_rot_track(a, "Shin_L", [[0.0, Vector3(-0.3, 0, 0)]])
-	_add_rot_track(a, "Shin_R", [[0.0, Vector3(-0.3, 0, 0)]])
+	_add_rot_track(a, "Shin_L", [[0.0, Vector3(-0.22, 0, 0)], [h, Vector3(-0.44, 0, 0)], [0.85, Vector3(-0.22, 0, 0)]])
+	_add_rot_track(a, "Shin_R", [[0.0, Vector3(-0.44, 0, 0)], [h, Vector3(-0.22, 0, 0)], [0.85, Vector3(-0.44, 0, 0)]])
+	_add_rot_track(a, "Foot_L", [[0.0, Vector3(-0.46, 0, 0)], [0.85, Vector3(-0.46, 0, 0)]])
+	_add_rot_track(a, "Foot_R", [[0.0, Vector3(-0.46, 0, 0)], [0.85, Vector3(-0.46, 0, 0)]])
 	return a
 
 func _make_tread_water_anim() -> Animation:
@@ -3875,17 +4226,20 @@ func _make_tread_water_anim() -> Animation:
 	a.loop_mode = Animation.LOOP_LINEAR
 	var h := 0.6
 	_add_pos_track(a, "Hips", [[0.0, Vector3(0, 0.88, 0)], [h, Vector3(0, 0.94, 0)], [1.2, Vector3(0, 0.88, 0)]])
+	_add_rot_track(a, "Hips", [[0.0, Vector3(-0.04, 0.04, 0.02)], [h, Vector3(-0.04, -0.04, -0.02)], [1.2, Vector3(-0.04, 0.04, 0.02)]])
 	_add_rot_track(a, "Spine", [[0.0, Vector3(-0.08, 0, 0)]])
 	_add_rot_track(a, "Chest", [[0.0, Vector3(-0.06, 0, 0)]])
 	_add_rot_track(a, "Head", [[0.0, Vector3(0.08, 0, 0)]])
 	_add_rot_track(a, "UpperArm_L", [[0.0, Vector3(0.35, 0, 0.65)], [h, Vector3(0.35, 0, 0.25)], [1.2, Vector3(0.35, 0, 0.65)]])
 	_add_rot_track(a, "UpperArm_R", [[0.0, Vector3(0.35, 0, -0.65)], [h, Vector3(0.35, 0, -0.25)], [1.2, Vector3(0.35, 0, -0.65)]])
-	_add_rot_track(a, "Forearm_L", [[0.0, Vector3(0.45, 0, 0)]])
-	_add_rot_track(a, "Forearm_R", [[0.0, Vector3(0.45, 0, 0)]])
+	_add_rot_track(a, "Forearm_L", [[0.0, Vector3(0.45, 0, 0)], [h, Vector3(0.62, 0, 0)], [1.2, Vector3(0.45, 0, 0)]])
+	_add_rot_track(a, "Forearm_R", [[0.0, Vector3(0.62, 0, 0)], [h, Vector3(0.45, 0, 0)], [1.2, Vector3(0.62, 0, 0)]])
 	_add_rot_track(a, "Thigh_L", [[0.0, Vector3(0.4, 0, 0)], [h, Vector3(-0.15, 0, 0)], [1.2, Vector3(0.4, 0, 0)]])
 	_add_rot_track(a, "Thigh_R", [[0.0, Vector3(-0.15, 0, 0)], [h, Vector3(0.4, 0, 0)], [1.2, Vector3(-0.15, 0, 0)]])
-	_add_rot_track(a, "Shin_L", [[0.0, Vector3(-0.45, 0, 0)]])
-	_add_rot_track(a, "Shin_R", [[0.0, Vector3(-0.45, 0, 0)]])
+	_add_rot_track(a, "Shin_L", [[0.0, Vector3(-0.45, 0, 0)], [h, Vector3(-0.62, 0, 0)], [1.2, Vector3(-0.45, 0, 0)]])
+	_add_rot_track(a, "Shin_R", [[0.0, Vector3(-0.62, 0, 0)], [h, Vector3(-0.45, 0, 0)], [1.2, Vector3(-0.62, 0, 0)]])
+	_add_rot_track(a, "Foot_L", [[0.0, Vector3(-0.24, 0, 0)], [h, Vector3(-0.12, 0, 0)], [1.2, Vector3(-0.24, 0, 0)]])
+	_add_rot_track(a, "Foot_R", [[0.0, Vector3(-0.12, 0, 0)], [h, Vector3(-0.24, 0, 0)], [1.2, Vector3(-0.12, 0, 0)]])
 	return a
 
 func _build_hand_pistol_mesh() -> void:
@@ -4083,6 +4437,8 @@ func _make_getup_anim() -> Animation:
 	_add_rot_track(a, "Head", [[0.0, Vector3(-0.18, 0.22, 0)], [0.60, Vector3(0, 0, 0)]])
 	_add_rot_track(a, "UpperArm_L", [[0.0, Vector3(0.12, 0, 0.72)], [0.30, Vector3(0.92, 0, 0.25)], [0.60, Vector3(0.05, 0, 0.10)]])
 	_add_rot_track(a, "UpperArm_R", [[0.0, Vector3(0.18, 0, -0.82)], [0.30, Vector3(0.92, 0, -0.25)], [0.60, Vector3(0.05, 0, -0.10)]])
+	_add_rot_track(a, "Forearm_L", [[0.0, Vector3(0.32, 0, 0)], [0.30, Vector3(0.64, 0, 0)], [0.60, Vector3(0.20, 0, 0)]])
+	_add_rot_track(a, "Forearm_R", [[0.0, Vector3(0.45, 0, 0)], [0.30, Vector3(0.64, 0, 0)], [0.60, Vector3(0.20, 0, 0)]])
 	_add_rot_track(a, "Thigh_L", [[0.0, Vector3(0.18, 0, 0.12)], [0.30, Vector3(0.75, 0, 0.10)], [0.60, Vector3(0.02, 0, 0.03)]])
 	_add_rot_track(a, "Thigh_R", [[0.0, Vector3(0.32, 0, -0.16)], [0.30, Vector3(0.75, 0, -0.10)], [0.60, Vector3(0.02, 0, -0.03)]])
 	_add_rot_track(a, "Shin_L", [[0.0, Vector3(-0.28, 0, 0)], [0.30, Vector3(-0.98, 0, 0)], [0.60, Vector3(-0.06, 0, 0)]])
